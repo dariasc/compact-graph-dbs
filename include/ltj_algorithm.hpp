@@ -122,6 +122,7 @@ namespace ring {
                 }
                 ++i;
             }
+            //TODO: escoger aqui el GAO
         }
 
         //! Copy constructor
