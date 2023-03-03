@@ -34,7 +34,7 @@ namespace ring {
     namespace gao {
 
 
-        template<class ring_t = ring<>,  class var_t = uint8_t,
+        template<class ring_t = ring<>, class var_t = uint8_t,
                 class cons_t = uint64_t, class gao_trait_t = util::trait_size>
         class gao_adaptive {
 

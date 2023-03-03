@@ -26,6 +26,7 @@
 #include <triple_pattern.hpp>
 #include <ring.hpp>
 #include <ltj_iterator.hpp>
+#include <ltj_iterator_unidirectional.hpp>
 #include <gao_simple.hpp>
 #include <gao_adaptive.hpp>
 

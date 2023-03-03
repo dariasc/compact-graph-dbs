@@ -165,7 +165,6 @@ void query(const std::string &file, const std::string &queries){
                 query.push_back(triple_pattern);
             }
 
-
             // vector<string> gao = get_gao(query);
             // vector<string> gao = get_gao_min_opt(query, graph);
             // cout << gao [0] << " - " << gao [1] << " - " << gao[2] << endl;
