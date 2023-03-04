@@ -34,14 +34,14 @@ namespace ring {
     public:
         typedef uint64_t size_type;
         typedef uint64_t value_type;
-        typedef bwt_so_t bwt_so_type;
+        typedef bwt_so_t bwt_type;
         typedef bwt_p_t bwt_p_type;
         typedef std::tuple<uint32_t, uint32_t, uint32_t> spo_triple_type;
 
     private:
-        bwt_so_type m_bwt_s; //POS
+        bwt_type m_bwt_s; //POS
         bwt_p_type m_bwt_p; //OSP
-        bwt_so_type m_bwt_o; //SPO
+        bwt_type m_bwt_o; //SPO
 
         size_type m_max_s;
         size_type m_max_p;
@@ -123,7 +123,7 @@ namespace ring {
 
                 util::bit_compress(new_O);
                 // builds the WT for BWT(O)
-                m_bwt_o = bwt_so_type(new_O, new_C_O);
+                m_bwt_o = bwt_type(new_O, new_C_O);
             }
 
             M_O.resize(alphabet_SO+1, 0);
@@ -190,7 +190,7 @@ namespace ring {
                     new_S[i] = std::get<0>(D[i-1]);
                 util::bit_compress(new_S);
 
-                m_bwt_s = bwt_so_type(new_S, new_C_S);
+                m_bwt_s = bwt_type(new_S, new_C_S);
             }
 
             cout << "-- Index constructed successfully" << endl; fflush(stdout);
@@ -340,12 +340,7 @@ namespace ring {
 
         uint64_t next_O_in_S(bwt_interval &I, uint64_t O) {
             if (O > m_max_o) return 0;
-
-            uint64_t nextv = I.next_value(O, m_bwt_o);
-            if (nextv == 0)
-                return 0;
-            else
-                return nextv;
+            return I.next_value(O, m_bwt_o);
         }
 
         bool there_are_O_in_S(bwt_interval &I) {
@@ -358,12 +353,7 @@ namespace ring {
 
         uint64_t next_O_in_PS(bwt_interval &I, uint64_t O) {
             if (O > m_max_o) return 0;
-
-            uint64_t nextv = I.next_value(O, m_bwt_o);
-            if (nextv == 0)
-                return 0;
-            else
-                return nextv;
+            return I.next_value(O, m_bwt_o);
         }
 
         bool there_are_O_in_PS(bwt_interval &I) {
@@ -399,12 +389,7 @@ namespace ring {
 
         uint64_t next_S_in_OP(bwt_interval &I, uint64_t s_value) {
             if (s_value > m_max_s) return 0;
-
-            uint64_t nextv = I.next_value(s_value, m_bwt_s);
-            if (nextv == 0)
-                return 0;
-            else
-                return nextv;
+            return I.next_value(s_value, m_bwt_s);
         }
 
         bool there_are_S_in_OP(bwt_interval &I) {
@@ -417,12 +402,7 @@ namespace ring {
 
         uint64_t next_S_in_P(bwt_interval &I, uint64_t s_value) {
             if (s_value > m_max_s) return 0;
-
-            uint64_t nextv = I.next_value(s_value, m_bwt_s);
-            if (nextv == 0)
-                return 0;
-            else
-                return nextv;
+            return I.next_value(s_value, m_bwt_s);
         }
 
         bool there_are_S_in_P(bwt_interval &I) {
@@ -460,12 +440,7 @@ namespace ring {
 
         uint64_t next_P_in_SO(bwt_interval &I, uint64_t p_value) {
             if (p_value > m_max_p) return 0;
-
-            uint64_t nextv = I.next_value(p_value, m_bwt_p);
-            if (nextv == 0)
-                return 0;
-            else
-                return nextv;
+            return I.next_value(p_value, m_bwt_p);
         }
 
         bool there_are_P_in_SO(bwt_interval &I) {
@@ -478,12 +453,7 @@ namespace ring {
 
         uint64_t next_P_in_O(bwt_interval &I, uint64_t p_value) {
             if (p_value > m_max_p) return 0;
-
-            uint64_t nextv = I.next_value(p_value, m_bwt_p);
-            if (nextv == 0)
-                return 0;
-            else
-                return nextv;
+            return I.next_value(p_value, m_bwt_p);
         }
 
         bool there_are_P_in_O(bwt_interval &I) {
@@ -545,12 +515,7 @@ namespace ring {
 
         uint64_t next_O_in_SP(bwt_interval &I, uint64_t O) {
             if (O > m_max_o) return 0;
-
-            uint64_t next_v = I.next_value(O, m_bwt_o);
-            if (next_v == 0)
-                return 0;
-            else
-                return next_v;
+            return I.next_value(O, m_bwt_o);
         }
 
         bool there_are_O_in_SP(bwt_interval &I) {
@@ -632,9 +597,6 @@ namespace ring {
 
         uint64_t next_S_in_PO(bwt_interval &I, uint64_t s_value) {
             if (s_value > m_max_s) return 0;
-
-            //bwt_interval I_aux = bwt_interval(I.left() - m_n_triples, I.right() - m_n_triples);
-            //return I_aux.next_value(s_value, m_bwt_s);
             return I.next_value(s_value, m_bwt_s);
         }
 
@@ -692,11 +654,7 @@ namespace ring {
 
         uint64_t next_P_in_OS(bwt_interval &I, uint64_t p_value) {
             if (p_value > m_max_p) return 0;
-            uint64_t nextv = I.next_value(p_value, m_bwt_p);
-            if (nextv == 0)
-                return 0;
-            else
-                return nextv;
+            return I.next_value(p_value, m_bwt_p);
         }
 
         bool there_are_P_in_OS(bwt_interval &I) {

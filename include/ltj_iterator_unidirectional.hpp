@@ -48,7 +48,6 @@ namespace ring {
         const triple_pattern *m_ptr_triple_pattern;
         ring_type *m_ptr_ring; //TODO: should be const
         std::array<bwt_interval, 3> m_intervals;
-        std::array<value_type, 3> m_const;
         std::array<state_type, 3> m_state;
         size_type m_level = 0;
         bool m_is_empty = false;
@@ -60,7 +59,6 @@ namespace ring {
             m_ptr_triple_pattern = o.m_ptr_triple_pattern;
             m_ptr_ring = o.m_ptr_ring;
             m_intervals = o.m_intervals;
-            m_const = o.m_const;
             m_state = o.m_state;
             m_level = o.m_level;
         }
@@ -86,7 +84,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[0] = s_aux;
                 m_state[0] = s;
 
                 //Interval in O
@@ -97,7 +94,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[1] = o_aux;
                 m_state[1] = o;
 
                 //Interval in P
@@ -108,7 +104,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[2] = p_aux;
                 m_state[2] = p;
 
                 m_level = 3;
@@ -123,7 +118,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[0] = p_aux;
                 m_state[0] = p;
 
                 //Interval in S
@@ -134,7 +128,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[1] = s_aux;
                 m_state[1] = s;
 
                 //Interval in O
@@ -151,7 +144,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[0] = o_aux;
                 m_state[0] = o;
 
                 //Interval in P
@@ -162,7 +154,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[1] = p_aux;
                 m_state[1] = p;
 
                 //Interval in S
@@ -179,7 +170,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[0] = s_aux;
                 m_state[0] = s;
 
                 //Interval in O
@@ -190,7 +180,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[1] = o_aux;
                 m_state[1] = o;
 
                 //Interval in O
@@ -206,7 +195,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[0] = s_aux;
                 m_state[0] = s;
 
                 m_intervals[1] = m_ptr_ring->down_S(s_aux);
@@ -221,7 +209,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[0] = p_aux;
                 m_state[0] = p;
 
                 m_intervals[1] = m_ptr_ring->down_P(p_aux);
@@ -236,7 +223,6 @@ namespace ring {
                     m_is_empty = true;
                     return;
                 }
-                m_const[0] = o_aux;
                 m_state[0] = o;
 
                 m_intervals[1] = m_ptr_ring->down_O(o_aux);
@@ -270,7 +256,6 @@ namespace ring {
                 m_ptr_triple_pattern = std::move(o.m_ptr_triple_pattern);
                 m_ptr_ring = std::move(o.m_ptr_ring);
                 m_intervals = std::move(o.m_intervals);
-                m_const = std::move(o.m_const);
                 m_state = std::move(o.m_state);
                 m_level = o.m_level;
                 m_is_empty = o.m_is_empty;
@@ -283,7 +268,6 @@ namespace ring {
             std::swap(m_ptr_triple_pattern, o.m_ptr_triple_pattern);
             std::swap(m_ptr_ring, o.m_ptr_ring);
             std::swap(m_intervals, o.m_intervals);
-            std::swap(m_const, o.m_const);
             std::swap(m_state, o.m_state);
             std::swap(m_level, o.m_level);
             std::swap(m_is_empty, o.m_is_empty);
@@ -347,7 +331,6 @@ namespace ring {
                     }
                 }
             }
-            m_const[m_level] = c;
             ++m_level;
 
         }
@@ -511,10 +494,6 @@ namespace ring {
 
         inline size_type interval_length() const{
             return m_intervals[m_level].size();
-        }
-
-        inline size_type interval_distinct() const{
-
         }
 
         //Solo funciona en último nivel, en otro caso habría que reajustar
