@@ -25,13 +25,14 @@
 #include <triple_pattern.hpp>
 #include <ltj_algorithm_unidirectional.hpp>
 #include "utils.hpp"
+#include <time.hpp>
 
 using namespace std;
 
 //#include<chrono>
 //#include<ctime>
 
-using namespace std::chrono;
+using namespace ::util::time;
 
 bool get_file_content(string filename, vector<string> & vector_of_strings)
 {
@@ -132,7 +133,7 @@ std::string get_type(const std::string &file){
 
 
 template<class ring_type, class trait_type>
-void query(const std::string &file, const std::string &queries){
+void query(const std::string &file, const std::string &queries, uint64_t timeout){
     vector<string> dummy_queries;
     bool result = get_file_content(queries, dummy_queries);
 
@@ -146,8 +147,9 @@ void query(const std::string &file, const std::string &queries){
     std::ifstream ifs;
     uint64_t nQ = 0;
 
-    high_resolution_clock::time_point start, stop;
-    uint64_t total_time;
+    ::util::time::usage::usage_type start, stop;
+    uint64_t total_elapsed_time;
+    uint64_t total_user_time;
     if(result)
     {
 
@@ -170,12 +172,13 @@ void query(const std::string &file, const std::string &queries){
             typedef std::vector<typename algorithm_type::tuple_type> results_type;
             results_type res;
 
-            start = high_resolution_clock::now();
+            start = ::util::time::usage::now();
             algorithm_type ltj(&query, &graph);
             ltj.join(res, 1000, 600);
-            stop = high_resolution_clock::now();
+            stop = ::util::time::usage::now();
 
-            total_time = duration_cast<nanoseconds>(stop - start).count();
+            total_elapsed_time = (uint64_t) duration_cast<nanoseconds>(stop.elapsed - start.elapsed);
+            total_user_time = (uint64_t) duration_cast<nanoseconds>(stop.user - start.user);
 
             /*std::unordered_map<uint8_t, std::string> ht;
             for(const auto &p : hash_table_vars){
@@ -189,7 +192,7 @@ void query(const std::string &file, const std::string &queries){
 
             //ltj.print_results(res, ht);
 
-            cout << nQ <<  ";" << res.size() << ";" << total_time << endl;
+            cout << nQ <<  ";" << res.size() << ";" << total_elapsed_time << ";" << total_user_time << endl;
             nQ++;
 
             // cout << std::chrono::duration_cast<std::chrono::nanoseconds> (end - begin).count() << std::endl;
@@ -207,23 +210,24 @@ int main(int argc, char* argv[])
 
     typedef ring::ring<> ring_type;
     //typedef ring::c_ring ring_type;
-    if(argc != 3){
-        std::cout << "Usage: " << argv[0] << " <index> <queries>" << std::endl;
+    if(argc != 4){
+        std::cout << "Usage: " << argv[0] << " <index> <queries> <timeout>" << std::endl;
         return 0;
     }
 
     std::string index = argv[1];
     std::string queries = argv[2];
+    uint64_t timeout = std::atoll(argv[3]);
     std::string type = get_type(index);
 
     if(type == "uring"){
-        query<ring::uring<>, ring::util::trait_size>(index, queries);
+        query<ring::uring<>, ring::util::trait_size>(index, queries, timeout);
     }else if (type == "c-uring"){
-        query<ring::c_uring, ring::util::trait_size>(index, queries);
+        query<ring::c_uring, ring::util::trait_size>(index, queries, timeout);
     }else if(type == "uring-muthu"){
-        query<ring::uring_muthu<>, ring::util::trait_distinct_uni>(index, queries);
+        query<ring::uring_muthu<>, ring::util::trait_distinct_uni>(index, queries, timeout);
     }else if (type == "c-uring-muthu"){
-        query<ring::c_uring_muthu, ring::util::trait_distinct_uni>(index, queries);
+        query<ring::c_uring_muthu, ring::util::trait_distinct_uni>(index, queries, timeout);
     }else{
         std::cout << "Type of index: " << type << " is not supported." << std::endl;
     }
