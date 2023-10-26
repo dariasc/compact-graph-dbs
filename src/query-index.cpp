@@ -210,7 +210,6 @@ void query(const std::string &file, const std::string &queries, const uint64_t l
 int main(int argc, char* argv[])
 {
 
-    typedef cltj::cltj_index_spo compactLTJ;
     //typedef ring::c_ring ring_type;
     if(argc != 5){
         std::cout << "Usage: " << argv[0] << " <index> <queries> <limit> <type>" << std::endl;
@@ -223,9 +222,9 @@ int main(int argc, char* argv[])
     std::string type = argv[4];
 
     if(type == "normal"){
-        query<compactLTJ, ltj::util::trait_distinct>(index, queries, limit);
+        query<cltj::compact_ltj, ltj::util::trait_distinct>(index, queries, limit);
     }else if (type == "star"){
-        query<compactLTJ, ltj::util::trait_size>(index, queries, limit);
+        query<cltj::compact_ltj, ltj::util::trait_size>(index, queries, limit);
     }else{
         std::cout << "Type of index: " << type << " is not supported." << std::endl;
     }

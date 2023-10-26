@@ -26,6 +26,8 @@
 #include <utils.hpp>
 #include <string>
 #include <cltj_compact_trie_v2.hpp>
+#include "cltj_index_spo.hpp"
+
 #define VERBOSE 0
 
 namespace ltj {
@@ -182,9 +184,7 @@ namespace ltj {
             return m_is_empty;
         }
 
-        inline size_type parent() const{
-            return m_status[m_nfixed].it[m_status_i];
-        }
+        inline size_type parent() const;
 
 
         ltj_iterator_v2() = default;
@@ -268,20 +268,20 @@ namespace ltj {
 
         void down(state_type state){
             ++m_nfixed;
-            //std::cout << "n_fixed: " << m_nfixed << std::endl;
             m_fixed[m_nfixed-1] = state;
 
             if(m_nfixed == 1){
-                const cltj::compact_trie_v2* trie = m_ptr_index->get_trie(m_trie_i);
+                const auto* trie = m_ptr_index->get_trie(m_trie_i);
                 auto pos = m_status[m_nfixed].beg;
                 m_status[m_nfixed].it[0] = trie->nodeselect(pos);
                 trie = m_ptr_index->get_trie(m_trie_i+1);
                 m_status[m_nfixed].it[1] = trie->nodeselect(pos);
             }else if (m_nfixed == 2){
-                const cltj::compact_trie_v2* trie = m_ptr_index->get_trie(m_trie_i);
+                const auto* trie = m_ptr_index->get_trie(m_trie_i);
                 auto pos = m_status[m_nfixed].beg;
                 m_status[m_nfixed].it[m_status_i] = trie->nodeselect(pos);
             }
+            //print_status();
             //m_redo[m_nfixed] = true;
             //print_redo();
         }
@@ -312,7 +312,7 @@ namespace ltj {
         bool exists(state_type state, size_type c) { //Return the minimum in the range
 
             choose_trie(state);
-            const cltj::compact_trie_v2* trie = m_ptr_index->get_trie(m_trie_i);
+            const auto* trie = m_ptr_index->get_trie(m_trie_i);
 
             size_type beg, end;
             auto cnt = trie->children(parent());
@@ -340,12 +340,11 @@ namespace ltj {
                 state = p;
             }
             choose_trie(state);
-            const cltj::compact_trie_v2* trie = m_ptr_index->get_trie(m_trie_i);
+            const auto* trie = m_ptr_index->get_trie(m_trie_i);
             size_type beg, end, it;
             //std::cout << "Leap redo n_fixed:" << m_nfixed << std::endl;
             //print_redo();
             if(m_redo[m_nfixed]){ //First time of leap
-                //std::cout << "Redoing" << std::endl;
                 auto cnt = trie->children(parent());
                 beg = trie->first_child(parent());
                 end = beg + cnt -1;
@@ -404,7 +403,6 @@ namespace ltj {
         }
 
         inline size_type subtree_size_fixed1(state_type state) const {
-
             size_type t_i, s_i;
             if (state == s) { //Fix variables
                 t_i = (m_fixed[m_nfixed-1] == o) ? 4 : 3 ;
@@ -417,7 +415,7 @@ namespace ltj {
                 s_i = (m_fixed[m_nfixed - 1] == p) ? 0 : 1;
             }
 
-            const cltj::compact_trie_v2* trie =  m_ptr_index->get_trie(t_i);
+            const auto* trie =  m_ptr_index->get_trie(t_i);
             auto it = m_status[m_nfixed].it[s_i];
 
             size_type leftmost_leaf, rightmost_leaf;
@@ -425,7 +423,8 @@ namespace ltj {
             //Count children
             auto cnt = trie->children(it);
             //Leftmost
-            leftmost_leaf = trie->first_child(trie->child(it, 1));
+            auto first = trie->child(it, 1);
+            leftmost_leaf = trie->first_child(first);
             //Rightmost
             it = trie->child(it, cnt);
             cnt = trie->children(it);
@@ -434,7 +433,7 @@ namespace ltj {
         }
 
         inline size_type subtree_size_fixed2() const {
-            const cltj::compact_trie_v2* trie =  m_ptr_index->get_trie(m_trie_i);
+            const auto* trie =  m_ptr_index->get_trie(m_trie_i);
             auto it = m_status[m_nfixed].it[m_status_i];
             return trie->children(it);
         }
@@ -443,8 +442,10 @@ namespace ltj {
 
         std::vector<uint64_t> seek_all(var_type x_j){
             std::vector<uint64_t> results;
-            const cltj::compact_trie_v2* trie = m_ptr_index->get_trie(m_trie_i);
+            const auto* trie = m_ptr_index->get_trie(m_trie_i);
+            std::cout << "Parent: " << parent() << std::endl;
             uint32_t cnt = trie->children(parent());
+            std::cout << "Count parent: " << cnt << std::endl;
             size_type beg = trie->first_child(parent());
             for(auto i = beg; i < beg + cnt; ++i){
                 results.emplace_back(trie->seq[i]);
@@ -452,6 +453,11 @@ namespace ltj {
             return results;
         }
     };
+
+    template<class index_scheme_t, class var_t, class cons_t>
+    uint64_t ltj_iterator_v2<index_scheme_t, var_t, cons_t>::parent() const {
+        return m_status[m_nfixed].it[m_status_i];
+    }
 
 }
 
