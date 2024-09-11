@@ -19,11 +19,9 @@
 
 #include <iostream>
 #include <utility>
-#include "cltj.hpp"
 #include <chrono>
 #include <triple_pattern.hpp>
 #include <ltj_algorithm.hpp>
-#include <ltj_iterator.hpp>
 #include "utils.hpp"
 #include <time.hpp>
 
@@ -137,7 +135,10 @@ void query(const std::string &file, const std::string &queries, const uint64_t l
     vector<string> dummy_queries;
     bool result = get_file_content(queries, dummy_queries);
 
-    index_scheme_type graph(file);
+    index_scheme_type graph;
+    sdsl::load_from_file(graph, file);
+
+    std::cout << "Index loaded: " << sdsl::size_in_bytes(graph) << " bytes." << std::endl;
 
     std::ifstream ifs;
     uint64_t nQ = 0;
@@ -163,7 +164,7 @@ void query(const std::string &file, const std::string &queries, const uint64_t l
             }
 
 
-            typedef ltj::ltj_iterator<index_scheme_type, uint8_t, uint64_t> iterator_type;
+            typedef ltj::ltj_iterator_v2<index_scheme_type, uint8_t, uint64_t> iterator_type;
 #if ADAPTIVE
             typedef ltj::ltj_algorithm<iterator_type,
                     ltj::veo::veo_adaptive<iterator_type, trait_type>> algorithm_type;
@@ -172,7 +173,9 @@ void query(const std::string &file, const std::string &queries, const uint64_t l
             typedef ltj::ltj_algorithm<iterator_type,
                     ltj::veo::veo_simple<iterator_type, trait_type>> algorithm_type;
 #endif
-            typedef std::vector<typename algorithm_type::tuple_type> results_type;
+            //typedef std::vector<typename algorithm_type::tuple_type> results_type;
+            //typedef algorithm_type::results_type results_type;
+            typedef ::util::results_collector<typename algorithm_type::tuple_type> results_type;
             results_type res;
 
             auto start = std::chrono::high_resolution_clock::now();
@@ -207,7 +210,6 @@ void query(const std::string &file, const std::string &queries, const uint64_t l
 int main(int argc, char* argv[])
 {
 
-    typedef index_scheme::compactLTJ compactLTJ;
     //typedef ring::c_ring ring_type;
     if(argc != 5){
         std::cout << "Usage: " << argv[0] << " <index> <queries> <limit> <type>" << std::endl;
@@ -220,9 +222,9 @@ int main(int argc, char* argv[])
     std::string type = argv[4];
 
     if(type == "normal"){
-        query<compactLTJ, ltj::util::trait_distinct>(index, queries, limit);
+        query<cltj::compact_ltj, ltj::util::trait_distinct>(index, queries, limit);
     }else if (type == "star"){
-        query<compactLTJ, ltj::util::trait_size>(index, queries, limit);
+        query<cltj::compact_ltj, ltj::util::trait_size>(index, queries, limit);
     }else{
         std::cout << "Type of index: " << type << " is not supported." << std::endl;
     }
