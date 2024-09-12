@@ -33,7 +33,7 @@
 namespace ltj {
 
     template<class index_scheme_t, class var_t, class cons_t>
-    class ltj_iterator_v2 {//TODO: if CLTJ is eventually integrated with the ring to form a Compact Index Schemes project then this class has to be renamed to CLTJ_iterator, for instance.
+    class ltj_iterator_v2 {
 
     public:
         typedef cons_t value_type;
