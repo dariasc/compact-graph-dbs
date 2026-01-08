@@ -59,7 +59,7 @@ namespace cltj {
                 std::sort(D.begin(), D.end(), comparator_order(i));
                 std::vector<uint32_t> syms_root, syms;
                 std::vector<size_type> lengths;
-                helper::sym_level(D,  spo_orders[i], 1, syms, lengths);
+                helper::sym_level(D,  spo_orders[i], 1, 3, syms, lengths);
                 if(i % 2 == 0){
                     helper::sym_root(D, spo_orders[i], syms_root);
                     m_gaps[i/2] = syms_root.size();

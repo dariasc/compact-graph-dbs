@@ -333,6 +333,7 @@ namespace ltj {
             if (m_nfixed == 0) { //we don't use tries, just the bitvectors
                 switch (state){
                     case s:
+                        if (c > m_ptr_index->max_subject()) return false;
                         if (m_ptr_index->next_subject(c) != c) return false;
                         m_status[m_nfixed+1].beg = m_ptr_index->pos_subject(c);
                         m_redo[m_nfixed] = false;
@@ -343,6 +344,7 @@ namespace ltj {
                         m_redo[m_nfixed] = false;
                         break;
                     case o:
+                        if (c > m_ptr_index->max_object()) return false;
                         if (m_ptr_index->next_object(c) != c) return false;
                         m_status[m_nfixed+1].beg = m_ptr_index->pos_object(c);
                         m_redo[m_nfixed] = false;
@@ -387,6 +389,7 @@ namespace ltj {
                             value = m_ptr_index->next_subject(1);
                             m_status[m_nfixed+1].beg = 0;
                         }else{
+                            if (c > m_ptr_index->max_subject()) return 0;
                             value = m_ptr_index->next_subject(c);
                             if (value > m_ptr_index->max_subject()) return 0;
                             m_status[m_nfixed+1].beg = m_ptr_index->pos_subject(value);
@@ -407,6 +410,7 @@ namespace ltj {
                             value = m_ptr_index->next_object(1);
                             m_status[m_nfixed+1].beg = 0;
                         }else{
+                            if (c > m_ptr_index->max_object()) return 0;
                             value = m_ptr_index->next_object(c);
                             if (value > m_ptr_index->max_object()) return 0;
                             m_status[m_nfixed+1].beg = m_ptr_index->pos_object(value);
