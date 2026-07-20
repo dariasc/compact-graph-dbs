@@ -28,8 +28,7 @@ hybridBV hybridCreate(void) {
     return B;
 }
 
-
-hybridBV hybridCreateFromNoFree(uint64_t *data, uint64_t n) {
+hybridBV hybridCreateFromNoFree(uint64_t* data, uint64_t n) {
     hybridBV B = myalloc(sizeof(struct s_hybridBV));
     if (n > leafNewSize() * w64) {
         B->type = tStatic;
@@ -44,7 +43,7 @@ hybridBV hybridCreateFromNoFree(uint64_t *data, uint64_t n) {
 // converts a bit array into a hybridBV of n bits
 // data is pointed to and will be freed
 
-hybridBV hybridCreateFrom(uint64_t *data, uint64_t n) {
+hybridBV hybridCreateFrom(uint64_t* data, uint64_t n) {
     hybridBV B = myalloc(sizeof(struct s_hybridBV));
     if (n > leafNewSize() * w64) {
         B->type = tStatic;
@@ -56,16 +55,15 @@ hybridBV hybridCreateFrom(uint64_t *data, uint64_t n) {
     return B;
 }
 
-
 hybridBV hybridClone(hybridBV B) {
     hybridBV BC = myalloc(sizeof(struct s_hybridBV));
-    if(B->type == tLeaf) {
+    if (B->type == tLeaf) {
         BC->type = tLeaf;
         BC->bv.leaf = leafClone(BC->bv.leaf);
-    }else if (B->type == tStatic) {
+    } else if (B->type == tStatic) {
         BC->type = tStatic;
         BC->bv.stat = staticClone(BC->bv.stat);
-    }else {
+    } else {
         BC->type = tDynamic;
         BC->bv.dyn->size = B->bv.dyn->size;
         BC->bv.dyn->ones = B->bv.dyn->ones;
@@ -79,8 +77,10 @@ hybridBV hybridClone(hybridBV B) {
 // destroys B, frees data
 
 void hybridDestroy(hybridBV B) {
-    if (B->type == tLeaf) leafDestroy(B->bv.leaf);
-    else if (B->type == tStatic) staticDestroy(B->bv.stat);
+    if (B->type == tLeaf)
+        leafDestroy(B->bv.leaf);
+    else if (B->type == tStatic)
+        staticDestroy(B->bv.stat);
     else {
         hybridDestroy(B->bv.dyn->left);
         hybridDestroy(B->bv.dyn->right);
@@ -93,7 +93,7 @@ void hybridDestroy(hybridBV B) {
 
 // version of hybridRead that does not count accesses, for internal use
 
-static void myread(hybridBV B, uint64_t i, uint64_t l, uint64_t *D, uint64_t j) {
+static void myread(hybridBV B, uint64_t i, uint64_t l, uint64_t* D, uint64_t j) {
     uint64_t lsize;
     if (B->type == tLeaf) {
         leafRead(B->bv.leaf, i, l, D, j);
@@ -101,8 +101,10 @@ static void myread(hybridBV B, uint64_t i, uint64_t l, uint64_t *D, uint64_t j) 
     }
     if (B->type == tDynamic) {
         lsize = hybridLength(B->bv.dyn->left);
-        if (i + l < lsize) myread(B->bv.dyn->left, i, l, D, j);
-        else if (i >= lsize) myread(B->bv.dyn->right, i - lsize, l, D, j);
+        if (i + l < lsize)
+            myread(B->bv.dyn->left, i, l, D, j);
+        else if (i >= lsize)
+            myread(B->bv.dyn->right, i - lsize, l, D, j);
         else {
             myread(B->bv.dyn->left, i, lsize - i, D, j);
             myread(B->bv.dyn->right, 0, l - (lsize - i), D, j + (lsize - i));
@@ -114,9 +116,9 @@ static void myread(hybridBV B, uint64_t i, uint64_t l, uint64_t *D, uint64_t j) 
 
 // collects all the descending bits into an array, destroys bv.dyn
 
-static uint64_t *collect(hybridBV B, uint64_t len) {
-    uint64_t *D;
-    D = (uint64_t *) myalloc(((len + w64 - 1) / w64) * sizeof(uint64_t));
+static uint64_t* collect(hybridBV B, uint64_t len) {
+    uint64_t* D;
+    D = (uint64_t*)myalloc(((len + w64 - 1) / w64) * sizeof(uint64_t));
     myread(B, 0, len, D, 0);
     hybridDestroy(B->bv.dyn->left);
     hybridDestroy(B->bv.dyn->right);
@@ -127,20 +129,21 @@ static uint64_t *collect(hybridBV B, uint64_t len) {
 // gives number of leaves
 
 extern inline uint64_t hybridLeaves(hybridBV B) {
-    if (B->type == tLeaf) return 1;
+    if (B->type == tLeaf)
+        return 1;
     if (B->type == tStatic)
-        return (staticLength(B->bv.stat) + leafNewSize() * w64 - 1)
-               / (leafNewSize() * w64);
+        return (staticLength(B->bv.stat) + leafNewSize() * w64 - 1) / (leafNewSize() * w64);
     return B->bv.dyn->leaves;
 }
 
 // converts into a leaf if it's short or into a static otherwise
 // delta gives the difference in leaves (new - old)
 
-static void flatten(hybridBV B, int64_t *delta) {
+static void flatten(hybridBV B, int64_t* delta) {
     uint64_t len;
-    uint64_t *D;
-    if (B->type != tDynamic) return;
+    uint64_t* D;
+    if (B->type != tDynamic)
+        return;
     len = hybridLength(B);
     *delta = -hybridLeaves(B);
     D = collect(B, len);
@@ -166,14 +169,14 @@ static dynamicBV splitLeaf(leafBV B) {
 
     bsize = (B->size / 2 + 7) / 8; // byte size of new left leaf
     LB = leafCreateFrom(B->data, bsize * 8, 0);
-    HB1 = (hybridBV) myalloc(sizeof(struct s_hybridBV));
+    HB1 = (hybridBV)myalloc(sizeof(struct s_hybridBV));
     HB1->type = tLeaf;
     HB1->bv.leaf = LB;
-    LB = leafCreateFrom((uint64_t *) (((byte *) B->data) + bsize), B->size - bsize * 8, 0);
-    HB2 = (hybridBV) myalloc(sizeof(struct s_hybridBV));
+    LB = leafCreateFrom((uint64_t*)(((byte*)B->data) + bsize), B->size - bsize * 8, 0);
+    HB2 = (hybridBV)myalloc(sizeof(struct s_hybridBV));
     HB2->type = tLeaf;
     HB2->bv.leaf = LB;
-    DB = (dynamicBV) myalloc(sizeof(struct s_dynamicBV));
+    DB = (dynamicBV)myalloc(sizeof(struct s_dynamicBV));
     DB->size = B->size;
     DB->ones = B->ones;
     DB->leaves = 2;
@@ -187,25 +190,25 @@ static dynamicBV splitLeaf(leafBV B) {
 // halves a static bitmap into leaves, leaving a leaf covering i
 // returns a dynamicBV and destroys B
 
-static dynamicBV splitFrom(uint64_t *data, uint64_t n, uint64_t ones,
-                           uint64_t i) {
+static dynamicBV splitFrom(uint64_t* data, uint64_t n, uint64_t ones, uint64_t i) {
     hybridBV HB;
     dynamicBV DB, finalDB;
     uint bsize; // byte size of blocks to create
-    uint blen; // bit size of block to create
-    uint64_t *segment;
+    uint blen;  // bit size of block to create
+    uint64_t* segment;
     uint64_t nblock;
     byte *start, *mid, *end;
 
     HB = NULL;
     blen = leafNewSize() * w64;
-    bsize = (blen + 7) / 8; // +7 not really needed as 8 | w
+    bsize = (blen + 7) / 8;         // +7 not really needed as 8 | w
     nblock = (n + blen - 1) / blen; // total blocks
-    start = (byte *) data;
+    start = (byte*)data;
     end = start + (n + 7) / 8;
     while (nblock >= 2) {
-        DB = (dynamicBV) myalloc(sizeof(struct s_dynamicBV));
-        if (HB == NULL) finalDB = DB;
+        DB = (dynamicBV)myalloc(sizeof(struct s_dynamicBV));
+        if (HB == NULL)
+            finalDB = DB;
         else {
             HB->type = tDynamic;
             HB->bv.dyn = DB;
@@ -218,38 +221,38 @@ static dynamicBV splitFrom(uint64_t *data, uint64_t n, uint64_t ones,
         if (i < (nblock / 2) * blen) {
             // split the left half
             // create right half
-            DB->right = HB = (hybridBV) myalloc(sizeof(struct s_hybridBV));
+            DB->right = HB = (hybridBV)myalloc(sizeof(struct s_hybridBV));
             if (n - (nblock / 2) * blen > leafNewSize() * w64) {
                 // create a static
-                segment = (uint64_t *) myalloc(end - mid);
+                segment = (uint64_t*)myalloc(end - mid);
                 memcpy(segment, mid, end - mid);
                 HB->type = tStatic;
                 HB->bv.stat = staticCreateFrom(segment, n - (nblock / 2) * blen);
             } else {
                 // create a leaf
                 HB->type = tLeaf;
-                HB->bv.leaf = leafCreateFrom((uint64_t *) mid, n - (nblock / 2) * blen, 0);
+                HB->bv.leaf = leafCreateFrom((uint64_t*)mid, n - (nblock / 2) * blen, 0);
             }
             // continue on left half
             end = mid;
             nblock = nblock / 2;
             n = nblock * blen;
             ones -= hybridOnes(HB);
-            DB->left = HB = (hybridBV) myalloc(sizeof(struct s_hybridBV));
+            DB->left = HB = (hybridBV)myalloc(sizeof(struct s_hybridBV));
         } else {
             // split the right half
             // create left half
-            DB->left = HB = (hybridBV) myalloc(sizeof(struct s_hybridBV));
+            DB->left = HB = (hybridBV)myalloc(sizeof(struct s_hybridBV));
             if ((nblock / 2) * blen > leafNewSize() * w64) {
                 // create a static
-                segment = (uint64_t *) myalloc(mid - start);
+                segment = (uint64_t*)myalloc(mid - start);
                 memcpy(segment, start, mid - start);
                 HB->type = tStatic;
                 HB->bv.stat = staticCreateFrom(segment, (nblock / 2) * blen);
             } else {
                 // create a leaf
                 HB->type = tLeaf;
-                HB->bv.leaf = leafCreateFrom((uint64_t *) start, (nblock / 2) * blen, 0);
+                HB->bv.leaf = leafCreateFrom((uint64_t*)start, (nblock / 2) * blen, 0);
             }
             // continue for right half
             start = mid;
@@ -257,12 +260,12 @@ static dynamicBV splitFrom(uint64_t *data, uint64_t n, uint64_t ones,
             i = i - (nblock / 2) * blen;
             ones -= hybridOnes(HB);
             nblock = nblock - nblock / 2;
-            DB->right = HB = (hybridBV) myalloc(sizeof(struct s_hybridBV));
+            DB->right = HB = (hybridBV)myalloc(sizeof(struct s_hybridBV));
         }
     }
     // finally, the leaf where i lies
     HB->type = tLeaf;
-    HB->bv.leaf = leafCreateFrom((uint64_t *) start, n, 0);
+    HB->bv.leaf = leafCreateFrom((uint64_t*)start, n, 0);
     return finalDB;
 }
 
@@ -277,20 +280,22 @@ static dynamicBV split(staticBV B, uint64_t i) {
 // assumes B is dynamic
 
 static inline int canBalance(uint64_t n, int dleft, int dright) {
-    uint b = leafNewSize() * w64; // bit size of leaves to create in split
+    uint b = leafNewSize() * w64;                // bit size of leaves to create in split
     uint64_t left = (((n + b - 1) / b) / 2) * b; // bit size of left part
-    uint64_t right = n - left; // bit size of right part
+    uint64_t right = n - left;                   // bit size of right part
     //     if (left+dleft < (1-AlphaFactor)*(n+dleft+dright)) return 0;
     //     if (right+dright < (1-AlphaFactor)*(n+dleft+dright)) return 0;
-    if (left + dleft > AlphaFactor * (n + dleft + dright)) return 0;
-    if (right + dright > AlphaFactor * (n + dleft + dright)) return 0;
+    if (left + dleft > AlphaFactor * (n + dleft + dright))
+        return 0;
+    if (right + dright > AlphaFactor * (n + dleft + dright))
+        return 0;
     return 1;
 }
 
-static void balance(hybridBV B, uint64_t i, int64_t *delta) {
+static void balance(hybridBV B, uint64_t i, int64_t* delta) {
     uint64_t len = hybridLength(B);
     uint64_t ones = hybridOnes(B);
-    uint64_t *D;
+    uint64_t* D;
     *delta = -hybridLeaves(B);
     D = collect(B, len);
     B->bv.dyn = splitFrom(D, len, ones, i);
@@ -320,23 +325,24 @@ static leafBV mergeLeaves(dynamicBV B) {
 static int transferLeft(dynamicBV B) {
     leafBV LB1, LB2;
     uint i, trf, ones, words;
-    uint64_t *segment;
+    uint64_t* segment;
 
     LB1 = B->left->bv.leaf;
     LB2 = B->right->bv.leaf;
     trf = (LB2->size - LB1->size + 1) / 2;
-    if (trf < leafMaxSize() * w64 * TrfFactor) return 0;
+    if (trf < leafMaxSize() * w64 * TrfFactor)
+        return 0;
     copyBits(LB1->data, LB1->size, LB2->data, 0, trf);
     LB1->size += trf;
     LB2->size -= trf;
-    segment = (uint64_t *) myalloc(leafMaxSize() * sizeof(uint64_t));
+    segment = (uint64_t*)myalloc(leafMaxSize() * sizeof(uint64_t));
     copyBits(segment, 0, LB2->data, trf, LB2->size);
     words = trf / w64;
     ones = 0;
-    for (i = 0; i < words; i++) ones += popcount(LB2->data[i]);
+    for (i = 0; i < words; i++)
+        ones += popcount(LB2->data[i]);
     if (trf % w64)
-        ones += popcount(LB2->data[words] &
-                         (((uint64_t) 1) << (trf % w64)) - 1);
+        ones += popcount(LB2->data[words] & (((uint64_t)1) << (trf % w64)) - 1);
     LB1->ones += ones;
     LB2->ones -= ones;
     memcpy(LB2->data, segment, (LB2->size + 7) / 8);
@@ -350,21 +356,22 @@ static int transferLeft(dynamicBV B) {
 static int transferRight(dynamicBV B) {
     leafBV LB1, LB2;
     uint i, trf, ones, words;
-    uint64_t *segment;
+    uint64_t* segment;
 
     LB1 = B->left->bv.leaf;
     LB2 = B->right->bv.leaf;
     trf = (LB1->size - LB2->size + 1) / 2;
-    if (trf < leafMaxSize() * w64 * TrfFactor) return 0;
-    segment = (uint64_t *) myalloc(leafMaxSize() * sizeof(uint64_t));
+    if (trf < leafMaxSize() * w64 * TrfFactor)
+        return 0;
+    segment = (uint64_t*)myalloc(leafMaxSize() * sizeof(uint64_t));
     memcpy(segment, LB2->data, (LB2->size + 7) / 8);
     copyBits(LB2->data, 0, LB1->data, LB1->size - trf, trf);
     words = trf / w64;
     ones = 0;
-    for (i = 0; i < words; i++) ones += popcount(LB2->data[i]);
+    for (i = 0; i < words; i++)
+        ones += popcount(LB2->data[i]);
     if (trf % w64)
-        ones += popcount(LB2->data[words] &
-                         (((uint64_t) 1) << (trf % w64)) - 1);
+        ones += popcount(LB2->data[words] & (((uint64_t)1) << (trf % w64)) - 1);
     LB1->ones -= ones;
     LB2->ones += ones;
     copyBits(LB2->data, trf, segment, 0, LB2->size);
@@ -376,7 +383,7 @@ static int transferRight(dynamicBV B) {
 
 // writes B to file, which must be opened for writing
 
-void hybridSave(hybridBV B, FILE *file) {
+void hybridSave(hybridBV B, FILE* file) {
     int64_t delta;
     flatten(B, &delta);
     if (B->type == tStatic) {
@@ -389,10 +396,9 @@ void hybridSave(hybridBV B, FILE *file) {
     }
 }
 
-
 // loads hybridBV from file, which must be opened for reading
 
-hybridBV hybridLoad(FILE *file) {
+hybridBV hybridLoad(FILE* file) {
     uint64_t size;
     hybridBV B = myalloc(sizeof(struct s_hybridBV));
     myfread(&size, sizeof(uint64_t), 1, file);
@@ -411,28 +417,33 @@ hybridBV hybridLoad(FILE *file) {
 uint64_t hybridSpace(hybridBV B) {
     uint64_t s;
     s = (sizeof(struct s_hybridBV) * 8 + w64 - 1) / w64;
-    if (B->type == tLeaf) return s + leafSpace(B->bv.leaf);
-    else if (B->type == tStatic) return s + staticSpace(B->bv.stat);
-    return s + (sizeof(struct s_dynamicBV) * 8 + w64 - 1) / w64 +
-           hybridSpace(B->bv.dyn->left) + hybridSpace(B->bv.dyn->right);
+    if (B->type == tLeaf)
+        return s + leafSpace(B->bv.leaf);
+    else if (B->type == tStatic)
+        return s + staticSpace(B->bv.stat);
+    return s + (sizeof(struct s_dynamicBV) * 8 + w64 - 1) / w64 + hybridSpace(B->bv.dyn->left) +
+           hybridSpace(B->bv.dyn->right);
 }
 
 // gives bit length
 
 extern inline uint64_t hybridLength(hybridBV B) {
-    if (B->type == tLeaf) return leafLength(B->bv.leaf);
-    if (B->type == tStatic) return staticLength(B->bv.stat);
+    if (B->type == tLeaf)
+        return leafLength(B->bv.leaf);
+    if (B->type == tStatic)
+        return staticLength(B->bv.stat);
     return B->bv.dyn->size;
 }
 
 // gives number of ones
 
 extern inline uint64_t hybridOnes(hybridBV B) {
-    if (B->type == tLeaf) return leafOnes(B->bv.leaf);
-    if (B->type == tStatic) return staticOnes(B->bv.stat);
+    if (B->type == tLeaf)
+        return leafOnes(B->bv.leaf);
+    if (B->type == tStatic)
+        return staticOnes(B->bv.stat);
     return B->bv.dyn->ones;
 }
-
 
 // sets value for B[i]= (v != 0), assumes i is right
 // returns the difference in 1s
@@ -448,8 +459,10 @@ int hybridWrite(hybridBV B, uint64_t i, uint v) {
         return leafWrite(B->bv.leaf, i, v);
     B->bv.dyn->accesses = 0; // reset
     lsize = hybridLength(B->bv.dyn->left);
-    if (i < lsize) dif = hybridWrite(B->bv.dyn->left, i, v);
-    else dif = hybridWrite(B->bv.dyn->right, i - lsize, v);
+    if (i < lsize)
+        dif = hybridWrite(B->bv.dyn->left, i, v);
+    else
+        dif = hybridWrite(B->bv.dyn->right, i - lsize, v);
     B->bv.dyn->ones += dif;
     return dif;
 }
@@ -461,10 +474,11 @@ static void irecompute(hybridBV B, uint64_t i) {
     uint64_t lsize;
     if (B->type == tDynamic) {
         lsize = hybridLength(B->bv.dyn->left);
-        if (i < lsize) irecompute(B->bv.dyn->left, i);
-        else irecompute(B->bv.dyn->right, i - lsize);
-        B->bv.dyn->leaves = hybridLeaves(B->bv.dyn->left) +
-                            hybridLeaves(B->bv.dyn->right);
+        if (i < lsize)
+            irecompute(B->bv.dyn->left, i);
+        else
+            irecompute(B->bv.dyn->right, i - lsize);
+        B->bv.dyn->leaves = hybridLeaves(B->bv.dyn->left) + hybridLeaves(B->bv.dyn->right);
     }
 }
 
@@ -472,20 +486,21 @@ static void rrecompute(hybridBV B, uint64_t i, uint64_t l) {
     uint64_t lsize;
     if (B->type == tDynamic) {
         lsize = hybridLength(B->bv.dyn->left);
-        if (i + l < lsize) rrecompute(B->bv.dyn->left, i, l);
-        else if (i >= lsize) rrecompute(B->bv.dyn->right, i - lsize, l);
+        if (i + l < lsize)
+            rrecompute(B->bv.dyn->left, i, l);
+        else if (i >= lsize)
+            rrecompute(B->bv.dyn->right, i - lsize, l);
         else {
             rrecompute(B->bv.dyn->left, i, lsize - i);
             rrecompute(B->bv.dyn->right, 0, l - (lsize - i));
         }
-        B->bv.dyn->leaves = hybridLeaves(B->bv.dyn->left) +
-                            hybridLeaves(B->bv.dyn->right);
+        B->bv.dyn->leaves = hybridLeaves(B->bv.dyn->left) + hybridLeaves(B->bv.dyn->right);
     }
 }
 
 // inserts v at B[i], assumes i is right
 
-static void insert(hybridBV B, uint64_t i, uint v, uint *recalc) {
+static void insert(hybridBV B, uint64_t i, uint v, uint* recalc) {
     uint64_t lsize, rsize;
     int64_t delta;
     if (B->type == tStatic) {
@@ -508,44 +523,42 @@ static void insert(hybridBV B, uint64_t i, uint v, uint *recalc) {
     rsize = hybridLength(B->bv.dyn->right);
     if (i < lsize) {
         // insert on left child
-        if ((lsize == leafMaxSize() * w64) // will overflow if leaf
-            && (rsize < leafMaxSize() * w64) // can avoid if leaf
+        if ((lsize == leafMaxSize() * w64)      // will overflow if leaf
+            && (rsize < leafMaxSize() * w64)    // can avoid if leaf
             && (B->bv.dyn->left->type == tLeaf) // both are leaves
-            && (B->bv.dyn->right->type == tLeaf)
-            && transferRight(B->bv.dyn)) {
+            && (B->bv.dyn->right->type == tLeaf) && transferRight(B->bv.dyn)) {
             // avoided, transferred to right
             insert(B, i, v, recalc); // now could be to the right!
             return;
         }
-        if ((lsize + 1 > AlphaFactor * (lsize + rsize + 1))
-            && (lsize + rsize >= MinLeavesToBalance * leafMaxSize() * w64)
-            && canBalance(lsize + rsize, 1, 0)) {
+        if ((lsize + 1 > AlphaFactor * (lsize + rsize + 1)) &&
+            (lsize + rsize >= MinLeavesToBalance * leafMaxSize() * w64) && canBalance(lsize + rsize, 1, 0)) {
             // too biased
             delta = 0;
             balance(B, i, &delta);
-            if (delta) *recalc = 1;
+            if (delta)
+                *recalc = 1;
             insert(B, i, v, recalc);
             return;
         }
         insert(B->bv.dyn->left, i, v, recalc); // normal recursive call
     } else {
         // insert on right child
-        if ((rsize == leafMaxSize() * w64) // will overflow if leaf
-            && (lsize < leafMaxSize() * w64) // can avoid if leaf
+        if ((rsize == leafMaxSize() * w64)      // will overflow if leaf
+            && (lsize < leafMaxSize() * w64)    // can avoid if leaf
             && (B->bv.dyn->left->type == tLeaf) // both are leaves
-            && (B->bv.dyn->right->type == tLeaf)
-            && transferLeft(B->bv.dyn)) {
+            && (B->bv.dyn->right->type == tLeaf) && transferLeft(B->bv.dyn)) {
             // avoided, transferred to right
             insert(B, i, v, recalc); // now could be to the left!
             return;
         }
-        if ((rsize + 1 > AlphaFactor * (lsize + rsize + 1))
-            && (lsize + rsize >= MinLeavesToBalance * leafMaxSize() * w64)
-            && canBalance(lsize + rsize, 0, 1)) {
+        if ((rsize + 1 > AlphaFactor * (lsize + rsize + 1)) &&
+            (lsize + rsize >= MinLeavesToBalance * leafMaxSize() * w64) && canBalance(lsize + rsize, 0, 1)) {
             // too biased
             delta = 0;
             balance(B, i, &delta);
-            if (delta) *recalc = 1;
+            if (delta)
+                *recalc = 1;
             insert(B, i, v, recalc);
             return;
         }
@@ -558,13 +571,14 @@ static void insert(hybridBV B, uint64_t i, uint v, uint *recalc) {
 void hybridInsert(hybridBV B, uint64_t i, uint v) {
     uint recalc = 0;
     insert(B, i, v, &recalc);
-    if (recalc) irecompute(B, i); // we went to the leaf now holding i
+    if (recalc)
+        irecompute(B, i); // we went to the leaf now holding i
 }
 
 // deletes B[i], assumes i is right
 // returns difference in 1s
 
-static int delete(hybridBV B, uint64_t i, uint *recalc) {
+static int delete(hybridBV B, uint64_t i, uint* recalc) {
     uint64_t lsize, rsize;
     hybridBV B2;
     int dif;
@@ -579,13 +593,13 @@ static int delete(hybridBV B, uint64_t i, uint *recalc) {
     lsize = hybridLength(B->bv.dyn->left);
     rsize = hybridLength(B->bv.dyn->right);
     if (i < lsize) {
-        if ((rsize > AlphaFactor * (lsize + rsize - 1))
-            && (lsize + rsize >= MinLeavesToBalance * leafMaxSize() * w64)
-            && canBalance(lsize + rsize, -1, 0)) {
+        if ((rsize > AlphaFactor * (lsize + rsize - 1)) &&
+            (lsize + rsize >= MinLeavesToBalance * leafMaxSize() * w64) && canBalance(lsize + rsize, -1, 0)) {
             // too biased
             delta = 0;
             balance(B, i, &delta);
-            if (delta) *recalc = 1;
+            if (delta)
+                *recalc = 1;
             return delete(B, i, recalc); // now could enter in the right child!
         }
         dif = delete(B->bv.dyn->left, i, recalc); // normal recursive call otherw
@@ -599,13 +613,13 @@ static int delete(hybridBV B, uint64_t i, uint *recalc) {
             return dif;
         }
     } else {
-        if ((lsize > AlphaFactor * (lsize + rsize - 1))
-            && (lsize + rsize >= MinLeavesToBalance * leafMaxSize() * w64)
-            && canBalance(lsize + rsize, 0, -1)) {
+        if ((lsize > AlphaFactor * (lsize + rsize - 1)) &&
+            (lsize + rsize >= MinLeavesToBalance * leafMaxSize() * w64) && canBalance(lsize + rsize, 0, -1)) {
             // too biased
             delta = 0;
             balance(B, i, &delta);
-            if (delta) *recalc = 1;
+            if (delta)
+                *recalc = 1;
             return delete(B, i, recalc); // now could enter in the left child!
         }
         dif = delete(B->bv.dyn->right, i - lsize, recalc); // normal recursive call
@@ -626,11 +640,11 @@ static int delete(hybridBV B, uint64_t i, uint *recalc) {
         B->bv.leaf = mergeLeaves(B->bv.dyn);
         B->type = tLeaf;
         *recalc = 1;
-    } else if (B->bv.dyn->size <
-               B->bv.dyn->leaves * leafNewSize() * w64 * MinFillFactor) {
+    } else if (B->bv.dyn->size < B->bv.dyn->leaves * leafNewSize() * w64 * MinFillFactor) {
         delta = 0;
         flatten(B, &delta);
-        if (delta) *recalc = 1;
+        if (delta)
+            *recalc = 1;
     }
     return dif;
 }
@@ -654,14 +668,16 @@ static void recompute(hybridBV B, uint64_t i, int64_t delta) {
     if (B->type == tDynamic) {
         B->bv.dyn->leaves += delta;
         lsize = hybridLength(B->bv.dyn->left);
-        if (i < lsize) recompute(B->bv.dyn->left, i, delta);
-        else recompute(B->bv.dyn->right, i - lsize, delta);
+        if (i < lsize)
+            recompute(B->bv.dyn->left, i, delta);
+        else
+            recompute(B->bv.dyn->right, i - lsize, delta);
     }
 }
 
 // access B[i], assumes i is right
 
-static uint access(hybridBV B, uint64_t i, int64_t *delta) {
+static uint access(hybridBV B, uint64_t i, int64_t* delta) {
     uint64_t lsize;
     if (B->type == tDynamic) {
         B->bv.dyn->accesses++;
@@ -669,25 +685,28 @@ static uint access(hybridBV B, uint64_t i, int64_t *delta) {
             flatten(B, delta);
         else {
             lsize = hybridLength(B->bv.dyn->left);
-            if (i < lsize) return access(B->bv.dyn->left, i, delta);
-            else return access(B->bv.dyn->right, i - lsize, delta);
+            if (i < lsize)
+                return access(B->bv.dyn->left, i, delta);
+            else
+                return access(B->bv.dyn->right, i - lsize, delta);
         }
     }
-    if (B->type == tLeaf) return leafAccess(B->bv.leaf, i);
+    if (B->type == tLeaf)
+        return leafAccess(B->bv.leaf, i);
     return staticAccess(B->bv.stat, i);
 }
 
 uint hybridAccess(hybridBV B, uint64_t i) {
     int64_t delta = 0;
     uint answ = access(B, i, &delta);
-    if (delta) recompute(B, i, delta);
+    if (delta)
+        recompute(B, i, delta);
     return answ;
 }
 
 // read bits [i..i+l-1], onto D[j...]
 
-static void sread(hybridBV B, uint64_t i, uint64_t l, uint64_t *D, uint64_t j,
-                  uint *recomp) {
+static void sread(hybridBV B, uint64_t i, uint64_t l, uint64_t* D, uint64_t j, uint* recomp) {
     uint64_t lsize;
     int64_t delta;
     if (B->type == tDynamic) {
@@ -695,11 +714,14 @@ static void sread(hybridBV B, uint64_t i, uint64_t l, uint64_t *D, uint64_t j,
         if (mustFlatten(B)) {
             delta = 0;
             flatten(B, &delta);
-            if (delta) *recomp = 1;
+            if (delta)
+                *recomp = 1;
         } else {
             lsize = hybridLength(B->bv.dyn->left);
-            if (i + l < lsize) sread(B->bv.dyn->left, i, l, D, j, recomp);
-            else if (i >= lsize) sread(B->bv.dyn->right, i - lsize, l, D, j, recomp);
+            if (i + l < lsize)
+                sread(B->bv.dyn->left, i, l, D, j, recomp);
+            else if (i >= lsize)
+                sread(B->bv.dyn->right, i - lsize, l, D, j, recomp);
             else {
                 sread(B->bv.dyn->left, i, lsize - i, D, j, recomp);
                 sread(B->bv.dyn->right, 0, l - (lsize - i), D, j + (lsize - i), recomp);
@@ -714,15 +736,16 @@ static void sread(hybridBV B, uint64_t i, uint64_t l, uint64_t *D, uint64_t j,
     staticRead(B->bv.stat, i, l, D, j);
 }
 
-void hybridRead(hybridBV B, uint64_t i, uint64_t l, uint64_t *D, uint64_t j) {
+void hybridRead(hybridBV B, uint64_t i, uint64_t l, uint64_t* D, uint64_t j) {
     uint recomp = 0;
     sread(B, i, l, D, j, &recomp);
-    if (recomp) rrecompute(B, i, l);
+    if (recomp)
+        rrecompute(B, i, l);
 }
 
 // computes rank_1(B,i), zero-based, assumes i is right
 
-static uint64_t rank(hybridBV B, uint64_t i, int64_t *delta) {
+static uint64_t rank(hybridBV B, uint64_t i, int64_t* delta) {
     uint64_t lsize;
     if (B->type == tDynamic) {
         B->bv.dyn->accesses++;
@@ -730,26 +753,28 @@ static uint64_t rank(hybridBV B, uint64_t i, int64_t *delta) {
             flatten(B, delta);
         else {
             lsize = hybridLength(B->bv.dyn->left);
-            if (i < lsize) return rank(B->bv.dyn->left, i, delta);
+            if (i < lsize)
+                return rank(B->bv.dyn->left, i, delta);
             else
-                return hybridOnes(B->bv.dyn->left) +
-                       rank(B->bv.dyn->right, i - lsize, delta);
+                return hybridOnes(B->bv.dyn->left) + rank(B->bv.dyn->right, i - lsize, delta);
         }
     }
-    if (B->type == tLeaf) return leafRank(B->bv.leaf, i);
+    if (B->type == tLeaf)
+        return leafRank(B->bv.leaf, i);
     return staticRank(B->bv.stat, i);
 }
 
 uint64_t hybridRank(hybridBV B, uint64_t i) {
     int64_t delta = 0;
     uint64_t answ = rank(B, i, &delta);
-    if (delta) recompute(B, i, delta);
+    if (delta)
+        recompute(B, i, delta);
     return answ;
 }
 
 // computes select_1(B,j), zero-based, assumes j is right
 
-static uint64_t select1(hybridBV B, uint64_t j, int64_t *delta) {
+static uint64_t select1(hybridBV B, uint64_t j, int64_t* delta) {
     uint64_t lones;
     if (B->type == tDynamic) {
         B->bv.dyn->accesses++;
@@ -757,20 +782,20 @@ static uint64_t select1(hybridBV B, uint64_t j, int64_t *delta) {
             flatten(B, delta);
         else {
             lones = hybridOnes(B->bv.dyn->left);
-            if (j <= lones) return select1(B->bv.dyn->left, j, delta);
-            return hybridLength(B->bv.dyn->left)
-                   + select1(B->bv.dyn->right, j - lones, delta);
+            if (j <= lones)
+                return select1(B->bv.dyn->left, j, delta);
+            return hybridLength(B->bv.dyn->left) + select1(B->bv.dyn->right, j - lones, delta);
         }
     }
-    if (B->type == tLeaf) return leafSelect(B->bv.leaf, j);
+    if (B->type == tLeaf)
+        return leafSelect(B->bv.leaf, j);
     return staticSelect(B->bv.stat, j);
 }
 
 uint64_t hybridSelect(hybridBV B, uint64_t j) {
     int64_t delta = 0;
     uint64_t answ = select1(B, j, &delta);
-    if (delta) recompute(B, answ, delta);
+    if (delta)
+        recompute(B, answ, delta);
     return answ;
 }
-
-

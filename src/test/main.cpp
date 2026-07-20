@@ -7,19 +7,19 @@
 
 int main() {
 
-    if(0) {
-            std::vector<cltj::spo_triple> D;
-            cltj::spo_triple t1{5, 8, 2};
-            cltj::spo_triple t2{5, 8, 3};
-            //D.push_back(t1);
-            //D.push_back(t2);
-            cltj::cltj_index_spo_dyn<cltj::compact_trie_dyn<>> index(D);
-            index.insert(t1);
-            index.insert(t2);
-            index.print();
+    if (0) {
+        std::vector<cltj::spo_triple> D;
+        cltj::spo_triple t1{5, 8, 2};
+        cltj::spo_triple t2{5, 8, 3};
+        // D.push_back(t1);
+        // D.push_back(t2);
+        cltj::cltj_index_spo_dyn<cltj::compact_trie_dyn<>> index(D);
+        index.insert(t1);
+        index.insert(t2);
+        index.print();
     }
 
-    if(1) {
+    if (1) {
         std::vector<cltj::spo_triple> D;
         cltj::spo_triple t1{5, 8, 2};
         cltj::spo_triple t2{5, 8, 3};
@@ -51,7 +51,7 @@ int main() {
         std::cout << "Done" << std::endl;
     }
 
-    if(0) {
+    if (0) {
         std::vector<cltj::spo_triple> D;
         cltj::spo_triple t1{5, 8, 2};
         cltj::spo_triple t2{5, 8, 3};
@@ -91,8 +91,4 @@ int main() {
         index.remove(t3);
         index.print();
     }
-
-
-
-
 }

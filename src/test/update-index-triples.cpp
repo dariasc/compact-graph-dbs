@@ -7,18 +7,17 @@
 #include <query/ltj_algorithm.hpp>
 #include <index/cltj_index_spo_dyn.hpp>
 
-int main(int argc, char *argv[]) {
-    //typedef ring::c_ring ring_type;
+int main(int argc, char* argv[]) {
+    // typedef ring::c_ring ring_type;
     if (argc != 2) {
         std::cout << "Usage: " << argv[0] << " <dataset>" << std::endl;
         return 0;
     }
 
-    std::string dataset      = argv[1];
-    std::string index_name   = dataset + ".cltj.cds";
+    std::string dataset = argv[1];
+    std::string index_name = dataset + ".cltj.cds";
     std::string dict_so_name = dataset + ".cltj.so";
-    std::string dict_p_name  = dataset +  ".cltj.p";
-
+    std::string dict_p_name = dataset + ".cltj.p";
 
     std::cout << "Index: " << index_name << std::endl;
     std::cout << "mapSO: " << dict_so_name << std::endl;
@@ -31,23 +30,25 @@ int main(int argc, char *argv[]) {
     sdsl::load_from_file(dict_p, dict_p_name);
 
     std::string line;
-    while(true) {
+    while (true) {
         std::getline(std::cin, line);
-        if(line == "q") break;
+        if (line == "q")
+            break;
         auto ut = ::util::rdf::str::get_triple(line);
         cltj::spo_triple triple;
         triple[0] = dict_so.locate(ut[0]);
         triple[1] = dict_p.locate(ut[1]);
         triple[2] = dict_so.locate(ut[2]);
         auto r = graph.remove_and_report(triple);
-        std::cout << "removed: " << r.removed << " dict: [" << r.rem_in_dict[0] << ", " << r.rem_in_dict[1] << ", " << r.rem_in_dict[2] << "]" << std::endl;
-        if(r.rem_in_dict[0]) {
+        std::cout << "removed: " << r.removed << " dict: [" << r.rem_in_dict[0] << ", " << r.rem_in_dict[1] << ", "
+                  << r.rem_in_dict[2] << "]" << std::endl;
+        if (r.rem_in_dict[0]) {
             dict_so.eliminate(triple[0]);
         }
-        if(r.rem_in_dict[1]) {
+        if (r.rem_in_dict[1]) {
             dict_p.eliminate(triple[1]);
         }
-        if(r.rem_in_dict[2]) {
+        if (r.rem_in_dict[2]) {
             dict_so.eliminate(triple[2]);
         }
     }

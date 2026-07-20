@@ -1,4 +1,4 @@
-    #include <iostream>
+#include <iostream>
 #include <index/cltj_index_spo_dyn.hpp>
 #include <dict/dict_map.hpp>
 #include <regex>
@@ -9,11 +9,11 @@ using namespace std;
 using namespace std::chrono;
 using timer = std::chrono::high_resolution_clock;
 
-int main(int argc, char **argv){
-    try{
+int main(int argc, char** argv) {
+    try {
 
-        if(argc != 2){
-            cout<< argv[0] << " <dataset>" <<endl;
+        if (argc != 2) {
+            cout << argv[0] << " <dataset>" << endl;
             return 0;
         }
 
@@ -34,24 +34,25 @@ int main(int argc, char **argv){
             uint id_so = 0, id_p = 0;
             do {
                 std::getline(ifs, line);
-                if(line.empty()) break;
+                if (line.empty())
+                    break;
                 auto spo_str = ::util::rdf::str::get_triple(line);
-                if((it = map_so.find(spo_str[0])) == map_so.end()) {
+                if ((it = map_so.find(spo_str[0])) == map_so.end()) {
                     map_so.insert({spo_str[0], ++id_so});
                     spo[0] = id_so;
-                }else{
+                } else {
                     spo[0] = it->second;
                 }
-                if((it = map_p.find(spo_str[1])) == map_p.end()) {
+                if ((it = map_p.find(spo_str[1])) == map_p.end()) {
                     map_p.insert({spo_str[1], ++id_p});
                     spo[1] = id_p;
-                }else{
+                } else {
                     spo[1] = it->second;
                 }
-                if((it=map_so.find(spo_str[2])) == map_so.end()) {
+                if ((it = map_so.find(spo_str[2])) == map_so.end()) {
                     map_so.insert({spo_str[2], ++id_so});
                     spo[2] = id_so;
-                }else{
+                } else {
                     spo[2] = it->second;
                 }
                 D.emplace_back(spo);
@@ -60,33 +61,32 @@ int main(int argc, char **argv){
             dict::basic_map dict_so(map_so);
             dict::basic_map dict_p(map_p);
             auto stop = timer::now();
-            cout << "Mapping: " << duration_cast<seconds>(stop-start).count() << " seconds." << endl;
+            cout << "Mapping: " << duration_cast<seconds>(stop - start).count() << " seconds." << endl;
             D.shrink_to_fit();
-            std::cout << "Dataset: " << 3*D.size()*sizeof(::uint32_t) << " bytes." << std::endl;
+            std::cout << "Dataset: " << 3 * D.size() * sizeof(::uint32_t) << " bytes." << std::endl;
             sdsl::store_to_file(dict_p, dict_p_name);
             sdsl::store_to_file(dict_so, dict_so_name);
             std::cout << "Size dictP : " << sdsl::size_in_bytes(dict_p) << " (bytes)" << std::endl;
             std::cout << "Size dictSO: " << sdsl::size_in_bytes(dict_so) << " (bytes)" << std::endl;
         }
-        //sdsl::memory_monitor::start();
+        // sdsl::memory_monitor::start();
 
         auto start = timer::now();
         cltj::compact_dyn_ltj index(D);
         auto stop = timer::now();
 
-        //sdsl::memory_monitor::stop();
+        // sdsl::memory_monitor::stop();
 
         sdsl::store_to_file(index, index_name);
-        //std::cout << "Size index : " << sdsl::size_in_bytes(index) << " (bytes)" << std::endl;
+        // std::cout << "Size index : " << sdsl::size_in_bytes(index) << " (bytes)" << std::endl;
 
         cout << "Index saved" << endl;
-        cout << duration_cast<seconds>(stop-start).count() << " seconds." << endl;
+        cout << duration_cast<seconds>(stop - start).count() << " seconds." << endl;
         // ti.indexNewTable(file_name);
 
         // ind.save();
-    }
-    catch(const char *msg){
-        cerr<<msg<<endl;
+    } catch (const char* msg) {
+        cerr << msg << endl;
     }
     return 0;
 }

@@ -28,14 +28,13 @@
 
 using namespace std;
 
-//#include<chrono>
-//#include<ctime>
+// #include<chrono>
+// #include<ctime>
 
 using namespace ::util::time;
 
-
-template<class index_scheme_type, class trait_type>
-void query(const std::string &file, const std::string &queries, const uint64_t limit, const uint64_t timeout) {
+template <class index_scheme_type, class trait_type>
+void query(const std::string& file, const std::string& queries, const uint64_t limit, const uint64_t timeout) {
     vector<string> dummy_queries;
     bool result = ::util::file::get_file_content(queries, dummy_queries);
 
@@ -53,17 +52,15 @@ void query(const std::string &file, const std::string &queries, const uint64_t l
 
     if (result) {
         int count = 1;
-        for (string &query_string: dummy_queries) {
+        for (string& query_string : dummy_queries) {
             std::vector<ltj::triple_pattern> query = ::util::rdf::ids::get_query(query_string);
 
             typedef ltj::ltj_iterator_lite<index_scheme_type, uint8_t, uint64_t> iterator_type;
 #if ADAPTIVE
-            typedef ltj::ltj_algorithm<iterator_type,
-                ltj::veo::veo_adaptive<iterator_type, trait_type> > algorithm_type;
+            typedef ltj::ltj_algorithm<iterator_type, ltj::veo::veo_adaptive<iterator_type, trait_type>> algorithm_type;
 
 #else
-            typedef ltj::ltj_algorithm<iterator_type,
-                    ltj::veo::veo_simple<iterator_type, trait_type>> algorithm_type;
+            typedef ltj::ltj_algorithm<iterator_type, ltj::veo::veo_simple<iterator_type, trait_type>> algorithm_type;
 #endif
             typedef ::util::results_collector<typename algorithm_type::tuple_type> results_type;
             results_type res;
@@ -82,9 +79,8 @@ void query(const std::string &file, const std::string &queries, const uint64_t l
     }
 }
 
-
-int main(int argc, char *argv[]) {
-    //typedef ring::c_ring ring_type;
+int main(int argc, char* argv[]) {
+    // typedef ring::c_ring ring_type;
     if (argc < 5) {
         std::cout << "Usage: " << argv[0] << " <index> <queries> <limit> <type> [timeout]" << std::endl;
         return 0;
@@ -94,8 +90,8 @@ int main(int argc, char *argv[]) {
     std::string queries = argv[2];
     uint64_t limit = std::atoll(argv[3]);
     std::string type = argv[4];
-    uint64_t timeout = 600; //in serconds
-    if(argc > 5) {
+    uint64_t timeout = 600; // in serconds
+    if (argc > 5) {
         timeout = std::atoll(argv[5]);
     }
 
@@ -107,7 +103,5 @@ int main(int argc, char *argv[]) {
         std::cout << "Type of index: " << type << " is not supported." << std::endl;
     }
 
-
     return 0;
 }
-

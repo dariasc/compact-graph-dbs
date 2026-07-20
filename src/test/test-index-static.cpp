@@ -6,7 +6,7 @@ using namespace std;
 using namespace std::chrono;
 using timer = std::chrono::high_resolution_clock;
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     if (argc != 2) {
         cout << argv[0] << " <dataset>" << endl;
         return 0;
@@ -32,8 +32,7 @@ int main(int argc, char **argv) {
 
     D.shrink_to_fit();
     std::cout << "Dataset: " << 3 * D.size() * sizeof(::uint32_t) << " bytes." << std::endl;
-    //sdsl::memory_monitor::start();
-
+    // sdsl::memory_monitor::start();
 
     auto new_size = D.size() / 100 * 20;
     std::cout << "New size= " << new_size << std::endl;

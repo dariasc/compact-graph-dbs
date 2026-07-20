@@ -26,5 +26,4 @@ int main() {
     std::cout << map_SO.extract(1) << std::endl;
     std::cout << map_SO.extract(2) << std::endl;
     std::cout << map_SO.extract(3) << std::endl;
-
 }

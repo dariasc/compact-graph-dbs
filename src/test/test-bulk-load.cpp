@@ -6,8 +6,7 @@
 #include <map>
 #include <util/rdf_util.hpp>
 
-int main(int argc, char **argv) {
-
+int main(int argc, char** argv) {
 
     /*std::map<std::string, uint64_t> map;
     map.insert({"adrian", 1});
@@ -34,12 +33,13 @@ int main(int argc, char **argv) {
     uint64_t id = 0;
     do {
         std::getline(ifs, line);
-        if(line.empty()) break;
+        if (line.empty())
+            break;
         auto spo_str = ::util::rdf::str::get_triple(line);
-        if(map.find(spo_str[0]) == map.end()) {
+        if (map.find(spo_str[0]) == map.end()) {
             map.insert({spo_str[0], ++id});
         }
-        if(map.find(spo_str[2]) == map.end()) {
+        if (map.find(spo_str[2]) == map.end()) {
             map.insert({spo_str[2], ++id});
         }
     } while (!ifs.eof());

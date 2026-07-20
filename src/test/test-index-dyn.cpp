@@ -8,7 +8,7 @@ using namespace std;
 using namespace std::chrono;
 using timer = std::chrono::high_resolution_clock;
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     if (argc != 2) {
         cout << argv[0] << " <dataset>" << endl;
         return 0;
@@ -34,48 +34,49 @@ int main(int argc, char **argv) {
 
     D.shrink_to_fit();
     std::cout << "Dataset: " << 3 * D.size() * sizeof(::uint32_t) << " bytes." << std::endl;
-    //sdsl::memory_monitor::start();
+    // sdsl::memory_monitor::start();
 
     std::random_device rd;
     std::mt19937 g(rd());
-    //std::shuffle(D.begin(), D.end(), g);
+    // std::shuffle(D.begin(), D.end(), g);
 
     cltj::compact_dyn_ltj index;
 
-
     uint64_t block_size = D.size() / 100;
-    //uint64_t block_size = 20;
-    //sdsl::memory_monitor::stop();
+    // uint64_t block_size = 20;
+    // sdsl::memory_monitor::stop();
     uint64_t beg = 0;
-    for (uint64_t k = 0; k < steps; ++k ) {
-        uint64_t last = std::min(beg+block_size, D.size()-1);
+    for (uint64_t k = 0; k < steps; ++k) {
+        uint64_t last = std::min(beg + block_size, D.size() - 1);
         std::cout << "=======================================" << std::endl;
         std::cout << "Working with range [" << 0 << ", " << last - 1 << "]" << std::endl;
-        std::cout << "\r insertions: 0% (0/" << last-beg << ")" << std::flush;
+        std::cout << "\r insertions: 0% (0/" << last - beg << ")" << std::flush;
         auto start = timer::now();
         for (uint64_t i = beg; i < last; ++i) {
             index.insert(D[i]);
-           // index.print();
-           /* for(uint64_t ii = 0; ii <= i; ++ii) {
-                auto r = index.test_exists(D[ii]);
-                if (r < 6) {
-                    std::cout << "====================" << std::endl;
-                    index.print();
-                    std::cout << "i=" << i << std::endl;
-                    std::cout << "Error looking for D[" << ii << "]=(" << D[ii][0] << ", " << D[ii][1] << ", " << D[ii][2] << ") appears in "
-                            << r << " tries." << std::endl;
-                    index.test_exists_error(D[ii]);
-                    exit(0);
-                }
-            }*/
-            if((i-beg) % ((last-beg)/1000) == 0) {
-                float per = ((i-beg) / (float) (last-beg+1)) * 100;
-                std::cout << "\r insertions: " << per <<  "% (" << (i-beg) << "/" << last-beg << ")" << std::flush;
+            // index.print();
+            /* for(uint64_t ii = 0; ii <= i; ++ii) {
+                 auto r = index.test_exists(D[ii]);
+                 if (r < 6) {
+                     std::cout << "====================" << std::endl;
+                     index.print();
+                     std::cout << "i=" << i << std::endl;
+                     std::cout << "Error looking for D[" << ii << "]=(" << D[ii][0] << ", " << D[ii][1] << ", " <<
+             D[ii][2] << ") appears in "
+                             << r << " tries." << std::endl;
+                     index.test_exists_error(D[ii]);
+                     exit(0);
+                 }
+             }*/
+            if ((i - beg) % ((last - beg) / 1000) == 0) {
+                float per = ((i - beg) / (float)(last - beg + 1)) * 100;
+                std::cout << "\r insertions: " << per << "% (" << (i - beg) << "/" << last - beg << ")" << std::flush;
             }
         }
         auto stop = timer::now();
         auto ms_time = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count();
-        std::cout << "\r insertions: 100% (" << last-beg << "/" << last-beg << ") takes " << ms_time << " ms [" << index.n_triples << "]" << std::endl;
+        std::cout << "\r insertions: 100% (" << last - beg << "/" << last - beg << ") takes " << ms_time << " ms ["
+                  << index.n_triples << "]" << std::endl;
 
         /*std::cout << "\r check_insertions: 0% (0/" << queries << ")" << std::flush;
         start = timer::now();
@@ -83,7 +84,8 @@ int main(int argc, char **argv) {
             auto q = std::min(rand() % block_size + beg, D.size());
             auto r = index.test_exists(D[q]);
             if (r < 6) {
-                std::cout << "Error looking for D[" << q << "]=(" << D[q][0] << ", " << D[q][1] << ", " << D[q][2] << ") appears in "
+                std::cout << "Error looking for D[" << q << "]=(" << D[q][0] << ", " << D[q][1] << ", " << D[q][2] << ")
+        appears in "
                         << r << " tries." << std::endl;
                 exit(0);
             }
@@ -94,29 +96,32 @@ int main(int argc, char **argv) {
         }
         stop = timer::now();
         ms_time = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count();
-        std::cout << "\r check_insertions: 100% (" << queries << "/" << queries << ") takes " << ms_time << " ms in " << queries << " queries" << std::endl;*/
+        std::cout << "\r check_insertions: 100% (" << queries << "/" << queries << ") takes " << ms_time << " ms in " <<
+        queries << " queries" << std::endl;*/
 
-        std::cout << "\r check_insertions: 0% (0/" << last-beg << ")" << std::flush;
+        std::cout << "\r check_insertions: 0% (0/" << last - beg << ")" << std::flush;
         start = timer::now();
         for (uint64_t i = beg; i < last; ++i) {
             auto r = index.test_exists(D[i]);
             if (r < 6) {
                 index.print();
-                std::cout << "Error looking for D[" << i << "]=(" << D[i][0] << ", " << D[i][1] << ", " << D[i][2] << ") appears in "
-                        << r << " tries." << std::endl;
+                std::cout << "Error looking for D[" << i << "]=(" << D[i][0] << ", " << D[i][1] << ", " << D[i][2]
+                          << ") appears in " << r << " tries." << std::endl;
                 index.test_exists(D[i]);
                 exit(0);
             }
-            if(i % 1000 == 0) {
-                float per = ((i-beg) / (float) (last-beg)) * 100;
-                std::cout << "\r check_insertions: " << per <<  "% (" << (i-beg) << "/" << (last-beg) << ")" << std::flush;
+            if (i % 1000 == 0) {
+                float per = ((i - beg) / (float)(last - beg)) * 100;
+                std::cout << "\r check_insertions: " << per << "% (" << (i - beg) << "/" << (last - beg) << ")"
+                          << std::flush;
             }
         }
         stop = timer::now();
         ms_time = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count();
-        std::cout << "\r check_insertions: 100% (" << last-beg << "/" << last-beg << ") takes " << ms_time << " ms in " << last-beg << " queries" << std::endl;
+        std::cout << "\r check_insertions: 100% (" << last - beg << "/" << last - beg << ") takes " << ms_time
+                  << " ms in " << last - beg << " queries" << std::endl;
 
-        std::cout << "\r remove: 0% (0/" << last-beg << ")" << std::flush;
+        std::cout << "\r remove: 0% (0/" << last - beg << ")" << std::flush;
         start = timer::now();
         for (uint64_t i = beg; i < last; ++i) {
             index.remove(D[i]);
@@ -126,9 +131,9 @@ int main(int argc, char **argv) {
                 index.check_last_print();
                 exit(0);
             }*/
-           // std::cout << "check: " << ok << std::endl;
+            // std::cout << "check: " << ok << std::endl;
 
-            //if(i ==2) index.print();
+            // if(i ==2) index.print();
             /*for(uint64_t ii = 0; ii <= i; ++ii) {
                auto r = index.test_exists(D[ii]);
                 ok = index.check();
@@ -140,23 +145,25 @@ int main(int argc, char **argv) {
                if (r > 0) {
                    std::cout << "====================" << std::endl;
                    index.print();
-                   std::cout << "Error looking for D[" << ii << "]=(" << D[ii][0] << ", " << D[ii][1] << ", " << D[ii][2] << ") appears in "
+                   std::cout << "Error looking for D[" << ii << "]=(" << D[ii][0] << ", " << D[ii][1] << ", " <<
+           D[ii][2] << ") appears in "
                            << r << " tries." << std::endl;
                    index.test_exists_error(D[ii]);
                    exit(0);
                }
            }*/
 
-            if((i-beg) % 1000 == 0) {
-                float per = ((i-beg) / (float) (last-beg)) * 100;
-                std::cout << "\r remove: " << per <<  "% (" << (i-beg) << "/" << last-beg << ")" << std::flush;
+            if ((i - beg) % 1000 == 0) {
+                float per = ((i - beg) / (float)(last - beg)) * 100;
+                std::cout << "\r remove: " << per << "% (" << (i - beg) << "/" << last - beg << ")" << std::flush;
             }
         }
         stop = timer::now();
         ms_time = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count();
-        std::cout << "\r remove: 100% (" << last-beg << "/" << last-beg << ") takes " << ms_time << " ms [" << index.n_triples << "]" << std::endl;
+        std::cout << "\r remove: 100% (" << last - beg << "/" << last - beg << ") takes " << ms_time << " ms ["
+                  << index.n_triples << "]" << std::endl;
         auto ok = index.check_last();
-        if(!ok) {
+        if (!ok) {
             index.check_last_print();
             exit(0);
         }
@@ -166,7 +173,8 @@ int main(int argc, char **argv) {
             auto q = std::min(rand() % block_size + beg, D.size()-1);
             auto r = index.test_exists(D[q]);
             if (r > 0) {
-                std::cout << "Error looking for D[" << q << "]=(" << D[q][0] << ", " << D[q][1] << ", " << D[q][2] << ") appears in "
+                std::cout << "Error looking for D[" << q << "]=(" << D[q][0] << ", " << D[q][1] << ", " << D[q][2] << ")
+        appears in "
                         << r << " tries." << std::endl;
                 exit(0);
             }
@@ -177,42 +185,45 @@ int main(int argc, char **argv) {
         }
         stop = timer::now();
         ms_time = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count();
-        std::cout << "\r check_remove: 100% (" << queries << "/" << queries << ") takes " << ms_time << " ms in " << queries << " queries" << std::endl;*/
+        std::cout << "\r check_remove: 100% (" << queries << "/" << queries << ") takes " << ms_time << " ms in " <<
+        queries << " queries" << std::endl;*/
 
         std::cout << "\r check_remove: 0% (0/" << queries << ")" << std::flush;
         start = timer::now();
-        for (uint64_t i = beg; i < last ; ++i) {
+        for (uint64_t i = beg; i < last; ++i) {
             auto r = index.test_exists(D[i]);
             if (r > 0) {
-                std::cout << "Error looking for D[" << i << "]=(" << D[i][0] << ", " << D[i][1] << ", " << D[i][2] << ") appears in "
-                        << r << " tries." << std::endl;
+                std::cout << "Error looking for D[" << i << "]=(" << D[i][0] << ", " << D[i][1] << ", " << D[i][2]
+                          << ") appears in " << r << " tries." << std::endl;
                 index.test_exists(D[i]);
                 exit(0);
             }
-            if((i-beg) % 1000 == 0) {
-                float per = ((i-beg) / (float) (last-beg)) * 100;
-                std::cout << "\r check_remove: " << per <<  "% (" << i << "/" << last-beg << ")" << std::flush;
+            if ((i - beg) % 1000 == 0) {
+                float per = ((i - beg) / (float)(last - beg)) * 100;
+                std::cout << "\r check_remove: " << per << "% (" << i << "/" << last - beg << ")" << std::flush;
             }
         }
         stop = timer::now();
         ms_time = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count();
-        std::cout << "\r check_remove: 100% (" << last-beg << "/" << last-beg << ") takes " << ms_time << " ms in " << last-beg << " queries" << std::endl;
+        std::cout << "\r check_remove: 100% (" << last - beg << "/" << last - beg << ") takes " << ms_time << " ms in "
+                  << last - beg << " queries" << std::endl;
 
-        std::cout << "\r insertions: 0% (0/" << last-beg << ")\r" << std::flush;
+        std::cout << "\r insertions: 0% (0/" << last - beg << ")\r" << std::flush;
         start = timer::now();
         for (uint64_t i = beg; i < last; ++i) {
             index.insert(D[i]);
-            if((i-beg) % 1000 == 0) {
-                float per = ((i-beg) / (float) (last-beg+1)) * 100;
-                std::cout << "\r insertions: " << per <<  "% (" << (i-beg) << "/" << last-beg << ")" << std::flush;
+            if ((i - beg) % 1000 == 0) {
+                float per = ((i - beg) / (float)(last - beg + 1)) * 100;
+                std::cout << "\r insertions: " << per << "% (" << (i - beg) << "/" << last - beg << ")" << std::flush;
             }
         }
         stop = timer::now();
         ms_time = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count();
-        std::cout << "\r insertions: 100% (" << last-beg << "/" << last-beg << ") takes " << ms_time << " ms" << std::endl;
+        std::cout << "\r insertions: 100% (" << last - beg << "/" << last - beg << ") takes " << ms_time << " ms"
+                  << std::endl;
         std::cout << "size: " << sdsl::size_in_bytes(index) << " bytes" << std::endl;
         std::cout << "=======================================" << std::endl << std::endl;
-        beg  = last;
+        beg = last;
     }
 
     sdsl::store_to_file(index, index_name);
