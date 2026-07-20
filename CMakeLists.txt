@@ -1,46 +1,56 @@
-cmake_minimum_required(VERSION 2.8.7)
-set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules")
-include(AppendCompilerFlags)
+cmake_minimum_required(VERSION 3.10)
+
 set(CMAKE_OSX_ARCHITECTURES x86_64)
 
 project(CLTJ)
 set(CMAKE_PROJECT_NAME "CLTJ")
 
 #Change to "Debug" when you need it
-set(CMAKE_BUILD_TYPE "Release")
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)
+endif()
 
-# C++11 compiler Check
-if(NOT CMAKE_CXX_COMPILER_VERSION) # work around for cmake versions smaller than 2.8.10
-    execute_process(COMMAND ${CMAKE_CXX_COMPILER} -dumpversion OUTPUT_VARIABLE CMAKE_CXX_COMPILER_VERSION)
-endif()
-if(CMAKE_CXX_COMPILER MATCHES ".*clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    set(CMAKE_COMPILER_IS_CLANGXX 1)
-endif()
-if( (CMAKE_COMPILER_IS_GNUCXX AND ${CMAKE_CXX_COMPILER_VERSION} VERSION_LESS 4.7) OR
-(CMAKE_COMPILER_IS_CLANGXX AND ${CMAKE_CXX_COMPILER_VERSION} VERSION_LESS 3.2))
-    message(FATAL_ERROR "Your C++ compiler does not support C++11. Please install g++ 4.7 (or greater) or clang 3.2 (or greater)")
-else()
-    message(STATUS "Compiler is recent enough to support C++11.")
-endif()
-if( CMAKE_COMPILER_IS_GNUCXX )
-    append_cxx_compiler_flags("-fpermissive -std=c++11 -Wall -Wextra " "GCC" CMAKE_CXX_FLAGS)
-    append_cxx_compiler_flags("-msse4.2 -O3 -ffast-math -funroll-loops -fno-omit-frame-pointer -g" "GCC" CMAKE_CXX_FLAGS_RELEASE)
-else()
-    append_cxx_compiler_flags("-fpermissive -std=c++11" "CLANG" CMAKE_CXX_FLAGS)
-    append_cxx_compiler_flags("-stdlib=libc++" "CLANG" CMAKE_CXX_FLAGS)
-    append_cxx_compiler_flags("-msse4.2 -O3  -ffast-math -funroll-loops -DNDEBUG" "CLANG" CMAKE_CXX_FLAGS_RELEASE)
-endif()
-include(CheckSSE)
-FindSSE ()
-if( SSE4_2_FOUND )
-    if( CMAKE_COMPILER_IS_GNUCXX )
-        append_cxx_compiler_flags("-msse4.2" "GCC" CMAKE_CXX_FLAGS)
-    else()
-        append_cxx_compiler_flags("-msse4.2" "CLANG" CMAKE_CXX_FLAGS)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(CheckCXXCompilerFlag)
+
+add_library(cltj_compile_options INTERFACE)
+target_compile_features(cltj_compile_options INTERFACE cxx_std_11)
+
+function(target_add_cxx_compiler_flag_if_supported target flag)
+    string(MAKE_C_IDENTIFIER "${flag}" flag_id)
+    check_cxx_compiler_flag("${flag}" "HAVE_CXX_FLAG_${flag_id}")
+    if(HAVE_CXX_FLAG_${flag_id})
+        target_compile_options(${target} INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
     endif()
-    message(STATUS "CPU does support SSE4.2.")
-else()
-    message(STATUS "CPU does NOT support SSE4.2")
+endfunction()
+
+function(target_add_release_cxx_compiler_flag_if_supported target flag)
+    string(MAKE_C_IDENTIFIER "${flag}" flag_id)
+    check_cxx_compiler_flag("${flag}" "HAVE_CXX_RELEASE_FLAG_${flag_id}")
+    if(HAVE_CXX_RELEASE_FLAG_${flag_id})
+        target_compile_options(${target} INTERFACE "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:${flag}>")
+    endif()
+endfunction()
+
+target_add_cxx_compiler_flag_if_supported(cltj_compile_options "-fpermissive")
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_add_cxx_compiler_flag_if_supported(cltj_compile_options "-Wall")
+    target_add_cxx_compiler_flag_if_supported(cltj_compile_options "-Wextra")
+    target_add_release_cxx_compiler_flag_if_supported(cltj_compile_options "-fno-omit-frame-pointer")
+    target_add_release_cxx_compiler_flag_if_supported(cltj_compile_options "-g")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_add_cxx_compiler_flag_if_supported(cltj_compile_options "-stdlib=libc++")
+endif()
+
+target_add_release_cxx_compiler_flag_if_supported(cltj_compile_options "-O3")
+target_add_release_cxx_compiler_flag_if_supported(cltj_compile_options "-ffast-math")
+target_add_release_cxx_compiler_flag_if_supported(cltj_compile_options "-funroll-loops")
+
+option(ENABLE_SSE42 "Build with SSE4.2 instructions when the compiler supports them" ON)
+if(ENABLE_SSE42)
+    target_add_cxx_compiler_flag_if_supported(cltj_compile_options "-msse4.2")
 endif()
 
 include_directories(~/include
@@ -255,3 +265,11 @@ set_target_properties(test-dyn PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINAR
 add_executable(cltj-louds src/test/cltj_louds.cpp)
 target_link_libraries(cltj-louds sdsl divsufsort divsufsort64 hybridbv_gn)
 set_target_properties(cltj-louds PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
+
+get_property(CLTJ_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS CLTJ_TARGETS)
+    get_target_property(target_type ${target} TYPE)
+    if(target_type STREQUAL "EXECUTABLE")
+        target_link_libraries(${target} cltj_compile_options)
+    endif()
+endforeach()

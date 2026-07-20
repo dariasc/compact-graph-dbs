@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 2.8)
+cmake_minimum_required(VERSION 3.10)
 set(CMAKE_OSX_ARCHITECTURES x86_64)
 project(HybridBV)
 set(CMAKE_PROJECT_NAME "HybridBV")
