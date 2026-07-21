@@ -1,5 +1,6 @@
 #include <string>
 #include <api/cltj_rdf.hpp>
+#include <util/file_util.hpp>
 
 const std::string RESET = "\033[0m";
 const std::string RED = "\033[1;31m";

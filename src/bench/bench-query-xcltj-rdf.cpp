@@ -23,6 +23,7 @@
 #include <triple_pattern.hpp>
 #include <query/ltj_algorithm.hpp>
 #include <dict/dict_map.hpp>
+#include <util/file_util.hpp>
 #include <util/time_util.hpp>
 #include <results/results_collector.hpp>
 
