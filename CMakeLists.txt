@@ -53,11 +53,40 @@ if(ENABLE_SSE42)
     target_add_cxx_compiler_flag_if_supported(cltj_compile_options "-msse4.2")
 endif()
 
-include_directories(~/include
-                    ${CMAKE_HOME_DIRECTORY}/lib/hybridBV/include
+set(CLTJ_SDSL_LITE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/sdsl-lite)
+set(CLTJ_DIVSUFSORT_BUILD_DIR ${CMAKE_BINARY_DIR}/external/libdivsufsort)
+
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build bundled dependencies as static libraries" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "Do not build bundled dependency examples" FORCE)
+set(BUILD_DIVSUFSORT64 ON CACHE BOOL "Build bundled libdivsufsort in 64-bit mode" FORCE)
+add_subdirectory(${CLTJ_SDSL_LITE_DIR}/external/libdivsufsort ${CLTJ_DIVSUFSORT_BUILD_DIR} EXCLUDE_FROM_ALL)
+
+file(GLOB CLTJ_SDSL_SOURCES CONFIGURE_DEPENDS ${CLTJ_SDSL_LITE_DIR}/lib/*.cpp)
+list(REMOVE_ITEM
+    CLTJ_SDSL_SOURCES
+    ${CLTJ_SDSL_LITE_DIR}/lib/structure_tree.cpp)
+
+function(configure_sdsl_structure_tree output_file)
+    set(PROJECT_SOURCE_DIR ${CLTJ_SDSL_LITE_DIR})
+    configure_file(${CLTJ_SDSL_LITE_DIR}/lib/structure_tree.cpp.cmake ${output_file} @ONLY)
+endfunction()
+
+set(CLTJ_SDSL_STRUCTURE_TREE ${CMAKE_BINARY_DIR}/external/sdsl-lite/structure_tree.cpp)
+configure_sdsl_structure_tree(${CLTJ_SDSL_STRUCTURE_TREE})
+
+add_library(sdsl ${CLTJ_SDSL_SOURCES} ${CLTJ_SDSL_STRUCTURE_TREE})
+target_compile_features(sdsl PUBLIC cxx_std_11)
+target_include_directories(sdsl
+    PUBLIC
+        ${CLTJ_SDSL_LITE_DIR}/include
+        ${CLTJ_DIVSUFSORT_BUILD_DIR}/include
+        ${CLTJ_SDSL_LITE_DIR}/external/libdivsufsort/include)
+target_link_libraries(sdsl PUBLIC divsufsort divsufsort64)
+
+include_directories(${CMAKE_HOME_DIRECTORY}/lib/hybridBV/include
                     ${CMAKE_HOME_DIRECTORY}/include)
 
-link_directories(~/lib)
 add_subdirectory(lib/hybridBV)
 
 #BENCH EXECUTABLES
