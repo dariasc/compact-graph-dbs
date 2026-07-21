@@ -1,5 +1,5 @@
-#ifndef CLTJ_COMPACT_TRIE_H
-#define CLTJ_COMPACT_TRIE_H
+#ifndef CLTJ_COMPACT_TRIE_HPP
+#define CLTJ_COMPACT_TRIE_HPP
 
 #include <vector>
 #include <iostream>
@@ -185,4 +185,4 @@ class compact_trie {
     }
 };
 } // namespace cltj
-#endif
+#endif // CLTJ_COMPACT_TRIE_HPP

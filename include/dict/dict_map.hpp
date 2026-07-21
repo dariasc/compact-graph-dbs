@@ -726,4 +726,4 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
 typedef dict_map<32, 128> basic_map;
 } // namespace dict
 
-#endif
+#endif // DICT_MAP_HPP

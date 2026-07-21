@@ -106,4 +106,4 @@ typedef cltj::cltj_index_spo_basic<cltj::uncompact_trie> uncompact_basic_ltj;
 
 } // namespace cltj
 
-#endif // CLTJ_CLTJ_INDEX_ADRIAN_HPP
+#endif // CLTJ_INDEX_SPO_BASIC_HPP

@@ -211,4 +211,4 @@ template <> inline uint64_t succ_support_v<0>::succ(const size_type idx) const {
 }
 } // namespace cds
 
-#endif // RCT_SUCC_SUPPORT_V_HPP
+#endif // CDS_SUCC_SUPPORT_V_HPP

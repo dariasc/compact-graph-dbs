@@ -17,8 +17,8 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifndef RING_TRIPLE_PATTERN_HPP
-#define RING_TRIPLE_PATTERN_HPP
+#ifndef TRIPLE_PATTERN_HPP
+#define TRIPLE_PATTERN_HPP
 
 #include <unordered_map>
 #include <string>
@@ -101,4 +101,4 @@ struct triple_pattern {
 };
 } // namespace ltj
 
-#endif // RING_TRIPLE_PATTERN_HPP
+#endif // TRIPLE_PATTERN_HPP

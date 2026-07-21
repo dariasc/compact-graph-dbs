@@ -193,4 +193,4 @@ static std::vector<cltj::user_triple> get_query(const std::string& str) {
 } // namespace rdf
 } // namespace util
 
-#endif // STRING_UTIL_HPP
+#endif // RDF_UTIL_HPP

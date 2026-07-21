@@ -1,5 +1,5 @@
-#ifndef CLTJ_UNCOMPACT_TRIE_V2_H
-#define CLTJ_UNCOMPACT_TRIE_V2_H
+#ifndef CLTJ_UNCOMPACT_TRIE_HPP
+#define CLTJ_UNCOMPACT_TRIE_HPP
 
 #include <vector>
 #include <iostream>
@@ -153,4 +153,4 @@ class uncompact_trie {
     }
 };
 } // namespace cltj
-#endif
+#endif // CLTJ_UNCOMPACT_TRIE_HPP

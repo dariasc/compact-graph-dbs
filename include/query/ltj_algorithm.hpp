@@ -17,8 +17,8 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifndef RING_LTJ_ALGORITHM_HPP
-#define RING_LTJ_ALGORITHM_HPP
+#ifndef LTJ_ALGORITHM_HPP
+#define LTJ_ALGORITHM_HPP
 
 #include <triple_pattern.hpp>
 // #include <ltj_iterator.hpp>
@@ -629,4 +629,4 @@ class ltj_algorithm {
 };
 } // namespace ltj
 
-#endif // RING_LTJ_ALGORITHM_HPP
+#endif // LTJ_ALGORITHM_HPP

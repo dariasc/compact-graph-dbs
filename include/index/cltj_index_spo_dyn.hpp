@@ -420,4 +420,4 @@ typedef cltj::cltj_index_spo_dyn<cltj::compact_trie_dyn<>> compact_dyn_ltj;
 
 } // namespace cltj
 
-#endif // CLTJ_CLTJ_INDEX_ADRIAN_HPP
+#endif // CLTJ_INDEX_SPO_DYN_HPP

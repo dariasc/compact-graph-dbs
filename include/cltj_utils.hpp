@@ -17,8 +17,8 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifndef CLTJ_UTILS_H
-#define CLTJ_UTILS_H
+#ifndef CLTJ_UTILS_HPP
+#define CLTJ_UTILS_HPP
 
 #include <iostream>
 namespace ltj {
@@ -91,4 +91,4 @@ struct trait_distinct {
 
 } // namespace ltj
 
-#endif
+#endif // CLTJ_UTILS_HPP

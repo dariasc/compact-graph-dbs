@@ -227,4 +227,4 @@ typedef cltj::cltj_index_spo_lite<cltj::compact_trie_stats> compact_ltj_stats;
 
 } // namespace cltj
 
-#endif // CLTJ_INDEX_SPO_LITE_V2_HPP
+#endif // CLTJ_INDEX_SPO_LITE_HPP

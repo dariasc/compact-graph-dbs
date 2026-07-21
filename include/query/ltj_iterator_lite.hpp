@@ -548,4 +548,4 @@ uint64_t ltj_iterator_lite<index_scheme_t, var_t, cons_t>::parent() const {
 
 } // namespace ltj
 
-#endif // LTJ_ITERATOR_HPP
+#endif // LTJ_ITERATOR_LITE_HPP

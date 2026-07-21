@@ -233,4 +233,4 @@ typedef cltj::cltj_index_metatrie<cltj::compact_trie> compact_ltj_metatrie;
 
 } // namespace cltj
 
-#endif
+#endif // CLTJ_INDEX_METATRIE_HPP

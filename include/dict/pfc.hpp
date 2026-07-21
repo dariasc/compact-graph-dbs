@@ -17,8 +17,8 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifndef TREE_PFC_H
-#define TREE_PFC_H
+#ifndef PFC_HPP
+#define PFC_HPP
 
 #include <vector>
 #include <cstdint>
@@ -715,4 +715,4 @@ class PFC {
 };
 } // namespace dict
 
-#endif
+#endif // PFC_HPP

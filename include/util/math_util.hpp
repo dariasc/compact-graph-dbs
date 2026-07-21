@@ -44,4 +44,4 @@ template <class T, class D> inline D ceil_div(T x, D d) {
 } // namespace math
 } // namespace util
 
-#endif // RCT_MATH_UTIL_HPP
+#endif // MATH_UTIL_HPP

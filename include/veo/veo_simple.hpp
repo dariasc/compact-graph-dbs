@@ -17,8 +17,8 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifndef RING_VEO_SIMPLE_HPP
-#define RING_VEO_SIMPLE_HPP
+#ifndef VEO_SIMPLE_HPP
+#define VEO_SIMPLE_HPP
 
 #include <triple_pattern.hpp>
 #include <unordered_map>
@@ -283,4 +283,4 @@ class veo_simple {
 }; // namespace veo
 } // namespace ltj
 
-#endif // RING_GAO_SIZE_HPP
+#endif // VEO_SIMPLE_HPP

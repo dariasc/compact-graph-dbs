@@ -122,4 +122,4 @@ class dyn_array {
 };
 } // namespace dyn_cds
 
-#endif // DYN_BIT_VECTOR_HPP
+#endif // DYN_ARRAY_HPP

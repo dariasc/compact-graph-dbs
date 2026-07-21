@@ -1,5 +1,5 @@
-#ifndef CLTJ_CONFIG_H
-#define CLTJ_CONFIG_H
+#ifndef CLTJ_CONFIG_HPP
+#define CLTJ_CONFIG_HPP
 
 #include <iostream>
 #include <array>
@@ -48,4 +48,4 @@ struct comparator_order {
 
 } // namespace cltj
 
-#endif
+#endif // CLTJ_CONFIG_HPP

@@ -482,4 +482,4 @@ typedef cltj::cltj_index_metatrie_dyn<cltj::compact_trie_dyn<>> compact_ltj_meta
 
 } // namespace cltj
 
-#endif
+#endif // CLTJ_INDEX_METATRIE_DYN_HPP

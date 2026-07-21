@@ -17,8 +17,8 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifndef RING_VEO_ADAPTIVE_HPP
-#define RING_VEO_ADAPTIVE_HPP
+#ifndef VEO_ADAPTIVE_HPP
+#define VEO_ADAPTIVE_HPP
 
 #include <triple_pattern.hpp>
 #include <unordered_map>
@@ -333,4 +333,4 @@ class veo_adaptive {
 }; // namespace veo
 } // namespace ltj
 
-#endif // RING_VEO_ADAPTIVE_HPP
+#endif // VEO_ADAPTIVE_HPP

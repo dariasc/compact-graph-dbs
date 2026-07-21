@@ -231,4 +231,4 @@ template <uint default_width = 32> class compact_trie_dyn {
     }
 };
 } // namespace cltj
-#endif
+#endif // CLTJ_COMPACT_TRIE_DYN_HPP

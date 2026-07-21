@@ -30,8 +30,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 // Created by Adrián on 27/11/2018.
 //
 
-#ifndef UTILITIES_TIME_HPP
-#define UTILITIES_TIME_HPP
+#ifndef TIME_UTIL_HPP
+#define TIME_UTIL_HPP
 
 #include <cstdint>
 #include <sys/resource.h>
@@ -107,4 +107,4 @@ class usage {
 }; // namespace time
 } // namespace util
 
-#endif
+#endif // TIME_UTIL_HPP

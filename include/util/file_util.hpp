@@ -30,8 +30,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 // Created by Adrián on 31/12/20.
 //
 
-#ifndef UTILITIES_FILE_HPP
-#define UTILITIES_FILE_HPP
+#ifndef FILE_UTIL_HPP
+#define FILE_UTIL_HPP
 
 #include <vector>
 #include <iostream>
@@ -206,4 +206,4 @@ bool get_file_content(const std::string& filename, std::vector<std::string>& vec
 
 } // namespace util
 
-#endif // UTILITIES_FILE_HPP
+#endif // FILE_UTIL_HPP
