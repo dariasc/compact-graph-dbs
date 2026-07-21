@@ -1,5 +1,4 @@
 /*
- * query-index.cpp
  * Copyright (C) 2020 Author removed for double-blind evaluation
  *
  *
@@ -29,9 +28,6 @@
 
 using namespace std;
 
-// #include<chrono>
-// #include<ctime>
-
 using namespace ::util::time;
 
 template <class index_scheme_type, class trait_type, class map_type>
@@ -56,7 +52,6 @@ void query(const std::string& file, const std::string& queries, const uint64_t l
     std::ifstream ifs;
     uint64_t nQ = 0;
 
-    //::util::time::usage::usage_type start, stop;
     typedef ltj::ltj_iterator_metatrie_dyn<index_scheme_type, uint8_t, uint64_t> iterator_type;
 #if ADAPTIVE
     typedef ltj::ltj_algorithm<iterator_type, ltj::veo::veo_adaptive<iterator_type, trait_type>> algorithm_type;
@@ -64,14 +59,10 @@ void query(const std::string& file, const std::string& queries, const uint64_t l
 #else
     typedef ltj::ltj_algorithm<iterator_type, ltj::veo::veo_simple<iterator_type, trait_type>> algorithm_type;
 #endif
-    // typedef std::vector<typename algorithm_type::tuple_type> results_type;
-    // typedef algorithm_type::results_type results_type;
     typedef ::util::results_collector<typename algorithm_type::tuple_type> results_type;
     if (result) {
         int count = 1;
         for (string& query_string : dummy_queries) {
-            // vector<Term*> terms_created;
-            // vector<Triple*> query;
             results_type res;
             std::vector<std::vector<std::string>> res_str;
             std::unordered_map<std::string, uint8_t> hash_table_vars;
@@ -116,16 +107,13 @@ void query(const std::string& file, const std::string& queries, const uint64_t l
             // Reset caches in dictionary
             dict_so.reset_cache();
             dict_p.reset_cache();
-            // cout << std::chrono::duration_cast<std::chrono::nanoseconds> (end - begin).count() << std::endl;
 
-            // cout << "RESULTS QUERY " << count << ": " << number_of_results << endl;
             count += 1;
         }
     }
 }
 
 int main(int argc, char* argv[]) {
-    // typedef ring::c_ring ring_type;
     if (argc != 5) {
         std::cout << "Usage: " << argv[0] << " <dataset> <queries> <limit> <type>" << std::endl;
         return 0;

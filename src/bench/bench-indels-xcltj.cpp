@@ -1,7 +1,3 @@
-//
-// Created by adrian on 11/12/24.
-//
-
 #include <cltj_config.hpp>
 #include <cstdint>
 #include <iostream>
@@ -27,8 +23,6 @@ void query_indel(const std::string& index, const std::vector<query_type>& querie
 
     typedef ltj::ltj_iterator_metatrie_dyn<index_scheme_type, uint8_t, uint64_t> iterator_type;
     typedef ltj::ltj_algorithm<iterator_type, ltj::veo::veo_adaptive<iterator_type, trait_type>> algorithm_type;
-    // typedef std::vector<typename algorithm_type::tuple_type> results_type;
-    // typedef algorithm_type::results_type results_type;
     typedef ::util::results_collector<typename algorithm_type::tuple_type> results_type;
 
     index_scheme_type graph;

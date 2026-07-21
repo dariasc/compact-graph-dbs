@@ -1,5 +1,4 @@
 /*
- * dict_map.cpp
  * Copyright (C) 2020 Author removed for double-blind evaluation
  *
  *
@@ -119,27 +118,19 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         }
         root = nodes[0];
     }
-
-    //! Copy constructor
     dict_map(const dict_map& o) {
         copy(o);
     }
-
-    //! Move constructor
     dict_map(dict_map&& o) {
         *this = std::move(o);
         o.root = NULL;
     }
-
-    //! Copy Operator=
     dict_map& operator=(const dict_map& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     dict_map& operator=(dict_map&& o) {
         if (this != &o) {
             root = o.root;
@@ -154,7 +145,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
     }
 
     void swap(dict_map& o) {
-        // m_bp.swap(bp_support.m_bp); use set_vector to set the supported bit_vector
         std::swap(root, o.root);
         std::swap(cache, o.cache);
         std::swap(id_map, o.id_map);

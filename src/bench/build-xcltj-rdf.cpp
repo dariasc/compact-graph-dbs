@@ -61,7 +61,6 @@ int main(int argc, char** argv) {
         cout << "Mapping: " << duration_cast<seconds>(stop - start).count() << " seconds." << endl;
         D.shrink_to_fit();
         std::cout << "Dataset: " << 3 * D.size() * sizeof(::uint32_t) << " bytes." << std::endl;
-        // sdsl::memory_monitor::start();
         start = timer::now();
         dict::basic_map dict_so(map_so);
         dict::basic_map dict_p(map_p);
@@ -71,8 +70,6 @@ int main(int argc, char** argv) {
         start = timer::now();
         cltj::compact_ltj_metatrie_dyn index(D);
         stop = timer::now();
-
-        // sdsl::memory_monitor::stop();
 
         sdsl::store_to_file(index, index_name);
         sdsl::store_to_file(dict_p, dict_p_name);

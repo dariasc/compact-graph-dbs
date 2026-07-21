@@ -34,13 +34,10 @@ int main(int argc, char** argv) {
         std::cout << "D.size()=" << D.size() << std::endl;
         D.shrink_to_fit();
         std::cout << "Dataset: " << 3 * D.size() * sizeof(::uint32_t) << " bytes." << std::endl;
-        // sdsl::memory_monitor::start();
 
         auto start = timer::now();
         cltj::compact_ltj_metatrie index(D);
         auto stop = timer::now();
-
-        // sdsl::memory_monitor::stop();
 
         sdsl::store_to_file(index, index_name);
 

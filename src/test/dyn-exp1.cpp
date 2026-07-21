@@ -1,5 +1,4 @@
 /**
- * Created by adrian on 24/10/24.
  * In this experiment, we build the 80% of the dataset as a static/leaf node and the 20% remaining
  * is added with insertions. Then, we measure the times of solving each query.
  */
@@ -14,21 +13,16 @@
 using timer = std::chrono::high_resolution_clock;
 
 bool get_file_content(std::string filename, std::vector<std::string>& vector_of_strings) {
-    // Open the File
     std::ifstream in(filename.c_str());
-    // Check if object is valid
     if (!in) {
         std::cerr << "Cannot open the File : " << filename << std::endl;
         return false;
     }
     std::string str;
-    // Read the next line from File until it reaches the end.
     while (getline(in, str)) {
-        // Line contains string of length > 0 then save it in vector
         if (str.size() > 0)
             vector_of_strings.push_back(str);
     }
-    // Close The File
     in.close();
     return true;
 }
@@ -112,15 +106,12 @@ void query(index_scheme_type& graph, const std::string& queries, const uint64_t 
     std::ifstream ifs;
     uint64_t nQ = 0;
 
-    //::util::time::usage::usage_type start, stop;
     uint64_t total_elapsed_time;
     uint64_t total_user_time;
 
     if (result) {
         int count = 1;
         for (std::string& query_string : dummy_queries) {
-            // vector<Term*> terms_created;
-            // vector<Triple*> query;
             std::unordered_map<std::string, uint8_t> hash_table_vars;
             std::vector<ltj::triple_pattern> query;
             std::vector<std::string> tokens_query = tokenizer(query_string, '.');
@@ -136,8 +127,6 @@ void query(index_scheme_type& graph, const std::string& queries, const uint64_t 
 #else
             typedef ltj::ltj_algorithm<iterator_type, ltj::veo::veo_simple<iterator_type, trait_type>> algorithm_type;
 #endif
-            // typedef std::vector<typename algorithm_type::tuple_type> results_type;
-            // typedef algorithm_type::results_type results_type;
             typedef ::util::results_collector<typename algorithm_type::tuple_type> results_type;
             results_type res;
 
@@ -151,18 +140,10 @@ void query(index_scheme_type& graph, const std::string& queries, const uint64_t 
                 ht.insert({p.second, p.first});
             }*/
 
-            // cout << "Query Details:" << endl;
-            // ltj.print_query(ht);
-            // ltj.print_gao(ht);
-            // cout << "##########" << endl;
-            // ltj.print_results(res, ht);
             auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
             cout << nQ << ";" << res.size() << ";" << time << endl;
             nQ++;
 
-            // cout << std::chrono::duration_cast<std::chrono::nanoseconds> (end - begin).count() << std::endl;
-
-            // cout << "RESULTS QUERY " << count << ": " << number_of_results << endl;
             count += 1;
         }
     }
@@ -243,7 +224,6 @@ int main(int argc, char** argv) {
     std::cout << "Each insert takes "
               << std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count() / (D.size() - num_build)
               << " nanosecs." << std::endl;
-    // std::cout << "Index uses " << sdsl::size_in_bytes(index) << " bytes." << std::endl;
     std::cout << std::endl;
 
 #if CHECK

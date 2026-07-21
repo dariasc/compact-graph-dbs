@@ -1,7 +1,3 @@
-//
-// Created by adrian on 27/11/24.
-//
-
 #include <cstdint>
 #include <string>
 #include <iostream>

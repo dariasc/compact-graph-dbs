@@ -1,7 +1,3 @@
-//
-// Created by Adrián on 24/10/23.
-//
-
 #ifndef CLTJ_RESULTS_WRITER_HPP
 #define CLTJ_RESULTS_WRITER_HPP
 
@@ -52,26 +48,18 @@ template <class Cons> class results_writer {
     inline void close() {
         m_stream.close();
     }
-
-    //! Copy constructor
     results_writer(const results_writer& o) {
         copy(o);
     }
-
-    //! Move constructor
     results_writer(results_writer&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     results_writer& operator=(const results_writer& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     results_writer& operator=(results_writer&& o) {
         if (this != &o) {
             m_stream = std::move(o.m_stream);

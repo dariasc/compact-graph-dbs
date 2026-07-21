@@ -1,7 +1,3 @@
-//
-// Created by adrian on 9/10/24.
-//
-
 #ifndef CLTJ_HELPER_HPP
 #define CLTJ_HELPER_HPP
 

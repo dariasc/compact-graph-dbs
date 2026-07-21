@@ -1,7 +1,3 @@
-//
-// Created by adrian on 28/9/24.
-//
-
 #ifndef DYN_LOUDS_HPP
 #define DYN_LOUDS_HPP
 
@@ -97,27 +93,19 @@ class dyn_louds {
         size_type p = hybridBVIdNext(m_B, i, j, c, &value);
         return {value, p};
     }
-
-    //! Copy constructor
     dyn_louds(const dyn_louds& o) {
         copy(o);
     }
-
-    //! Move constructor
     dyn_louds(dyn_louds&& o) {
         *this = std::move(o);
         o.m_B = nullptr;
     }
-
-    //! Copy Operator=
     dyn_louds& operator=(const dyn_louds& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     dyn_louds& operator=(dyn_louds&& o) {
         if (this != &o) {
             m_B = o.m_B;

@@ -1,7 +1,3 @@
-//
-// Created by Adrián on 24/10/23.
-//
-
 #ifndef CLTJ_RESULTS_COLLECTOR_HPP
 #define CLTJ_RESULTS_COLLECTOR_HPP
 
@@ -52,26 +48,18 @@ template <class Type> class results_collector {
     inline void clear() {
         m_cnt = 0;
     }
-
-    //! Copy constructor
     results_collector(const results_collector& o) {
         copy(o);
     }
-
-    //! Move constructor
     results_collector(results_collector&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     results_collector& operator=(const results_collector& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     results_collector& operator=(results_collector&& o) {
         if (this != &o) {
             m_results = std::move(o.m_results);

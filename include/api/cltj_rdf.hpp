@@ -1,7 +1,3 @@
-//
-// Created by adrian on 12/12/24.
-//
-
 #ifndef CLTJ_RDF_HPP
 #define CLTJ_RDF_HPP
 
@@ -91,7 +87,6 @@ class cltj_rdf {
         /*for(const auto t : D) {
             std::cout << t[0] << " " << t[1] << " " << t[2] << std::endl;
         }*/
-        // std::cout << "Dataset: " << 3*D.size()*sizeof(::uint32_t) << " bytes." << std::endl;
 
         // STEP2: Build dictionaries
         std::cout << "Building dictionaries... " << std::flush;
@@ -188,26 +183,18 @@ class cltj_rdf {
         }
         return false;
     }
-
-    //! Copy constructor
     cltj_rdf(const cltj_rdf& o) {
         copy(o);
     }
-
-    //! Move constructor
     cltj_rdf(cltj_rdf&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     cltj_rdf& operator=(const cltj_rdf& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     cltj_rdf& operator=(cltj_rdf&& o) {
         if (this != &o) {
             m_dict_so = std::move(o.m_dict_so);

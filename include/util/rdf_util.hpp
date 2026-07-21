@@ -1,7 +1,3 @@
-//
-// Created by adrian on 11/12/24.
-//
-
 #ifndef RDF_UTIL_HPP
 #define RDF_UTIL_HPP
 

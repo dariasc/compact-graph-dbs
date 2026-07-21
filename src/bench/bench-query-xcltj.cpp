@@ -1,5 +1,4 @@
 /*
- * query-index.cpp
  * Copyright (C) 2020 Author removed for double-blind evaluation
  *
  *
@@ -28,9 +27,6 @@
 
 using namespace std;
 
-// #include<chrono>
-// #include<ctime>
-
 using namespace ::util::time;
 
 template <class index_scheme_type, class trait_type>
@@ -46,15 +42,12 @@ void query(const std::string& file, const std::string& queries, const uint64_t l
     std::ifstream ifs;
     uint64_t nQ = 0;
 
-    //::util::time::usage::usage_type start, stop;
     uint64_t total_elapsed_time;
     uint64_t total_user_time;
 
     if (result) {
         int count = 1;
         for (string& query_string : dummy_queries) {
-            // vector<Term*> terms_created;
-            // vector<Triple*> query;
             std::vector<ltj::triple_pattern> query = ::util::rdf::ids::get_query(query_string);
 
             typedef ltj::ltj_iterator_metatrie<index_scheme_type, uint8_t, uint64_t> iterator_type;
@@ -75,16 +68,12 @@ void query(const std::string& file, const std::string& queries, const uint64_t l
             cout << nQ << ";" << res.size() << ";" << time << endl;
             nQ++;
 
-            // cout << std::chrono::duration_cast<std::chrono::nanoseconds> (end - begin).count() << std::endl;
-
-            // cout << "RESULTS QUERY " << count << ": " << number_of_results << endl;
             count += 1;
         }
     }
 }
 
 int main(int argc, char* argv[]) {
-    // typedef ring::c_ring ring_type;
     if (argc < 5) {
         std::cout << "Usage: " << argv[0] << " <index> <queries> <limit> <type> [timeout]" << std::endl;
         return 0;

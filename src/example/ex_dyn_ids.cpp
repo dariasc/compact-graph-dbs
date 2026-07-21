@@ -1,7 +1,3 @@
-//
-// Created by adrian on 17/12/24.
-//
-
 #include <api/cltj_ids.hpp>
 
 int main(int argc, char** argv) {

@@ -32,7 +32,6 @@ int main(int argc, char** argv) {
 
     D.shrink_to_fit();
     std::cout << "Dataset: " << 3 * D.size() * sizeof(::uint32_t) << " bytes." << std::endl;
-    // sdsl::memory_monitor::start();
 
     auto new_size = D.size() / 100 * 20;
     std::cout << "New size= " << new_size << std::endl;

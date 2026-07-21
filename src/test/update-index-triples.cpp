@@ -1,6 +1,3 @@
-//
-// Created by adrian on 12/12/24.
-//
 #include <iostream>
 #include <cstdint>
 #include <dict/dict_map.hpp>
@@ -8,7 +5,6 @@
 #include <index/cltj_index_spo_dyn.hpp>
 
 int main(int argc, char* argv[]) {
-    // typedef ring::c_ring ring_type;
     if (argc != 2) {
         std::cout << "Usage: " << argv[0] << " <dataset>" << std::endl;
         return 0;

@@ -21,24 +21,17 @@ class compact_trie {
   private:
     sdsl::bit_vector m_bv;
     sdsl::int_vector<> m_seq;
-    // sdsl::rank_support_v<1> m_rank1;
     cds::succ_support_v<0> m_succ0;
     sdsl::select_support_mcl<0> m_select0;
 
     void copy(const compact_trie& o) {
         m_bv = o.m_bv;
         m_seq = o.m_seq;
-        // m_rank1 = o.m_rank1;
-        // m_rank1.set_vector(&m_bv);
         m_succ0 = o.m_succ0;
         m_succ0.set_vector(&m_bv);
         m_select0 = o.m_select0;
         m_select0.set_vector(&m_bv);
     }
-
-    /*inline size_type rank0(const size_type i) const {
-        return i - m_rank1(i);
-    }*/
 
   public:
     const sdsl::int_vector<>& seq = m_seq;
@@ -60,42 +53,27 @@ class compact_trie {
             m_bv[pos_bv] = 0;
         }
 
-        // m_bv.resize(pos_bv+1);
-        // m_seq.resize(pos_seq);
-        // std::cout << "n_nodes=" << syms.size() << " pos_seq=" << pos_seq << " pos_bv=" << pos_bv << std::endl;
-
         sdsl::util::bit_compress(m_seq);
-        // std::cout << "width of trie seq = " << (uint64_t) m_seq.width() << std::endl;
         sdsl::util::init_support(m_succ0, &m_bv);
         sdsl::util::init_support(m_select0, &m_bv);
     }
-
-    //! Copy constructor
     compact_trie(const compact_trie& o) {
         copy(o);
     }
-
-    //! Move constructor
     compact_trie(compact_trie&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     compact_trie& operator=(const compact_trie& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     compact_trie& operator=(compact_trie&& o) {
         if (this != &o) {
             m_bv = std::move(o.m_bv);
             m_seq = std::move(o.m_seq);
-            // m_rank1 = std::move(o.m_rank1);
             m_succ0 = std::move(o.m_succ0);
-            // m_rank1.set_vector(&m_bv);
             m_succ0.set_vector(&m_bv);
             m_select0 = std::move(o.m_select0);
             m_select0.set_vector(&m_bv);
@@ -104,7 +82,6 @@ class compact_trie {
     }
 
     void swap(compact_trie& o) {
-        // m_bp.swap(bp_support.m_bp); use set_vector to set the supported bit_vector
         std::swap(m_bv, o.m_bv);
         std::swap(m_seq, o.m_seq);
         sdsl::util::swap_support(m_succ0, o.m_succ0, &m_bv, &o.m_bv);
@@ -115,9 +92,6 @@ class compact_trie {
         Receives index in bit vector
         Returns index of next 0
     */
-    /*inline uint32_t succ0(uint32_t it) const{
-        return m_select0(rank0(it) + 1);
-    }*/
 
     /*
         Receives index of current node and the child that is required

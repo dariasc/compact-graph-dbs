@@ -34,7 +34,6 @@ int main(int argc, char** argv) {
 
     D.shrink_to_fit();
     std::cout << "Dataset: " << 3 * D.size() * sizeof(::uint32_t) << " bytes." << std::endl;
-    // sdsl::memory_monitor::start();
 
     std::random_device rd;
     std::mt19937 g(rd());
@@ -44,7 +43,6 @@ int main(int argc, char** argv) {
 
     uint64_t block_size = D.size() / 100;
     // uint64_t block_size = 20;
-    // sdsl::memory_monitor::stop();
     uint64_t beg = 0;
     for (uint64_t k = 0; k < steps; ++k) {
         uint64_t last = std::min(beg + block_size, D.size() - 1);
@@ -131,7 +129,6 @@ int main(int argc, char** argv) {
                 index.check_last_print();
                 exit(0);
             }*/
-            // std::cout << "check: " << ok << std::endl;
 
             // if(i ==2) index.print();
             /*for(uint64_t ii = 0; ii <= i; ++ii) {

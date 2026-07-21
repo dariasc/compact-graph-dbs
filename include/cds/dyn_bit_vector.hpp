@@ -1,7 +1,3 @@
-//
-// Created by adrian on 28/9/24.
-//
-
 #ifndef DYN_BIT_VECTOR_HPP
 #define DYN_BIT_VECTOR_HPP
 #include <file.hpp>
@@ -72,26 +68,18 @@ class dyn_bit_vector {
     size_type select(size_type i) const { // TODO: mellor que tivera succ en lugar de select [falar con Gonzalo]
         return hybridSelect(m_B, i);
     }
-
-    //! Copy constructor
     dyn_bit_vector(const dyn_bit_vector& o) {
         copy(o);
     }
-
-    //! Move constructor
     dyn_bit_vector(dyn_bit_vector&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     dyn_bit_vector& operator=(const dyn_bit_vector& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     dyn_bit_vector& operator=(dyn_bit_vector&& o) {
         if (this != &o) {
             m_B = o.m_B;

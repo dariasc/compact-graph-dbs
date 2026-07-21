@@ -45,13 +45,11 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     } level_data_type;
     typedef std::array<level_data_type, 4> status_type;
     typedef std::array<bool, 4> redo_array_type;
-    // std::vector<value_type> leap_result_type;
 
   private:
     const triple_pattern* m_ptr_triple_pattern;
     index_scheme_type* m_ptr_index; // TODO: should be const
     bool m_is_empty = false;
-    // std::array<cltj::compact_trie*, 6> m_tries;
     size_type m_nfixed = 0;
     std::array<state_type, 3> m_fixed;
 
@@ -59,16 +57,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     size_type m_status_i = 0;
     status_type m_status;
     redo_array_type m_redo;
-
-    // std::array<std::vector<size_type>, 2> m_it_v = {std::vector<size_type>(4, 0),
-    //                                                 std::vector<size_type>(4, 0)};
-    // std::array<std::vector<size_type>, 2> m_pos_v = {std::vector<size_type>(4, 1),
-    //                                                 std::vector<size_type>(4, 1)}; //TODO: remove it
-    // std::array<std::vector<size_type>, 2> m_degree_v = {std::vector<size_type>(4, 1),
-    //                                                     std::vector<size_type>(4, 1)};
-    // TODO: add another vector for the last child
-    // std::array<size_type, 2> m_parent_it_v = {0, 0}; // NEW DIEGO
-    // std::array<size_type, 2> m_pos_in_parent_v = {1,1}; // NEW DIEGO
 
     void copy(const ltj_iterator_dyn& o) {
         m_ptr_triple_pattern = o.m_ptr_triple_pattern;
@@ -122,17 +110,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
             }
             down(o);
         }
-
-        /*for(auto i = 0; i < 6; ++i){
-            std::cout << "Order: ";
-            for(auto j = 0; j < 3; ++j){
-                std::cout << (uint) cltj::spo_orders[i][j];
-            }
-            std::cout << std::endl;
-            m_ptr_index->tries[i].print();
-        }*/
-        // std::cout << "Constants" << std::endl;
-        // print_status();
     }
 
     void choose_trie(state_type state) {
@@ -186,8 +163,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         m_status[0].beg = 1;
         m_status[0].end = 0;
         m_status[0].cnt = 1;
-        // m_status[1][0].it = 2;
-        // m_status[1][0].last = 1;
         m_redo[0] = true;
         m_redo[1] = true;
         m_redo[2] = true;
@@ -195,35 +170,22 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
 
         process_constants();
     }
-    /*
-    ~ltj_iterator(){
-        m_ptr_triple_pattern = nullptr;
-        m_ptr_index = nullptr;
-    }
-    */
 
     const triple_pattern* get_triple_pattern() const {
         return m_ptr_triple_pattern;
     }
-    //! Copy constructor
     ltj_iterator_dyn(const ltj_iterator_dyn& o) {
         copy(o);
     }
-
-    //! Move constructor
     ltj_iterator_dyn(ltj_iterator_dyn&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     ltj_iterator_dyn& operator=(const ltj_iterator_dyn& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     ltj_iterator_dyn& operator=(ltj_iterator_dyn&& o) {
         if (this != &o) {
             m_ptr_triple_pattern = std::move(o.m_ptr_triple_pattern);
@@ -240,7 +202,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     }
 
     void swap(ltj_iterator_dyn& o) {
-        // m_bp.swap(bp_support.m_bp); use set_vector to set the supported bit_vector
         std::swap(m_ptr_triple_pattern, o.m_ptr_triple_pattern);
         std::swap(m_ptr_index, o.m_ptr_index);
         std::swap(m_nfixed, o.m_nfixed);
@@ -269,8 +230,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
              m_status[m_nfixed].it[m_status_i] = trie->child(pos , 1, m_status_i ? m_ptr_index->gaps[m_trie_i/2] : 1);
          }
          print_status();
-         //m_redo[m_nfixed] = true;
-         //print_redo();
      }*/
 
     void down(state_type state) {
@@ -289,9 +248,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
             // root -> gap = 1; level -> gap = nodes in first level
             m_status[m_nfixed].it[m_status_i] = trie->nodeselect(pos, m_status_i ? m_ptr_index->gaps[m_trie_i / 2] : 1);
         }
-        // print_status();
-        // m_redo[m_nfixed] = true;
-        // print_redo();
     }
 
     void leap_done() {
@@ -332,7 +288,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         m_status[m_nfixed + 1].end = end;
         m_status[m_nfixed + 1].cnt = cnt;
         m_redo[m_nfixed] = false;
-        // print_status();
         return true;
     }
 
@@ -348,8 +303,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         choose_trie(state);
         const auto* trie = m_ptr_index->get_trie(m_trie_i);
         size_type beg, end, it;
-        // std::cout << "Leap redo n_fixed:" << m_nfixed << std::endl;
-        // print_redo();
         if (m_redo[m_nfixed]) { // First time of leap
             auto cnt = trie->children(parent());
             beg = trie->first_child(parent());
@@ -360,7 +313,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
             m_status[m_nfixed + 1].cnt = cnt;
             m_redo[m_nfixed] = false;
         } else {
-            // std::cout << "Current: " << current() << std::endl;
             beg = m_status[m_nfixed + 1].beg;
             end = m_status[m_nfixed + 1].end;
         }
@@ -376,7 +328,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
             m_status[m_nfixed + 1].beg = p.second; // Position of the first value gt c
         }
 
-        // print_status();
         return value;
     }
 

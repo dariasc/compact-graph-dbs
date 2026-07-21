@@ -1,7 +1,3 @@
-//
-// Created by adrian on 2/10/24.
-//
-
 #include <trie/cltj_compact_trie_dyn.hpp>
 #include <index/cltj_index_spo_dyn.hpp>
 

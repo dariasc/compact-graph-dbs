@@ -1,7 +1,3 @@
-//
-// Created by adrian on 28/9/24.
-//
-
 #ifndef DYN_ARRAY_HPP
 #define DYN_ARRAY_HPP
 
@@ -65,26 +61,18 @@ class dyn_array {
     void set(size_type i, value_type v) {
         hybridIdWrite(m_B, i, v);
     }
-
-    //! Copy constructor
     dyn_array(const dyn_array& o) {
         copy(o);
     }
-
-    //! Move constructor
     dyn_array(dyn_array&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     dyn_array& operator=(const dyn_array& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     dyn_array& operator=(dyn_array&& o) {
         if (this != &o) {
             m_B = o.m_B;

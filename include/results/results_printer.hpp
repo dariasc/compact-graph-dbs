@@ -1,7 +1,3 @@
-//
-// Created by Adrián on 24/10/23.
-//
-
 #ifndef CLTJ_RESULTS_PRINTER_HPP
 #define CLTJ_RESULTS_PRINTER_HPP
 
@@ -57,26 +53,18 @@ template <class Cons> class results_printer {
     inline size_type size() {
         return m_cnt;
     }
-
-    //! Copy constructor
     results_printer(const results_printer& o) {
         copy(o);
     }
-
-    //! Move constructor
     results_printer(results_printer&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     results_printer& operator=(const results_printer& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     results_printer& operator=(results_printer&& o) {
         if (this != &o) {
             m_cnt = std::move(o.m_cnt);

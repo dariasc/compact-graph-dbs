@@ -1,7 +1,3 @@
-//
-// Created by adrian on 13/12/24.
-//
-
 #include <api/cltj_rdf.hpp>
 
 int main(int argc, char** argv) {

@@ -69,16 +69,12 @@ int main(int argc, char** argv) {
             std::cout << "Size dictP : " << sdsl::size_in_bytes(dict_p) << " (bytes)" << std::endl;
             std::cout << "Size dictSO: " << sdsl::size_in_bytes(dict_so) << " (bytes)" << std::endl;
         }
-        // sdsl::memory_monitor::start();
 
         auto start = timer::now();
         cltj::compact_dyn_ltj index(D);
         auto stop = timer::now();
 
-        // sdsl::memory_monitor::stop();
-
         sdsl::store_to_file(index, index_name);
-        // std::cout << "Size index : " << sdsl::size_in_bytes(index) << " (bytes)" << std::endl;
 
         cout << "Index saved" << endl;
         cout << duration_cast<seconds>(stop - start).count() << " seconds." << endl;

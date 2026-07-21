@@ -1,7 +1,3 @@
-//
-// Created by adrian on 3/1/25.
-//
-
 #include <string>
 #include <api/cltj_ids.hpp>
 

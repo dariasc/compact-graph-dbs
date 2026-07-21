@@ -1,7 +1,3 @@
-//
-// Created by Adrián on 19/10/23.
-//
-
 #ifndef CLTJ_INDEX_SPO_BASIC_HPP
 #define CLTJ_INDEX_SPO_BASIC_HPP
 
@@ -38,26 +34,18 @@ template <class Trie> class cltj_index_spo_basic {
             m_tries[i] = trie_type(syms, lengths);
         }
     }
-
-    //! Copy constructor
     cltj_index_spo_basic(const cltj_index_spo_basic& o) {
         copy(o);
     }
-
-    //! Move constructor
     cltj_index_spo_basic(cltj_index_spo_basic&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     cltj_index_spo_basic& operator=(const cltj_index_spo_basic& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     cltj_index_spo_basic& operator=(cltj_index_spo_basic&& o) {
         if (this != &o) {
             m_tries = std::move(o.m_tries);
@@ -66,7 +54,6 @@ template <class Trie> class cltj_index_spo_basic {
     }
 
     void swap(cltj_index_spo_basic& o) {
-        // m_bp.swap(bp_support.m_bp); use set_vector to set the supported bit_vector
         std::swap(m_tries, o.m_tries);
     }
 

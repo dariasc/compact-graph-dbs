@@ -1,7 +1,3 @@
-//
-// Created by adrian on 29/11/24.
-//
-
 #include <dict/dict_map.hpp>
 #include <map>
 #include <util/rdf_util.hpp>

@@ -26,10 +26,6 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 **/
 
-//
-// Created by Adrián on 31/12/20.
-//
-
 #ifndef FILE_UTIL_HPP
 #define FILE_UTIL_HPP
 
@@ -140,7 +136,6 @@ template <class t_value> void read_from_file(const std::string& file, std::vecto
 
 inline FILE* create_c_file() {
     FILE* tmp_file = fopen("temp.txt", "wb+");
-    // FILE* tmp_file = std::tmpfile();
     if (!tmp_file) {
         std::cerr << "Error creating temporary file" << std::endl;
     }
@@ -183,21 +178,16 @@ inline void c_file_to_ostream(FILE* tmp_file, std::ostream& out) {
 }
 
 bool get_file_content(const std::string& filename, std::vector<std::string>& vector_of_strings) {
-    // Open the File
     std::ifstream in(filename.c_str());
-    // Check if object is valid
     if (!in) {
         std::cerr << "Cannot open the File : " << filename << std::endl;
         return false;
     }
     std::string str;
-    // Read the next line from File until it reaches the end.
     while (getline(in, str)) {
-        // Line contains string of length > 0 then save it in vector
         if (str.size() > 0)
             vector_of_strings.push_back(str);
     }
-    // Close The File
     in.close();
     return true;
 }

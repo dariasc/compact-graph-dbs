@@ -1,7 +1,3 @@
-//
-// Created by adrian on 11/12/24.
-//
-
 #include <cltj_config.hpp>
 #include <cstdint>
 #include <iostream>
@@ -33,8 +29,6 @@ void query_upq(const std::string& index, const std::vector<query_type>& queries,
 #else
     typedef ltj::ltj_algorithm<iterator_type, ltj::veo::veo_simple<iterator_type, trait_type>> algorithm_type;
 #endif
-    // typedef std::vector<typename algorithm_type::tuple_type> results_type;
-    // typedef algorithm_type::results_type results_type;
     typedef ::util::results_collector<typename algorithm_type::tuple_type> results_type;
 
     index_scheme_type graph;
@@ -90,8 +84,6 @@ void query_qpu(const std::string& index, const std::vector<query_type>& queries,
 #else
     typedef ltj::ltj_algorithm<iterator_type, ltj::veo::veo_simple<iterator_type, trait_type>> algorithm_type;
 #endif
-    // typedef std::vector<typename algorithm_type::tuple_type> results_type;
-    // typedef algorithm_type::results_type results_type;
     typedef ::util::results_collector<typename algorithm_type::tuple_type> results_type;
 
     index_scheme_type graph;

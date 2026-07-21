@@ -1,5 +1,4 @@
 /*
- * gao.hpp
  * Copyright (C) 2020 Author removed for double-blind evaluation
  *
  *
@@ -43,12 +42,6 @@ class veo_adaptive {
     typedef typename ltj_iter_type::var_type var_type;
     typedef uint64_t size_type;
     typedef typename ltj_iter_type::index_scheme_type index_scheme_type;
-
-    /*enum spo_type {subject, predicate, object};
-    typedef struct {
-        vector<spo_type> vec_spo;
-        size_type iter_pos;
-    } spo_iter_type;*/
 
     typedef struct {
         var_type name;
@@ -147,7 +140,6 @@ class veo_adaptive {
         m_ptr_ring = r;
 
         // 1. Filling var_info with data about each variable
-        // cout << "Filling... " << flush;
         size_type i = 0;
         for (const triple_pattern& triple_pattern : *m_ptr_triple_patterns) {
             size_type size;
@@ -184,28 +176,19 @@ class veo_adaptive {
         /*for(const auto & v : m_var_info){
             cout << "var=" << (uint64_t) v.name << " weight=" << v.weight << endl;
         }*/
-        // cout << "Done. " << endl;
     }
-
-    //! Copy constructor
     veo_adaptive(const veo_adaptive& o) {
         copy(o);
     }
-
-    //! Move constructor
     veo_adaptive(veo_adaptive&& o) {
         *this = move(o);
     }
-
-    //! Copy Operator=
     veo_adaptive& operator=(const veo_adaptive& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     veo_adaptive& operator=(veo_adaptive&& o) {
         if (this != &o) {
             m_ptr_triple_patterns = move(o.m_ptr_triple_patterns);

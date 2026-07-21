@@ -1,7 +1,3 @@
-//
-// Created by adrian on 16/12/24.
-//
-
 #include <iostream>
 #include <index/cltj_index_metatrie_dyn.hpp>
 #include <query/ltj_iterator_metatrie.hpp>
@@ -27,14 +23,9 @@ void query(std::vector<ltj::triple_pattern>& q, index_scheme_type& graph) {
     auto stop = std::chrono::high_resolution_clock::now();
     auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
     cout << res.size() << ";" << time << endl;
-
-    // cout << std::chrono::duration_cast<std::chrono::nanoseconds> (end - begin).count() << std::endl;
-
-    // cout << "RESULTS QUERY " << count << ": " << number_of_results << endl;
 }
 
 int main(int argc, char* argv[]) {
-    // typedef ring::c_ring ring_type;
     if (argc != 2) {
         std::cout << "Usage: " << argv[0] << " <dataset>" << std::endl;
         return 0;

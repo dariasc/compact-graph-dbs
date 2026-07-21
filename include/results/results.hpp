@@ -1,7 +1,3 @@
-//
-// Created by adrian on 3/1/25.
-//
-
 #ifndef RESULTS_HPP
 #define RESULTS_HPP
 

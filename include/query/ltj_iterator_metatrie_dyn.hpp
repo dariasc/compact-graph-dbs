@@ -1,5 +1,4 @@
 /*
- * ltj_iterator.hpp
  * Copyright (C) 2023 Author removed for double-blind evaluation
  *
  *
@@ -46,16 +45,11 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
     } level_data_type;
     typedef std::array<level_data_type, 4> status_type;
     typedef std::array<bool, 4> redo_array_type;
-    // std::vector<value_type> leap_result_type;
 
   private:
     const triple_pattern* m_ptr_triple_pattern;
     index_scheme_type* m_ptr_index; // TODO: should be const
-    // std::vector<std::string> m_orders = {"0 1 2", "0 2 1", "1 2 0", "1 0 2", "2 0 1", "2 1 0"};
-    //                                      SPO      SOP      POS      PSO     OSP      OPS
-    // Penso que con esto debería ser suficiente (mais parte do de Diego)
     bool m_is_empty = false;
-    // std::array<cltj::compact_trie*, 6> m_tries;
     size_type m_nfixed = 0;
     std::array<state_type, 3> m_fixed;
 
@@ -199,8 +193,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
         m_status[0].beg = 1;
         m_status[0].end = 0;
         m_status[0].cnt = 1;
-        // m_status[1][0].it = 2;
-        // m_status[1][0].last = 1;
         m_redo[0] = true;
         m_redo[1] = true;
         m_redo[2] = true;
@@ -208,35 +200,22 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
 
         process_constants();
     }
-    /*
-    ~ltj_iterator(){
-        m_ptr_triple_pattern = nullptr;
-        m_ptr_index = nullptr;
-    }
-    */
 
     const triple_pattern* get_triple_pattern() const {
         return m_ptr_triple_pattern;
     }
-    //! Copy constructor
     ltj_iterator_metatrie_dyn(const ltj_iterator_metatrie_dyn& o) {
         copy(o);
     }
-
-    //! Move constructor
     ltj_iterator_metatrie_dyn(ltj_iterator_metatrie_dyn&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     ltj_iterator_metatrie_dyn& operator=(const ltj_iterator_metatrie_dyn& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     ltj_iterator_metatrie_dyn& operator=(ltj_iterator_metatrie_dyn&& o) {
         if (this != &o) {
             m_ptr_triple_pattern = std::move(o.m_ptr_triple_pattern);
@@ -254,7 +233,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
     }
 
     void swap(ltj_iterator_metatrie_dyn& o) {
-        // m_bp.swap(bp_support.m_bp); use set_vector to set the supported bit_vector
         std::swap(m_ptr_triple_pattern, o.m_ptr_triple_pattern);
         std::swap(m_ptr_index, o.m_ptr_index);
         std::swap(m_nfixed, o.m_nfixed);
@@ -355,8 +333,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
         }
 
         size_type beg, end;
-        // std::cout << "Leap redo n_fixed:" << m_nfixed << std::endl;
-        // print_redo();
         if (m_redo[m_nfixed]) { // First time of leap
             auto cnt = trie->children(parent());
             beg = trie->first_child(parent());
@@ -367,7 +343,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
             m_status[m_nfixed + 1].cnt = cnt;
             m_redo[m_nfixed] = false;
         } else {
-            // std::cout << "Current: " << current() << std::endl;
             beg = m_status[m_nfixed + 1].beg;
             end = m_status[m_nfixed + 1].end;
         }
@@ -383,7 +358,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
             m_status[m_nfixed + 1].beg = p.second; // Position of the first value gt c
         }
 
-        // print_status();
         return value;
     }
 

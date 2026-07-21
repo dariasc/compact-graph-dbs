@@ -1,7 +1,3 @@
-//
-// Created by adrian on 19/12/24.
-//
-
 #include <cds/dyn_louds.hpp>
 
 int main() {

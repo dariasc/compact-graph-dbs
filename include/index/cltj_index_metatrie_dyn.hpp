@@ -1,7 +1,3 @@
-//
-// Created by Adrián on 06/12/24.
-//
-
 #ifndef CLTJ_INDEX_METATRIE_DYN_HPP
 #define CLTJ_INDEX_METATRIE_DYN_HPP
 
@@ -91,26 +87,18 @@ template <class Trie> class cltj_index_metatrie_dyn {
         }
         m_n_triples = std::distance(beg, end);
     }
-
-    //! Copy constructor
     cltj_index_metatrie_dyn(const cltj_index_metatrie_dyn& o) {
         copy(o);
     }
-
-    //! Move constructor
     cltj_index_metatrie_dyn(cltj_index_metatrie_dyn&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     cltj_index_metatrie_dyn& operator=(const cltj_index_metatrie_dyn& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     cltj_index_metatrie_dyn& operator=(cltj_index_metatrie_dyn&& o) {
         if (this != &o) {
             m_tries = std::move(o.m_tries);
@@ -121,7 +109,6 @@ template <class Trie> class cltj_index_metatrie_dyn {
     }
 
     void swap(cltj_index_metatrie_dyn& o) {
-        // m_bp.swap(bp_support.m_bp); use set_vector to set the supported bit_vector
         std::swap(m_tries, o.m_tries);
         std::swap(m_gaps, o.m_gaps);
         std::swap(m_n_triples, o.m_n_triples);
@@ -191,7 +178,6 @@ template <class Trie> class cltj_index_metatrie_dyn {
                 // of the current level. Otherwise, we have to add a new child to the current level, thus we add a
                 // 0-bit.
                 if (states[j].ins) {
-                    // std::cout << "insert at j: " << j << " -> " << states[j].pos << "[" << states[j-1].ins << ", " <<
                     // states[j].first_child << "]" << std::endl;
                     m_tries[i].insert(states[j].pos, triple[spo_orders[i][j - 1]], states[j - 1].ins,
                                       states[j].first_child);

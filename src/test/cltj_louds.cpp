@@ -1,7 +1,3 @@
-//
-// Created by adrian on 10/3/25.
-//
-
 #include <iostream>
 #include <utility>
 #include <chrono>
@@ -12,7 +8,6 @@
 #include <index/cltj_index_spo_lite.hpp>
 
 int main(int argc, char* argv[]) {
-    // typedef ring::c_ring ring_type;
     if (argc < 3) {
         std::cout << "Usage: " << argv[0] << " <index> <spo-file>" << std::endl;
         return 0;

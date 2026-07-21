@@ -25,29 +25,12 @@ template <uint default_width = 32> class compact_trie_dyn {
         m_seq = o.m_seq;
     }
 
-    /*inline size_type rank0(const size_type i) const {
-        return i - m_rank1(i);
-    }*/
-
   public:
     const dyn_cds::dyn_louds& seq = m_seq;
 
     compact_trie_dyn(const uint width = default_width) {
         m_seq = dyn_cds::dyn_louds(width);
     }
-
-    /*compact_trie_dyn(const spo_triple &triple, const spo_order_type &order,
-                     const bool skip_level, const uint width = default_width) {
-        sdsl::int_vector<> s(3+!skip_level);
-        uint64_t l = 0;
-        while( l < s.size()-1) {
-            s[l] = triple[order[l+skip_level]];
-            ++l;
-        }
-        s[l] = 0; //mock
-        auto bv = sdsl::bit_vector(3+!skip_level, 1);
-        m_seq = dyn_cds::dyn_louds(bv.data(), s.data(), bv.size(), width);
-    }*/
 
     compact_trie_dyn(const spo_triple& triple, const spo_order_type& order, const size_type beg_level,
                      const size_type end_level, const uint width = default_width) {
@@ -78,29 +61,20 @@ template <uint default_width = 32> class compact_trie_dyn {
             bv[pos_bv] = 1;
         }
 
-        // std::cout << "n_nodes=" << syms.size() << " pos_seq=" << pos_seq << " pos_bv=" << pos_bv << std::endl;
         m_seq = dyn_cds::dyn_louds(bv.data(), s.data(), bv.size(), width);
     }
-
-    //! Copy constructor
     compact_trie_dyn(const compact_trie_dyn& o) {
         copy(o);
     }
-
-    //! Move constructor
     compact_trie_dyn(compact_trie_dyn&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     compact_trie_dyn& operator=(const compact_trie_dyn& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     compact_trie_dyn& operator=(compact_trie_dyn&& o) {
         if (this != &o) {
             m_seq = std::move(o.m_seq);
@@ -109,7 +83,6 @@ template <uint default_width = 32> class compact_trie_dyn {
     }
 
     void swap(compact_trie_dyn& o) {
-        // m_bp.swap(bp_support.m_bp); use set_vector to set the supported bit_vector
         std::swap(m_seq, o.m_seq);
     }
 
@@ -125,9 +98,6 @@ template <uint default_width = 32> class compact_trie_dyn {
         Receives index in bit vector
         Returns index of next 0
     */
-    /*inline uint32_t succ0(uint32_t it) const{
-        return m_select0(rank0(it) + 1);
-    }*/
 
     /*
         Receives index of current node and the child that is required
@@ -146,9 +116,7 @@ template <uint default_width = 32> class compact_trie_dyn {
         Returns how many children said node has
     */
     size_type children(size_type i) const {
-        // return m_louds.select(m_louds.rank(i+1)+1) - i;
         return m_seq.next(i + 1) - i;
-        // return m_succ(i + 1) - i;
     }
 
     size_type first_child(size_type i) const {

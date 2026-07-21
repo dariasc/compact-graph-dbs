@@ -1,7 +1,3 @@
-//
-// Created by adrian on 12/12/24.
-//
-
 #ifndef CLTJ_IDS_HPP
 #define CLTJ_IDS_HPP
 
@@ -112,26 +108,18 @@ class cltj_ids {
         auto spo = ::util::rdf::ids::get_triple(triple);
         return m_index.remove(spo);
     }
-
-    //! Copy constructor
     cltj_ids(const cltj_ids& o) {
         copy(o);
     }
-
-    //! Move constructor
     cltj_ids(cltj_ids&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     cltj_ids& operator=(const cltj_ids& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     cltj_ids& operator=(cltj_ids&& o) {
         if (this != &o) {
             m_index = std::move(o.m_index);

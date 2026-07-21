@@ -24,10 +24,6 @@ class uncompact_trie {
         m_seq = o.m_seq;
     }
 
-    /*inline size_type rank0(const size_type i) const {
-        return i - m_rank1(i);
-    }*/
-
   public:
     const sdsl::int_vector<>& seq = m_seq;
 
@@ -54,26 +50,18 @@ class uncompact_trie {
         sdsl::util::bit_compress(m_seq);
         sdsl::util::bit_compress(m_ptr);
     }
-
-    //! Copy constructor
     uncompact_trie(const uncompact_trie& o) {
         copy(o);
     }
-
-    //! Move constructor
     uncompact_trie(uncompact_trie&& o) {
         *this = std::move(o);
     }
-
-    //! Copy Operator=
     uncompact_trie& operator=(const uncompact_trie& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     uncompact_trie& operator=(uncompact_trie&& o) {
         if (this != &o) {
             m_ptr = std::move(o.m_ptr);
@@ -83,7 +71,6 @@ class uncompact_trie {
     }
 
     void swap(uncompact_trie& o) {
-        // m_bp.swap(bp_support.m_bp); use set_vector to set the supported bit_vector
         std::swap(m_ptr, o.m_ptr);
         std::swap(m_seq, o.m_seq);
     }
@@ -93,7 +80,6 @@ class uncompact_trie {
         Returns index of child in ptr vector
     */
     inline size_type child(uint32_t it, uint32_t n, uint32_t gap = 1) const {
-        // if(gap == 1) return m_ptr[it] + n - 1; //there is a root
         if (gap == 0)
             return n - 1;                     // there is no root but we are in the first level
         return m_ptr[it] + (gap - 1) + n - 1; // there is no root and we are in the second level
@@ -112,14 +98,12 @@ class uncompact_trie {
     */
     inline size_type first_child(size_type i) const {
         return m_ptr[i];
-        // return i;
     }
 
     inline size_type nodeselect(size_type i, uint64_t gap = 1) const {
         if (gap == 0)
             return i; // there is no root but we are in the first level
         return i + gap - 1;
-        // return i;
     }
 
     std::pair<uint32_t, uint64_t> binary_search_seek(uint32_t val, uint32_t i, uint32_t f) const {

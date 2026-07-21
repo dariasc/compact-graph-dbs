@@ -21,7 +21,6 @@
 #define LTJ_ALGORITHM_HPP
 
 #include <triple_pattern.hpp>
-// #include <ltj_iterator.hpp>
 #include <dict/dict_map.hpp>
 #include <query/ltj_iterator_basic.hpp>
 #include <query/ltj_iterator_lite.hpp>
@@ -126,26 +125,18 @@ class ltj_algorithm {
 
         m_veo = veo_type(m_ptr_triple_patterns, &m_iterators, &m_var_to_iterators, m_ptr_ring);
     }
-
-    //! Copy constructor
     ltj_algorithm(const ltj_algorithm& o) {
         copy(o);
     }
-
-    //! Move constructor
     ltj_algorithm(ltj_algorithm&& o) {
         *this = move(o);
     }
-
-    //! Copy Operator=
     ltj_algorithm& operator=(const ltj_algorithm& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     ltj_algorithm& operator=(ltj_algorithm&& o) {
         if (this != &o) {
             m_ptr_triple_patterns = move(o.m_ptr_triple_patterns);
@@ -247,15 +238,10 @@ class ltj_algorithm {
             res.add(t_str);
         } else {
             var_type x_j = m_veo.next();
-            // cout << "Variable: " << (uint64_t) x_j << endl;
-            // cout << (uint64_t) x_j << endl;
             vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
             bool ok;
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
-                // cout << "Seeking (last level)" << endl;
                 auto results = itrs[0]->seek_all(x_j);
-                // cout << "Results: " << results.size() << endl;
-                // cout << "Seek (last level): (" << (uint64_t) x_j << ": size=" << results.size() << ")" <<endl;
                 for (const auto& c : results) {
                     // 1. Adding result to tuple
                     tuple[j] = {x_j, c};
@@ -273,7 +259,6 @@ class ltj_algorithm {
                 }
             } else {
                 value_type c = seek(x_j);
-                // cout << "Seek (init): (" << (uint64_t) x_j << ": " << c << ")" <<endl;
                 while (c != 0) { // If empty c=0
                     // 1. Adding result to tuple
                     tuple[j] = {x_j, c};
@@ -294,7 +279,6 @@ class ltj_algorithm {
                     m_veo.up();
                     // 5. Next constant for x_j
                     c = seek(x_j, c + 1);
-                    // cout << "Seek (bucle): (" << (uint64_t) x_j << ": " << c << ")" <<endl;
                 }
             }
             m_veo.done();
@@ -347,15 +331,10 @@ class ltj_algorithm {
             cout << endl;*/
         } else {
             var_type x_j = m_veo.next();
-            // cout << "Variable: " << (uint64_t) x_j << endl;
-            // cout << (uint64_t) x_j << endl;
             vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
             bool ok;
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
-                // cout << "Seeking (last level)" << endl;
                 auto results = itrs[0]->seek_all(x_j);
-                // cout << "Results: " << results.size() << endl;
-                // cout << "Seek (last level): (" << (uint64_t) x_j << ": size=" << results.size() << ")" <<endl;
                 for (const auto& c : results) {
                     // 1. Adding result to tuple
                     tuple[j] = {x_j, c};
@@ -372,7 +351,6 @@ class ltj_algorithm {
                 }
             } else {
                 value_type c = seek(x_j);
-                // cout << "Seek (init): (" << (uint64_t) x_j << ": " << c << ")" <<endl;
                 while (c != 0) { // If empty c=0
                     // 1. Adding result to tuple
                     tuple[j] = {x_j, c};
@@ -392,7 +370,6 @@ class ltj_algorithm {
                     m_veo.up();
                     // 5. Next constant for x_j
                     c = seek(x_j, c + 1);
-                    // cout << "Seek (bucle): (" << (uint64_t) x_j << ": " << c << ")" <<endl;
                 }
             }
             m_veo.done();
@@ -449,15 +426,10 @@ class ltj_algorithm {
             cout << endl;*/
         } else {
             var_type x_j = m_veo.next();
-            // cout << "Variable: " << (uint64_t) x_j << endl;
-            // cout << (uint64_t) x_j << endl;
             vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
             bool ok;
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
-                // cout << "Seeking (last level)" << endl;
                 auto results = itrs[0]->seek_all(x_j);
-                // cout << "Results: " << results.size() << endl;
-                // cout << "Seek (last level): (" << (uint64_t) x_j << ": size=" << results.size() << ")" <<endl;
                 for (const auto& c : results) {
                     // 1. Adding result to tuple
                     tuple[j] = {x_j, c};
@@ -478,7 +450,6 @@ class ltj_algorithm {
                     return iter1->interval_length(x_j) < iter2->interval_length(x_j);
                 });
                 value_type c = seek(sorted_itrs, x_j);
-                // cout << "Seek (init): (" << (uint64_t) x_j << ": " << c << ")" <<endl;
                 while (c != 0) { // If empty c=0
                     // 1. Adding result to tuple
                     tuple[j] = {x_j, c};
@@ -498,7 +469,6 @@ class ltj_algorithm {
                     m_veo.up();
                     // 5. Next constant for x_j
                     c = seek(sorted_itrs, x_j, c + 1);
-                    // cout << "Seek (bucle): (" << (uint64_t) x_j << ": " << c << ")" <<endl;
                 }
             }
             m_veo.done();
@@ -519,13 +489,11 @@ class ltj_algorithm {
         value_type c_i, c_prev = 0, i = 0, n_ok = 0;
         while (true) {
             // Compute leap for each triple that contains x_j
-            // std::cout << "Leap of " << (::uint64_t) x_j << " in iterator: " << i << std::endl;
             if (c == -1) {
                 c_i = itrs[i]->leap(x_j);
             } else {
                 c_i = itrs[i]->leap(x_j, c);
             }
-            // std::cout << "Gets " << (::uint64_t) c_i << std::endl;
             if (c_i == 0) {
                 for (auto& itr : itrs) {
                     itr->leap_done();
@@ -544,9 +512,7 @@ class ltj_algorithm {
         value_type c_i = 0, i = 0;
         while (i < itrs.size()){
             //Compute leap for each triple that contains x_j
-            //std::cout << "Leap of " << (::uint64_t) x_j << " in iterator: " << i << std::endl;
             c_i = (c == -1) ? itrs[i]->leap(x_j) : itrs[i]->leap(x_j, c);
-            //std::cout << "Gets " << (::uint64_t) c_i << std::endl;
             if(c_i == 0) {
                 for(auto &itr : itrs){
                     itr->leap_done();

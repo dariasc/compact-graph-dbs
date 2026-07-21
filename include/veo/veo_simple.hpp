@@ -1,5 +1,4 @@
 /*
- * gao.hpp
  * Copyright (C) 2020 Author removed for double-blind evaluation
  *
  *
@@ -134,7 +133,6 @@ class veo_simple {
         m_ptr_ring = r;
 
         // 1. Filling var_info with data about each variable
-        // cout << "Filling... " << flush;
         vector<info_var_type> var_info;
         unordered_map<var_type, size_type> hash_table_position;
         size_type i = 0;
@@ -172,10 +170,8 @@ class veo_simple {
             }
             ++i;
         }
-        // cout << "Done. " << endl;
 
         // 2. Sorting variables according to their weights.
-        // cout << "Sorting... " << flush;
         sort(var_info.begin(), var_info.end(), compare_var_info());
         size_type lonely_start = var_info.size();
         for (i = 0; i < var_info.size(); ++i) {
@@ -184,11 +180,9 @@ class veo_simple {
                 lonely_start = i;
             }
         }
-        // cout << "Done. " << endl;
         m_nolonely_size = i;
         // 3. Choosing the variables
         i = 0;
-        // cout << "Choosing GAO ... " << flush;
         vector<bool> checked(var_info.size(), false);
         m_order.reserve(var_info.size());
         while (i < lonely_start) { // Related variables
@@ -212,28 +206,19 @@ class veo_simple {
             ++i;
         }
         m_index = 0;
-        // cout << "Done. " << endl;
     }
-
-    //! Copy constructor
     veo_simple(const veo_simple& o) {
         copy(o);
     }
-
-    //! Move constructor
     veo_simple(veo_simple&& o) {
         *this = move(o);
     }
-
-    //! Copy Operator=
     veo_simple& operator=(const veo_simple& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-
-    //! Move Operator=
     veo_simple& operator=(veo_simple&& o) {
         if (this != &o) {
             m_ptr_triple_patterns = move(o.m_ptr_triple_patterns);
@@ -260,13 +245,9 @@ class veo_simple {
         return m_order[m_index - 1];
     }
 
-    inline void down() {
-        //++m_index;
-    };
+    inline void down() {};
 
-    inline void up() {
-        // --m_index;
-    };
+    inline void up() {};
 
     inline void done() {
         --m_index;
