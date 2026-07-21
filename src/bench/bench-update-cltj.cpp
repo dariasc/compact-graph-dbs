@@ -46,13 +46,13 @@ void query_upq(const std::string& index, const std::vector<query_type>& queries,
                 graph.insert(u.triple);
                 auto stop = std::chrono::high_resolution_clock::now();
                 auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-                cout << "I;" << i_up << ";" << 0 << ";" << time << endl;
+                std::cout << "I;" << i_up << ";" << 0 << ";" << time << std::endl;
             } else {
                 auto start = std::chrono::high_resolution_clock::now();
                 graph.remove(u.triple);
                 auto stop = std::chrono::high_resolution_clock::now();
                 auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-                cout << "D;" << i_up << ";" << 0 << ";" << time << endl;
+                std::cout << "D;" << i_up << ";" << 0 << ";" << time << std::endl;
             }
             ++i_up;
         }
@@ -65,7 +65,7 @@ void query_upq(const std::string& index, const std::vector<query_type>& queries,
         auto stop = std::chrono::high_resolution_clock::now();
 
         auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-        cout << "Q;" << nQ << ";" << res.size() << ";" << time << endl;
+        std::cout << "Q;" << nQ << ";" << res.size() << ";" << time << std::endl;
         nQ++;
     }
 }
@@ -101,7 +101,7 @@ void query_qpu(const std::string& index, const std::vector<query_type>& queries,
         auto stop = std::chrono::high_resolution_clock::now();
 
         auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-        cout << "Q;" << nQ << ";" << res.size() << ";" << time << endl;
+        std::cout << "Q;" << nQ << ";" << res.size() << ";" << time << std::endl;
         nQ++;
         // After upq queries we run an update
         if (nQ % qpu == 0) {
@@ -111,13 +111,13 @@ void query_qpu(const std::string& index, const std::vector<query_type>& queries,
                 graph.insert(u.triple);
                 stop = std::chrono::high_resolution_clock::now();
                 time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-                cout << "I;" << i_up << ";" << 0 << ";" << time << endl;
+                std::cout << "I;" << i_up << ";" << 0 << ";" << time << std::endl;
             } else {
                 start = std::chrono::high_resolution_clock::now();
                 graph.remove(u.triple);
                 stop = std::chrono::high_resolution_clock::now();
                 time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-                cout << "D;" << i_up << ";" << 0 << ";" << time << endl;
+                std::cout << "D;" << i_up << ";" << 0 << ";" << time << std::endl;
             }
             ++i_up;
         }

@@ -22,7 +22,7 @@ void query(std::vector<ltj::triple_pattern>& q, index_scheme_type& graph) {
     ltj.join(res, 0, 600);
     auto stop = std::chrono::high_resolution_clock::now();
     auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-    cout << res.size() << ";" << time << endl;
+    std::cout << res.size() << ";" << time << std::endl;
 }
 
 int main(int argc, char* argv[]) {

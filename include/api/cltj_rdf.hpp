@@ -7,9 +7,6 @@
 #include <dict/dict_map.hpp>
 #include <util/rdf_util.hpp>
 
-using namespace std::chrono;
-using timer = std::chrono::high_resolution_clock;
-
 namespace cltj {
 
 template <class Index = cltj::compact_dyn_ltj, class Trait = ltj::util::trait_size,
@@ -40,7 +37,7 @@ class cltj_rdf {
     }
 
     void build(const std::string& dataset) {
-        vector<cltj::spo_triple> D;
+        std::vector<cltj::spo_triple> D;
         std::map<std::string, uint64_t> map_so, map_p;
         std::map<std::string, uint64_t>::iterator it;
         uint64_t id_so = 0, id_p = 0;
@@ -51,7 +48,7 @@ class cltj_rdf {
         std::cout << "============================================================" << std::endl;
         std::cout << "Reading data and mapping... " << std::flush;
         // STEP1: mapping for bulk construction
-        auto start = timer::now();
+        auto start = std::chrono::high_resolution_clock::now();
         do {
             std::getline(ifs, line);
             if (line.empty())
@@ -78,8 +75,8 @@ class cltj_rdf {
             D.emplace_back(spo);
         } while (!ifs.eof());
         D.shrink_to_fit();
-        auto stop = timer::now();
-        auto secs = duration_cast<seconds>(stop - start).count();
+        auto stop = std::chrono::high_resolution_clock::now();
+        auto secs = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
         std::cout << "done. [" << secs << " secs. ]" << std::endl;
 
         size_type size_data = 3 * D.size() * sizeof(::uint32_t);
@@ -90,19 +87,19 @@ class cltj_rdf {
 
         // STEP2: Build dictionaries
         std::cout << "Building dictionaries... " << std::flush;
-        start = timer::now();
+        start = std::chrono::high_resolution_clock::now();
         m_dict_so = dict::basic_map(map_so);
         m_dict_p = dict::basic_map(map_p);
-        stop = timer::now();
-        secs = duration_cast<seconds>(stop - start).count();
+        stop = std::chrono::high_resolution_clock::now();
+        secs = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
         std::cout << "done. [" << secs << " secs. ]" << std::endl;
 
         // STEP2: Build index
         std::cout << "Building index... " << std::flush;
-        start = timer::now();
+        start = std::chrono::high_resolution_clock::now();
         m_index = index_type(D);
-        stop = timer::now();
-        secs = duration_cast<seconds>(stop - start).count();
+        stop = std::chrono::high_resolution_clock::now();
+        secs = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
         std::cout << "done. [" << secs << " secs. ]" << std::endl;
 
         size_type size_dict_so = sdsl::size_in_bytes(m_dict_so);

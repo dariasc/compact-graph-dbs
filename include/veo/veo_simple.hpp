@@ -20,12 +20,15 @@
 #define VEO_SIMPLE_HPP
 
 #include <triple_pattern.hpp>
-#include <unordered_map>
-#include <vector>
 #include <cltj_utils.hpp>
-#include <unordered_set>
-#include <queue>
 #include <index/cltj_index_spo_lite.hpp>
+#include <algorithm>
+#include <functional>
+#include <queue>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace ltj {
 
@@ -47,16 +50,16 @@ class veo_simple {
         std::unordered_set<var_type> related;
     } info_var_type;
 
-    typedef pair<size_type, var_type> pair_type;
+    typedef std::pair<size_type, var_type> pair_type;
     typedef veo_trait_t veo_trait_type;
-    typedef priority_queue<pair_type, vector<pair_type>, greater<pair_type>> min_heap_type;
-    typedef unordered_map<var_type, vector<ltj_iter_type*>> var_to_iterators_type;
+    typedef std::priority_queue<pair_type, std::vector<pair_type>, std::greater<pair_type>> min_heap_type;
+    typedef std::unordered_map<var_type, std::vector<ltj_iter_type*>> var_to_iterators_type;
 
   private:
-    const vector<triple_pattern>* m_ptr_triple_patterns;
-    const vector<ltj_iter_type>* m_ptr_iterators;
+    const std::vector<triple_pattern>* m_ptr_triple_patterns;
+    const std::vector<ltj_iter_type>* m_ptr_iterators;
     index_scheme_type* m_ptr_ring;
-    vector<var_type> m_order;
+    std::vector<var_type> m_order;
     size_type m_index;
     size_type m_nolonely_size;
 
@@ -69,8 +72,8 @@ class veo_simple {
         m_nolonely_size = o.m_nolonely_size;
     }
 
-    void var_to_vector(const var_type var, const size_type size, unordered_map<var_type, size_type>& hash_table,
-                       vector<info_var_type>& vec) {
+    void var_to_vector(const var_type var, const size_type size, std::unordered_map<var_type, size_type>& hash_table,
+                       std::vector<info_var_type>& vec) {
 
         auto it = hash_table.find(var);
         if (it == hash_table.end()) {
@@ -89,8 +92,8 @@ class veo_simple {
         }
     }
 
-    void var_to_related(const var_type var, const var_type rel, unordered_map<var_type, size_type>& hash_table,
-                        vector<info_var_type>& vec) {
+    void var_to_related(const var_type var, const var_type rel, std::unordered_map<var_type, size_type>& hash_table,
+                        std::vector<info_var_type>& vec) {
 
         auto pos_var = hash_table[var];
         vec[pos_var].related.insert(rel);
@@ -98,8 +101,8 @@ class veo_simple {
         vec[pos_rel].related.insert(var);
     }
 
-    void fill_heap(const var_type var, unordered_map<var_type, size_type>& hash_table, vector<info_var_type>& vec,
-                   vector<bool>& checked, min_heap_type& heap) {
+    void fill_heap(const var_type var, std::unordered_map<var_type, size_type>& hash_table,
+                   std::vector<info_var_type>& vec, std::vector<bool>& checked, min_heap_type& heap) {
 
         auto pos_var = hash_table[var];
         for (const auto& e : vec[pos_var].related) {
@@ -126,15 +129,15 @@ class veo_simple {
   public:
     veo_simple() = default;
 
-    veo_simple(const vector<triple_pattern>* triple_patterns, const vector<ltj_iter_type>* iterators,
+    veo_simple(const std::vector<triple_pattern>* triple_patterns, const std::vector<ltj_iter_type>* iterators,
                const var_to_iterators_type* var_iterators, index_scheme_type* r) {
         m_ptr_triple_patterns = triple_patterns;
         m_ptr_iterators = iterators;
         m_ptr_ring = r;
 
         // 1. Filling var_info with data about each variable
-        vector<info_var_type> var_info;
-        unordered_map<var_type, size_type> hash_table_position;
+        std::vector<info_var_type> var_info;
+        std::unordered_map<var_type, size_type> hash_table_position;
         size_type i = 0;
         for (const triple_pattern& triple_pattern : *m_ptr_triple_patterns) {
             bool s = false, p = false, o = false;
@@ -172,7 +175,7 @@ class veo_simple {
         }
 
         // 2. Sorting variables according to their weights.
-        sort(var_info.begin(), var_info.end(), compare_var_info());
+        std::sort(var_info.begin(), var_info.end(), compare_var_info());
         size_type lonely_start = var_info.size();
         for (i = 0; i < var_info.size(); ++i) {
             hash_table_position[var_info[i].name] = i;
@@ -183,7 +186,7 @@ class veo_simple {
         m_nolonely_size = i;
         // 3. Choosing the variables
         i = 0;
-        vector<bool> checked(var_info.size(), false);
+        std::vector<bool> checked(var_info.size(), false);
         m_order.reserve(var_info.size());
         while (i < lonely_start) { // Related variables
             if (!checked[i]) {
@@ -211,7 +214,7 @@ class veo_simple {
         copy(o);
     }
     veo_simple(veo_simple&& o) {
-        *this = move(o);
+        *this = std::move(o);
     }
     veo_simple& operator=(const veo_simple& o) {
         if (this != &o) {
@@ -221,10 +224,10 @@ class veo_simple {
     }
     veo_simple& operator=(veo_simple&& o) {
         if (this != &o) {
-            m_ptr_triple_patterns = move(o.m_ptr_triple_patterns);
-            m_ptr_iterators = move(o.m_ptr_iterators);
+            m_ptr_triple_patterns = std::move(o.m_ptr_triple_patterns);
+            m_ptr_iterators = std::move(o.m_ptr_iterators);
             m_ptr_ring = o.m_ptr_ring;
-            m_order = move(o.m_order);
+            m_order = std::move(o.m_order);
             m_index = o.m_index;
             m_nolonely_size = o.m_nolonely_size;
         }

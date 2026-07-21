@@ -46,7 +46,7 @@ template <class Trie> class cltj_index_spo_lite {
     const std::array<size_type, 3>& gaps = m_gaps;
     cltj_index_spo_lite() = default;
 
-    cltj_index_spo_lite(vector<spo_triple>& D) {
+    cltj_index_spo_lite(std::vector<spo_triple>& D) {
 
         for (size_type i = 0; i < 6; ++i) {
             std::sort(D.begin(), D.end(), comparator_order(i));

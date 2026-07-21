@@ -20,11 +20,14 @@
 #define DICT_MAP_HPP
 
 #include <dict/pfc.hpp>
+#include <cltj_config.hpp>
 #include <map>
 #include <sdsl/int_vector.hpp>
-#include <cltj_config.hpp>
-
-using namespace std;
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace dict {
 
@@ -197,7 +200,7 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
     }
 
     //! Serializes the data structure into the given ostream
-    uint64_t serialize(ostream& out, sdsl::structure_tree_node* v = nullptr, string name = "") const {
+    uint64_t serialize(std::ostream& out, sdsl::structure_tree_node* v = nullptr, std::string name = "") const {
         sdsl::structure_tree_node* child = sdsl::structure_tree::add_child(v, name, "dict_map");
         uint64_t written_bytes = 0;
         size_t map_size = id_map.size();

@@ -53,7 +53,7 @@ template <class Trie> class cltj_index_metatrie {
             m_tries[5] = create_partial_trie(D, 5); // trie for OPS
     }*/
 
-    cltj_index_metatrie(vector<spo_triple>& D) {
+    cltj_index_metatrie(std::vector<spo_triple>& D) {
         for (size_type i = 0; i < 6; ++i) {
             std::sort(D.begin(), D.end(), comparator_order(i));
             std::vector<uint32_t> syms_root, syms;

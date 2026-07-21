@@ -39,14 +39,14 @@ void query_indel(const std::string& index, const std::vector<query_type>& querie
             graph.insert(u.triple);
             auto stop = std::chrono::high_resolution_clock::now();
             auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-            cout << "I" << ";" << i_up << ";" << 0 << ";" << time << endl;
+            std::cout << "I" << ";" << i_up << ";" << 0 << ";" << time << std::endl;
 
         } else {
             auto start = std::chrono::high_resolution_clock::now();
             graph.remove(u.triple);
             auto stop = std::chrono::high_resolution_clock::now();
             auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-            cout << "D" << ";" << i_up << ";" << 0 << ";" << time << endl;
+            std::cout << "D" << ";" << i_up << ";" << 0 << ";" << time << std::endl;
         }
         ++i_up;
 
@@ -58,7 +58,7 @@ void query_indel(const std::string& index, const std::vector<query_type>& querie
         auto stop = std::chrono::high_resolution_clock::now();
 
         auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-        cout << "Q" << ";" << nQ << ";" << res.size() << ";" << time << endl;
+        std::cout << "Q" << ";" << nQ << ";" << res.size() << ";" << time << std::endl;
         nQ++;
     }
 }

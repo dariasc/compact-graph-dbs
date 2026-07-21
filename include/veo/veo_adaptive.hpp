@@ -20,17 +20,18 @@
 #define VEO_ADAPTIVE_HPP
 
 #include <triple_pattern.hpp>
-#include <unordered_map>
-#include <vector>
 #include <cltj_utils.hpp>
-#include <unordered_set>
-#include <list>
 #include <cltj_config.hpp>
 #include <index/cltj_index_spo_lite.hpp>
+#include <list>
+#include <stack>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace ltj {
 
-using namespace std;
 namespace veo {
 
 template <class ltj_iterator_t = ltj_iterator_lite<cltj::compact_ltj, uint8_t, uint64_t>,
@@ -48,11 +49,11 @@ class veo_adaptive {
         size_type weight;
         size_type pos;
         // vector<spo_iter_type> iterators;
-        unordered_set<var_type> related;
+        std::unordered_set<var_type> related;
         bool is_bound;
     } info_var_type;
 
-    typedef list<size_type> list_type;
+    typedef std::list<size_type> list_type;
     typedef typename list_type::iterator list_iterator_type;
 
     typedef struct {
@@ -60,22 +61,22 @@ class veo_adaptive {
         size_type w;
     } update_type;
 
-    typedef vector<update_type> version_type;
+    typedef std::vector<update_type> version_type;
 
-    typedef pair<size_type, var_type> pair_type;
+    typedef std::pair<size_type, var_type> pair_type;
     typedef veo_trait_t veo_trait_type;
-    typedef unordered_map<var_type, vector<ltj_iter_type*>> var_to_iterators_type;
-    typedef stack<version_type> versions_type;
-    typedef stack<size_type> bound_type;
+    typedef std::unordered_map<var_type, std::vector<ltj_iter_type*>> var_to_iterators_type;
+    typedef std::stack<version_type> versions_type;
+    typedef std::stack<size_type> bound_type;
 
   private:
-    const vector<triple_pattern>* m_ptr_triple_patterns;
-    const vector<ltj_iter_type>* m_ptr_iterators;
+    const std::vector<triple_pattern>* m_ptr_triple_patterns;
+    const std::vector<ltj_iter_type>* m_ptr_iterators;
     const var_to_iterators_type* m_ptr_var_iterators;
     index_scheme_type* m_ptr_ring;
-    unordered_map<var_type, size_type> m_hash_table_position;
-    vector<info_var_type> m_var_info;
-    vector<var_type> m_lonely;
+    std::unordered_map<var_type, size_type> m_hash_table_position;
+    std::vector<info_var_type> m_var_info;
+    std::vector<var_type> m_lonely;
     size_type m_index;
     list_type m_not_bound;
     bound_type m_bound;
@@ -132,7 +133,7 @@ class veo_adaptive {
   public:
     veo_adaptive() = default;
 
-    veo_adaptive(const vector<triple_pattern>* triple_patterns, const vector<ltj_iter_type>* iterators,
+    veo_adaptive(const std::vector<triple_pattern>* triple_patterns, const std::vector<ltj_iter_type>* iterators,
                  const var_to_iterators_type* var_iterators, index_scheme_type* r) {
         m_ptr_triple_patterns = triple_patterns;
         m_ptr_iterators = iterators;
@@ -181,7 +182,7 @@ class veo_adaptive {
         copy(o);
     }
     veo_adaptive(veo_adaptive&& o) {
-        *this = move(o);
+        *this = std::move(o);
     }
     veo_adaptive& operator=(const veo_adaptive& o) {
         if (this != &o) {
@@ -191,17 +192,17 @@ class veo_adaptive {
     }
     veo_adaptive& operator=(veo_adaptive&& o) {
         if (this != &o) {
-            m_ptr_triple_patterns = move(o.m_ptr_triple_patterns);
-            m_ptr_iterators = move(o.m_ptr_iterators);
-            m_ptr_ring = move(o.m_ptr_ring);
+            m_ptr_triple_patterns = std::move(o.m_ptr_triple_patterns);
+            m_ptr_iterators = std::move(o.m_ptr_iterators);
+            m_ptr_ring = std::move(o.m_ptr_ring);
             m_ptr_var_iterators = o.m_ptr_var_iterators;
-            m_hash_table_position = move(o.m_hash_table_position);
-            m_lonely = move(o.m_lonely);
+            m_hash_table_position = std::move(o.m_hash_table_position);
+            m_lonely = std::move(o.m_lonely);
             m_index = o.m_index;
-            m_bound = move(o.m_bound);
-            m_versions = move(o.m_versions);
-            m_var_info = move(o.m_var_info);
-            m_not_bound = move(o.m_not_bound);
+            m_bound = std::move(o.m_bound);
+            m_versions = std::move(o.m_versions);
+            m_var_info = std::move(o.m_var_info);
+            m_not_bound = std::move(o.m_not_bound);
         }
         return *this;
     }

@@ -25,7 +25,7 @@ template <class Trie> class cltj_index_spo_basic {
     const std::array<trie_type, 6>& tries = m_tries;
     cltj_index_spo_basic() = default;
 
-    cltj_index_spo_basic(const vector<spo_triple>& D) {
+    cltj_index_spo_basic(const std::vector<spo_triple>& D) {
         for (size_type i = 0; i < 6; ++i) {
             std::sort(D.begin(), D.end(), comparator_order(i));
             std::vector<uint32_t> syms;

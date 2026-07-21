@@ -7,7 +7,6 @@
 
 enum state_type { s = 0, p = 1, o = 2 };
 namespace cltj {
-using namespace std;
 /*
     Current Iterator should be set to the iterator that wants to be used
     The class that is assigned to CurrentIterator must implement the Iterator abstract class

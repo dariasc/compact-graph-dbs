@@ -8,9 +8,6 @@
 #include <query/ltj_algorithm.hpp>
 #include <util/rdf_util.hpp>
 
-using namespace std::chrono;
-using timer = std::chrono::high_resolution_clock;
-
 namespace cltj {
 
 template <class Index = cltj::compact_dyn_ltj, class Trait = ltj::util::trait_size,
@@ -38,7 +35,7 @@ class cltj_ids {
     }
 
     void build(const std::string& dataset) {
-        vector<cltj::spo_triple> D;
+        std::vector<cltj::spo_triple> D;
         uint64_t id_so = 0, id_p = 0;
         std::ifstream ifs(dataset);
         std::cout << "============================================================" << std::endl;
@@ -46,7 +43,7 @@ class cltj_ids {
         // STEP1: read the data
         uint32_t s, p, o;
         cltj::spo_triple spo;
-        auto start = timer::now();
+        auto start = std::chrono::high_resolution_clock::now();
         do {
             ifs >> s >> p >> o;
             if (ifs.fail())
@@ -58,18 +55,18 @@ class cltj_ids {
 
         } while (!ifs.eof());
         D.shrink_to_fit();
-        auto stop = timer::now();
-        auto secs = duration_cast<seconds>(stop - start).count();
+        auto stop = std::chrono::high_resolution_clock::now();
+        auto secs = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
         std::cout << "done. [" << secs << " secs. ]" << std::endl;
 
         size_type size_data = 3 * D.size() * sizeof(::uint32_t);
 
         // STEP2: Build index
         std::cout << "Building index... " << std::flush;
-        start = timer::now();
+        start = std::chrono::high_resolution_clock::now();
         m_index = index_type(D);
-        stop = timer::now();
-        secs = duration_cast<seconds>(stop - start).count();
+        stop = std::chrono::high_resolution_clock::now();
+        secs = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
         std::cout << "done. [" << secs << " secs. ]" << std::endl;
 
         size_type size_index = sdsl::size_in_bytes(m_index);

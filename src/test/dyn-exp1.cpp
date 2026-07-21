@@ -141,7 +141,7 @@ void query(index_scheme_type& graph, const std::string& queries, const uint64_t 
             }*/
 
             auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-            cout << nQ << ";" << res.size() << ";" << time << endl;
+            std::cout << nQ << ";" << res.size() << ";" << time << std::endl;
             nQ++;
 
             count += 1;

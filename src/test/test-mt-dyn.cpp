@@ -57,7 +57,7 @@ void query_upq(const std::string& index, const std::vector<query_type>& queries,
         auto stop = std::chrono::high_resolution_clock::now();
 
         auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-        cout << nQ << ";" << res.size() << ";" << time << endl;
+        std::cout << nQ << ";" << res.size() << ";" << time << std::endl;
         nQ++;
     }
 }

@@ -53,7 +53,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
     const std::array<size_type, 3>& gaps = m_gaps;
     cltj_index_metatrie_dyn() = default;
 
-    cltj_index_metatrie_dyn(vector<spo_triple>& D) {
+    cltj_index_metatrie_dyn(std::vector<spo_triple>& D) {
         if (D.empty())
             return;
         for (size_type i = 0; i < 6; ++i) {
@@ -71,7 +71,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
         m_n_triples = D.size();
     }
 
-    cltj_index_metatrie_dyn(vector<spo_triple>::iterator beg, vector<spo_triple>::iterator end) {
+    cltj_index_metatrie_dyn(std::vector<spo_triple>::iterator beg, std::vector<spo_triple>::iterator end) {
         if (std::distance(beg, end) == 0)
             return;
         for (size_type i = 0; i < 6; ++i) {

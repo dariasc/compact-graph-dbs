@@ -31,6 +31,11 @@
 #include <veo/veo_adaptive.hpp>
 #include <results/results.hpp>
 #include <util/rdf_util.hpp>
+#include <chrono>
+#include <iostream>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 #define EXPT_TIME_SOL 0
 
@@ -48,17 +53,17 @@ class ltj_algorithm {
     typedef typename ltj_iter_type::index_scheme_type index_scheme_type;
     typedef typename ltj_iter_type::value_type const_type;
     typedef veo_t veo_type;
-    typedef unordered_map<var_type, vector<ltj_iter_type*>> var_to_iterators_type;
-    typedef vector<pair<var_type, const_type>> tuple_type;
-    typedef vector<std::string> tuple_str_type;
-    typedef chrono::high_resolution_clock::time_point time_point_type;
+    typedef std::unordered_map<var_type, std::vector<ltj_iter_type*>> var_to_iterators_type;
+    typedef std::vector<std::pair<var_type, const_type>> tuple_type;
+    typedef std::vector<std::string> tuple_str_type;
+    typedef std::chrono::high_resolution_clock::time_point time_point_type;
     // typedef ::util::results_collector<tuple_type> results_type;
 
   private:
-    const vector<triple_pattern>* m_ptr_triple_patterns;
+    const std::vector<triple_pattern>* m_ptr_triple_patterns;
     veo_type m_veo;
     index_scheme_type* m_ptr_ring;
-    vector<ltj_iter_type> m_iterators;
+    std::vector<ltj_iter_type> m_iterators;
     var_to_iterators_type m_var_to_iterators;
     bool m_is_empty = false;
 
@@ -76,7 +81,7 @@ class ltj_algorithm {
         if (it != m_var_to_iterators.end()) {
             it->second.push_back(ptr_iterator);
         } else {
-            vector<ltj_iter_type*> vec = {ptr_iterator};
+            std::vector<ltj_iter_type*> vec = {ptr_iterator};
             m_var_to_iterators.insert({var, vec});
         }
     }
@@ -95,7 +100,7 @@ class ltj_algorithm {
   public:
     ltj_algorithm() = default;
 
-    ltj_algorithm(const vector<triple_pattern>* triple_patterns, index_scheme_type* ring) {
+    ltj_algorithm(const std::vector<triple_pattern>* triple_patterns, index_scheme_type* ring) {
 
         m_ptr_triple_patterns = triple_patterns;
         m_ptr_ring = ring;
@@ -129,7 +134,7 @@ class ltj_algorithm {
         copy(o);
     }
     ltj_algorithm(ltj_algorithm&& o) {
-        *this = move(o);
+        *this = std::move(o);
     }
     ltj_algorithm& operator=(const ltj_algorithm& o) {
         if (this != &o) {
@@ -139,11 +144,11 @@ class ltj_algorithm {
     }
     ltj_algorithm& operator=(ltj_algorithm&& o) {
         if (this != &o) {
-            m_ptr_triple_patterns = move(o.m_ptr_triple_patterns);
-            m_veo = move(o.m_veo);
-            m_ptr_ring = move(o.m_ptr_ring);
-            m_iterators = move(o.m_iterators);
-            m_var_to_iterators = move(o.m_var_to_iterators);
+            m_ptr_triple_patterns = std::move(o.m_ptr_triple_patterns);
+            m_veo = std::move(o.m_veo);
+            m_ptr_ring = std::move(o.m_ptr_ring);
+            m_iterators = std::move(o.m_iterators);
+            m_var_to_iterators = std::move(o.m_var_to_iterators);
             m_is_empty = o.m_is_empty;
         }
         return *this;
@@ -169,7 +174,7 @@ class ltj_algorithm {
               results_type& res, const size_type limit_results = 0, const size_type timeout_seconds = 0) {
         if (m_is_empty)
             return;
-        time_point_type start = chrono::high_resolution_clock::now();
+        time_point_type start = std::chrono::high_resolution_clock::now();
         tuple_type t(m_veo.size());
         search(0, t, res, start, limit_results, timeout_seconds);
     };
@@ -179,7 +184,7 @@ class ltj_algorithm {
                  results_type& res, const size_type limit_results = 0, const size_type timeout_seconds = 0) {
         if (m_is_empty)
             return;
-        time_point_type start = chrono::high_resolution_clock::now();
+        time_point_type start = std::chrono::high_resolution_clock::now();
         tuple_type t(m_veo.size());
         search_v2(0, t, res, start, limit_results, timeout_seconds);
     };
@@ -196,7 +201,7 @@ class ltj_algorithm {
                   const size_type limit_results = 0, const size_type timeout_seconds = 0) {
         if (m_is_empty)
             return;
-        time_point_type start = chrono::high_resolution_clock::now();
+        time_point_type start = std::chrono::high_resolution_clock::now();
         tuple_type t(m_veo.size());
         tuple_str_type t_str(m_veo.size());
         search_str(0, t, t_str, res, in_p, dict_so, dict_p, start, limit_results, timeout_seconds);
@@ -219,8 +224,8 @@ class ltj_algorithm {
 
         //(Optional) Check timeout
         if (timeout_seconds > 0) {
-            time_point_type stop = chrono::high_resolution_clock::now();
-            auto sec = chrono::duration_cast<chrono::seconds>(stop - start).count();
+            time_point_type stop = std::chrono::high_resolution_clock::now();
+            auto sec = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
             if (sec > timeout_seconds) {
                 return false;
             }
@@ -238,7 +243,7 @@ class ltj_algorithm {
             res.add(t_str);
         } else {
             var_type x_j = m_veo.next();
-            vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
+            std::vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
             bool ok;
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
                 auto results = itrs[0]->seek_all(x_j);
@@ -301,8 +306,8 @@ class ltj_algorithm {
 
         //(Optional) Check timeout
         if (timeout_seconds > 0) {
-            time_point_type stop = chrono::high_resolution_clock::now();
-            auto sec = chrono::duration_cast<chrono::seconds>(stop - start).count();
+            time_point_type stop = std::chrono::high_resolution_clock::now();
+            auto sec = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
             if (sec > timeout_seconds) {
                 return false;
             }
@@ -319,8 +324,8 @@ class ltj_algorithm {
             res.add(tuple);
 #if EXPT_TIME_SOL
             if (res.size() % 1000 == 0) {
-                time_point_type stop = chrono::high_resolution_clock::now();
-                auto sec = chrono::duration_cast<chrono::seconds>(stop - start).count();
+                time_point_type stop = std::chrono::high_resolution_clock::now();
+                auto sec = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
                 std::cerr << res.size() << ";" << sec << std::endl;
             }
 #endif
@@ -331,7 +336,7 @@ class ltj_algorithm {
             cout << endl;*/
         } else {
             var_type x_j = m_veo.next();
-            vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
+            std::vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
             bool ok;
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
                 auto results = itrs[0]->seek_all(x_j);
@@ -396,8 +401,8 @@ class ltj_algorithm {
 
         //(Optional) Check timeout
         if (timeout_seconds > 0) {
-            time_point_type stop = chrono::high_resolution_clock::now();
-            auto sec = chrono::duration_cast<chrono::seconds>(stop - start).count();
+            time_point_type stop = std::chrono::high_resolution_clock::now();
+            auto sec = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
             if (sec > timeout_seconds) {
                 return false;
             }
@@ -414,8 +419,8 @@ class ltj_algorithm {
             res.add(tuple);
 #if EXPT_TIME_SOL
             if (res.size() % 1000 == 0) {
-                time_point_type stop = chrono::high_resolution_clock::now();
-                auto sec = chrono::duration_cast<chrono::seconds>(stop - start).count();
+                time_point_type stop = std::chrono::high_resolution_clock::now();
+                auto sec = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
                 std::cerr << res.size() << ";" << sec << std::endl;
             }
 #endif
@@ -426,7 +431,7 @@ class ltj_algorithm {
             cout << endl;*/
         } else {
             var_type x_j = m_veo.next();
-            vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
+            std::vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
             bool ok;
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
                 auto results = itrs[0]->seek_all(x_j);
@@ -485,7 +490,7 @@ class ltj_algorithm {
      */
 
     value_type seek(const var_type x_j, value_type c = -1) {
-        vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
+        std::vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
         value_type c_i, c_prev = 0, i = 0, n_ok = 0;
         while (true) {
             // Compute leap for each triple that contains x_j
@@ -561,34 +566,34 @@ class ltj_algorithm {
         return c_i;
     }
 
-    void print_veo(unordered_map<uint8_t, string>& ht) {
-        cout << "veo: ";
+    void print_veo(std::unordered_map<uint8_t, std::string>& ht) {
+        std::cout << "veo: ";
         for (uint64_t j = 0; j < m_veo.size(); ++j) {
-            cout << "?" << ht[m_veo.next()] << " ";
+            std::cout << "?" << ht[m_veo.next()] << " ";
         }
-        cout << endl;
+        std::cout << std::endl;
     }
 
-    void print_query(unordered_map<uint8_t, string>& ht) {
-        cout << "Query: " << endl;
+    void print_query(std::unordered_map<uint8_t, std::string>& ht) {
+        std::cout << "Query: " << std::endl;
         for (size_type i = 0; i < m_ptr_triple_patterns->size(); ++i) {
             m_ptr_triple_patterns->at(i).print(ht);
             if (i < m_ptr_triple_patterns->size() - 1) {
-                cout << " . ";
+                std::cout << " . ";
             }
         }
-        cout << endl;
+        std::cout << std::endl;
     }
 
-    void print_results(vector<tuple_type>& res, unordered_map<uint8_t, string>& ht) {
-        cout << "Results: " << endl;
+    void print_results(std::vector<tuple_type>& res, std::unordered_map<uint8_t, std::string>& ht) {
+        std::cout << "Results: " << std::endl;
         uint64_t i = 1;
         for (tuple_type& tuple : res) {
-            cout << "[" << i << "]: ";
-            for (pair<var_type, value_type>& pair : tuple) {
-                cout << "?" << ht[pair.first] << "=" << pair.second << " ";
+            std::cout << "[" << i << "]: ";
+            for (std::pair<var_type, value_type>& pair : tuple) {
+                std::cout << "?" << ht[pair.first] << "=" << pair.second << " ";
             }
-            cout << endl;
+            std::cout << std::endl;
             ++i;
         }
     }

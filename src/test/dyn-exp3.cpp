@@ -148,7 +148,7 @@ void query(std::vector<cltj::spo_triple>& D, index_scheme_type& graph, const std
             }*/
 
             auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-            cout << nQ << ";" << res.size() << ";" << time << endl;
+            std::cout << nQ << ";" << res.size() << ";" << time << std::endl;
             nQ++;
 
             count += 1;
