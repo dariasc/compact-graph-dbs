@@ -85,7 +85,7 @@ bool remove_file(const std::string& file) {
 
 std::string remove_path(const std::string& file) {
     auto pos_last_slash = file.find_last_of("\\/");
-    if (pos_last_slash != -1) {
+    if (pos_last_slash != std::string::npos) {
         return file.substr(pos_last_slash + 1);
     }
     return file;
@@ -99,7 +99,8 @@ bool end_slash(const std::string& file) {
 std::string remove_extension(const std::string& file) {
     auto pos_last_slash = file.find_last_of("\\/");
     auto pos_last_point = file.find_last_of('.');
-    if (pos_last_point != -1 && (pos_last_slash == -1 || pos_last_slash < pos_last_point)) {
+    if (pos_last_point != std::string::npos &&
+        (pos_last_slash == std::string::npos || pos_last_slash < pos_last_point)) {
         return file.substr(0, pos_last_point);
     }
     return file;
@@ -164,7 +165,7 @@ inline void istream_to_c_file(FILE* tmp_file, std::istream& in) {
     char* buffer = new char[length];
     in.read(buffer, length);
     fwrite(buffer, sizeof(char), length, tmp_file);
-    delete buffer;
+    delete[] buffer;
 }
 
 inline void c_file_to_ostream(FILE* tmp_file, std::ostream& out) {
@@ -174,7 +175,7 @@ inline void c_file_to_ostream(FILE* tmp_file, std::ostream& out) {
     char* buffer = new char[length];
     fread(buffer, sizeof(char), length, tmp_file);
     out.write(buffer, length);
-    delete buffer;
+    delete[] buffer;
 }
 
 bool get_file_content(const std::string& filename, std::vector<std::string>& vector_of_strings) {
