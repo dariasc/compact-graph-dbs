@@ -51,9 +51,9 @@ struct EmptyOrPFC {
 class PFC {
 
   public:
-    PFC() : text_string(""), current_size(0) {}
+    PFC() : current_size(0), text_string("") {}
 
-    PFC(std::string& initial_string, uint64_t initial_size) : text_string(initial_string), current_size(initial_size) {}
+    PFC(std::string& initial_string, uint64_t initial_size) : current_size(initial_size), text_string(initial_string) {}
 
     explicit PFC(PFC* o) {
         text_string = o->text_string;
