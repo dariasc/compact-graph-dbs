@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020 Author removed for double-blind evaluation
+ * Copyright (C) 2020 Adrián Gómez Brandón
  *
  *
  * This is free software: you can redistribute it and/or modify it
