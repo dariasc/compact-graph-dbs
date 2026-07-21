@@ -147,7 +147,7 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     inline bool is_variable_object(var_type var) {
         return m_ptr_triple_pattern->term_o.is_variable && var == m_ptr_triple_pattern->term_o.value;
     }
-    inline const bool is_empty() {
+    inline bool is_empty() {
         return m_is_empty;
     }
 
