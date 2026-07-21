@@ -1,8 +1,6 @@
 #include <iostream>
 #include <index/cltj_index_spo_dyn.hpp>
 
-#include "hybridBV/hybridBVId.h"
-
 using namespace std;
 
 using namespace std::chrono;

@@ -1,11 +1,17 @@
 #ifndef DYN_ARRAY_HPP
 #define DYN_ARRAY_HPP
 
-namespace dyn_cds {
+#include <adaptive/array/array_vector.hpp>
+#include <sdsl/structure_tree.hpp>
+#include <sdsl/util.hpp>
 
-extern "C" {
-#include "hybridBV/hybridId.h"
-}
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace dyn_cds {
 
 class dyn_array {
 
@@ -14,36 +20,42 @@ class dyn_array {
     typedef uint64_t value_type;
 
   private:
-    hybridId m_B = nullptr;
+    static constexpr uint32_t default_width = 64;
+
+    uint32_t m_width = default_width;
+    mutable adaptive::array_vector<> m_values{default_width};
+
+    std::vector<value_type> values() const {
+        std::vector<value_type> data(size());
+        for (size_type i = 0; i < size(); ++i) {
+            data[i] = m_values.access(i);
+        }
+        return data;
+    }
+
+    void assign(const value_type* data, size_type n, uint32_t width) {
+        m_width = width;
+        m_values = n == 0 ? adaptive::array_vector<>(width) : adaptive::array_vector<>(data, n, width);
+    }
 
     void copy(const dyn_array& o) {
-        m_B = hybridIdClone(o.m_B);
+        auto data = o.values();
+        assign(data.data(), data.size(), o.m_width);
     }
 
   public:
     dyn_array() = default;
 
-    dyn_array(uint width) {
-        m_B = hybridIdCreate(width);
-    }
+    explicit dyn_array(uint32_t width) : m_width(width), m_values(width) {}
 
-    dyn_array(uint64_t* data, size_type n, uint width) {
-        m_B = hybridIdCreateFrom64NoFree(data, n, width);
-    }
-
-    ~dyn_array() {
-        if (m_B != nullptr) {
-            hybridIdDestroy(m_B);
-            m_B = nullptr;
-        }
-    }
+    dyn_array(uint64_t* data, size_type n, uint32_t width) : m_width(width), m_values(data, n, width) {}
 
     size_type size() const {
-        return hybridIdLength(m_B);
+        return m_values.size();
     }
 
     value_type access(size_type i) const {
-        return hybridIdAccess(m_B, i);
+        return m_values.access(i);
     }
 
     value_type operator[](size_type i) const {
@@ -51,61 +63,62 @@ class dyn_array {
     }
 
     void insert(size_type i, value_type v) {
-        hybridIdInsert(m_B, i, v);
+        m_values.insert(i, v);
     }
 
     void remove(size_type i) {
-        hybridIdDelete(m_B, i);
+        m_values.erase(i);
     }
 
     void set(size_type i, value_type v) {
-        hybridIdWrite(m_B, i, v);
+        m_values.write(i, v);
     }
+
     dyn_array(const dyn_array& o) {
         copy(o);
     }
-    dyn_array(dyn_array&& o) {
-        *this = std::move(o);
-    }
+
+    dyn_array(dyn_array&& o) noexcept = default;
+
     dyn_array& operator=(const dyn_array& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
-    dyn_array& operator=(dyn_array&& o) {
-        if (this != &o) {
-            m_B = o.m_B;
-            o.m_B = nullptr; // prevents deleting the data
-        }
-        return *this;
-    }
+
+    dyn_array& operator=(dyn_array&& o) noexcept = default;
 
     void swap(dyn_array& o) {
-        std::swap(m_B, o.m_B);
+        std::swap(m_width, o.m_width);
+        std::swap(m_values, o.m_values);
     }
 
     size_type serialize(std::ostream& out, sdsl::structure_tree_node* v = nullptr, std::string name = "") const {
         sdsl::structure_tree_node* child = sdsl::structure_tree::add_child(v, name, sdsl::util::class_name(*this));
-        size_type written_bytes = hybridIdSpace(m_B) * 8;
-        FILE* f = util::file::create_c_file();
-        hybridIdSave(m_B, f);
-        util::file::begin_c_file(f);
-        util::file::c_file_to_ostream(f, out);
-        util::file::close_c_file(f);
+        const size_type n = size();
+        const auto data = values();
+        const size_type written_bytes = sizeof(m_width) + sizeof(n) + n * sizeof(value_type);
+
+        out.write(reinterpret_cast<const char*>(&m_width), sizeof(m_width));
+        out.write(reinterpret_cast<const char*>(&n), sizeof(n));
+        if (!data.empty()) {
+            out.write(reinterpret_cast<const char*>(data.data()), n * sizeof(value_type));
+        }
+
         sdsl::structure_tree::add_size(child, written_bytes);
         return written_bytes;
     }
 
     void load(std::istream& in) {
-        FILE* f = util::file::create_c_file();
-        int64_t pos = in.tellg();
-        util::file::istream_to_c_file(f, in);
-        util::file::begin_c_file(f);
-        m_B = hybridIdLoad(f);
-        int64_t offset = ftell(f);
-        in.seekg(pos + offset, std::istream::beg);
-        util::file::close_c_file(f);
+        size_type n = 0;
+        in.read(reinterpret_cast<char*>(&m_width), sizeof(m_width));
+        in.read(reinterpret_cast<char*>(&n), sizeof(n));
+        std::vector<value_type> data(n);
+        if (!data.empty()) {
+            in.read(reinterpret_cast<char*>(data.data()), n * sizeof(value_type));
+        }
+        assign(data.data(), n, m_width);
     }
 };
 } // namespace dyn_cds
