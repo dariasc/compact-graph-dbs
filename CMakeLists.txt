@@ -84,10 +84,10 @@ target_include_directories(sdsl
         ${CLTJ_SDSL_LITE_DIR}/external/libdivsufsort/include)
 target_link_libraries(sdsl PUBLIC divsufsort divsufsort64)
 
-include_directories(${CMAKE_HOME_DIRECTORY}/lib/hybridBV/include
+include_directories(${CMAKE_HOME_DIRECTORY}/external/hybridBV/include
                     ${CMAKE_HOME_DIRECTORY}/include)
 
-add_subdirectory(lib/hybridBV)
+add_subdirectory(external/hybridBV)
 
 #BENCH EXECUTABLES
 add_executable(build-cltj src/bench/build-cltj.cpp)
