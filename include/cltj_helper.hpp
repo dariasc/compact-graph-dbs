@@ -34,6 +34,7 @@ static void sym_root(const std::vector<spo_triple>& D, const spo_order_type& ord
             syms.emplace_back(prev[order[0]]);
         }
     }
+
     syms.emplace_back(curr[order[0]]);
 }
 
@@ -90,4 +91,5 @@ static void sym_level(std::vector<spo_triple>::iterator beg, std::vector<spo_tri
 }
 } // namespace helper
 } // namespace cltj
+
 #endif // CLTJ_HELPER_HPP

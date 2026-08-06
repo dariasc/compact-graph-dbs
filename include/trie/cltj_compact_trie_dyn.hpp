@@ -3,9 +3,7 @@
 
 #include <vector>
 #include <iostream>
-#include <fstream>
 #include <string>
-#include <queue>
 #include <sdsl/bit_vectors.hpp>
 #include <cds/dyn_louds.hpp>
 #include <cltj_config.hpp>
@@ -63,18 +61,22 @@ template <uint default_width = 32> class compact_trie_dyn {
 
         m_seq = dyn_cds::dyn_louds(bv.data(), s.data(), bv.size(), width);
     }
+
     compact_trie_dyn(const compact_trie_dyn& o) {
         copy(o);
     }
+
     compact_trie_dyn(compact_trie_dyn&& o) {
         *this = std::move(o);
     }
+
     compact_trie_dyn& operator=(const compact_trie_dyn& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     compact_trie_dyn& operator=(compact_trie_dyn&& o) {
         if (this != &o) {
             m_seq = std::move(o.m_seq);
@@ -93,11 +95,6 @@ template <uint default_width = 32> class compact_trie_dyn {
     void remove(size_type node_pos, bool more) {
         m_seq.remove(node_pos, more);
     }
-
-    /*
-        Receives index in bit vector
-        Returns index of next 0
-    */
 
     /*
         Receives index of current node and the child that is required
@@ -199,4 +196,5 @@ template <uint default_width = 32> class compact_trie_dyn {
     }
 };
 } // namespace cltj
+
 #endif // CLTJ_COMPACT_TRIE_DYN_HPP

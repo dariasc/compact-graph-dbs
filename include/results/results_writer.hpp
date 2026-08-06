@@ -1,7 +1,6 @@
 #ifndef CLTJ_RESULTS_WRITER_HPP
 #define CLTJ_RESULTS_WRITER_HPP
 
-#include <array>
 #include <fstream>
 #include <vector>
 #include <cstdint>
@@ -9,18 +8,12 @@
 namespace util {
 
 template <class Cons> class results_writer {
-
   public:
     typedef uint64_t size_type;
 
   private:
     std::ofstream m_stream;
     size_type m_cnt = 0;
-
-    void copy(const results_writer& o) {
-        m_stream = o.m_stream;
-        m_cnt = o.m_cnt;
-    }
 
   public:
     results_writer(std::string& file) {
@@ -48,18 +41,15 @@ template <class Cons> class results_writer {
     inline void close() {
         m_stream.close();
     }
-    results_writer(const results_writer& o) {
-        copy(o);
-    }
+
+    results_writer(const results_writer& o) = delete;
+
     results_writer(results_writer&& o) {
         *this = std::move(o);
     }
-    results_writer& operator=(const results_writer& o) {
-        if (this != &o) {
-            copy(o);
-        }
-        return *this;
-    }
+
+    results_writer& operator=(const results_writer& o) = delete;
+
     results_writer& operator=(results_writer&& o) {
         if (this != &o) {
             m_stream = std::move(o.m_stream);
@@ -73,6 +63,6 @@ template <class Cons> class results_writer {
         std::swap(m_cnt, o.m_cnt);
     }
 };
-
 } // namespace util
+
 #endif // CLTJ_RESULTS_WRITER_HPP

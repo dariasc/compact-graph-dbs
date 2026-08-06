@@ -23,6 +23,7 @@
 #include <cltj_utils.hpp>
 #include <cltj_config.hpp>
 #include <index/cltj_index_spo_lite.hpp>
+#include <query/ltj_iterator_lite.hpp>
 #include <list>
 #include <stack>
 #include <unordered_map>
@@ -97,7 +98,6 @@ class veo_adaptive {
     }
 
     bool var_to_vector(const var_type var, const size_type size) {
-
         const auto& iters = m_ptr_var_iterators->at(var);
         if (iters.size() == 1) {
             m_lonely.emplace_back(var);
@@ -174,22 +174,23 @@ class veo_adaptive {
             ++i;
         }
         m_index = 0;
-        /*for(const auto & v : m_var_info){
-            cout << "var=" << (uint64_t) v.name << " weight=" << v.weight << endl;
-        }*/
     }
+
     veo_adaptive(const veo_adaptive& o) {
         copy(o);
     }
+
     veo_adaptive(veo_adaptive&& o) {
         *this = std::move(o);
     }
+
     veo_adaptive& operator=(const veo_adaptive& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     veo_adaptive& operator=(veo_adaptive&& o) {
         if (this != &o) {
             m_ptr_triple_patterns = std::move(o.m_ptr_triple_patterns);
@@ -222,7 +223,6 @@ class veo_adaptive {
     }
 
     inline var_type next() {
-
         if (m_index < m_var_info.size()) { // No lonely
             size_type min = -1ULL;
             list_iterator_type min_iter;
@@ -250,9 +250,7 @@ class veo_adaptive {
     }
 
     inline void down() {
-
         if (m_index - 1 < m_var_info.size()) { // No lonely
-
             auto pos_last = m_bound.top();
             const auto& related = m_var_info[pos_last].related;
             version_type version;

@@ -3,7 +3,6 @@
 
 #include <triple_pattern.hpp>
 #include <unordered_map>
-#include <unordered_set>
 #include <sstream>
 #include <cltj_config.hpp>
 #include <cstdint>
@@ -72,11 +71,13 @@ static ltj::triple_pattern get_triple_pattern(std::string& s,
     } else {
         triple.const_s(get_constant(terms[0]));
     }
+
     if (is_variable(terms[1])) {
         triple.var_p(get_variable(terms[1], hash_table_vars));
     } else {
         triple.const_p(get_constant(terms[1]));
     }
+
     if (is_variable(terms[2])) {
         triple.var_o(get_variable(terms[2], hash_table_vars));
     } else {
@@ -126,7 +127,6 @@ template <class map_type>
 std::pair<bool, ltj::triple_pattern> get_triple_pattern(cltj::user_triple& terms, ht_var_id_type& ht_var_id,
                                                         std::vector<bool>& var_in_p, map_type& so_mapping,
                                                         map_type& p_mapping) {
-
     ltj::triple_pattern triple;
     if (is_variable(terms[0])) {
         triple.var_s(get_variable(terms[0], ht_var_id, var_in_p));
@@ -136,6 +136,7 @@ std::pair<bool, ltj::triple_pattern> get_triple_pattern(cltj::user_triple& terms
             return {false, triple};
         triple.const_s(v);
     }
+
     if (is_variable(terms[1])) {
         triple.var_p(get_variable(terms[1], ht_var_id, var_in_p, true));
     } else {
@@ -144,6 +145,7 @@ std::pair<bool, ltj::triple_pattern> get_triple_pattern(cltj::user_triple& terms
             return {false, triple};
         triple.const_p(v);
     }
+
     if (is_variable(terms[2])) {
         triple.var_o(get_variable(terms[2], ht_var_id, var_in_p));
     } else {
@@ -158,7 +160,6 @@ std::pair<bool, ltj::triple_pattern> get_triple_pattern(cltj::user_triple& terms
 static const std::regex regex("(?:\".*\"|[^[:space:]])+");
 
 static cltj::user_triple get_triple(const std::string& str) {
-
     std::sregex_iterator reg_it(str.begin(), str.end(), regex);
     cltj::user_triple vec;
     for (auto i = 0; i < 3; ++i) {
@@ -169,7 +170,6 @@ static cltj::user_triple get_triple(const std::string& str) {
 }
 
 static std::vector<cltj::user_triple> get_query(const std::string& str) {
-
     std::sregex_iterator reg_it(str.begin(), str.end(), regex);
     std::sregex_iterator reg_end;
     std::vector<cltj::user_triple> vec;

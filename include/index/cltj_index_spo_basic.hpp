@@ -34,18 +34,22 @@ template <class Trie> class cltj_index_spo_basic {
             m_tries[i] = trie_type(syms, lengths);
         }
     }
+
     cltj_index_spo_basic(const cltj_index_spo_basic& o) {
         copy(o);
     }
+
     cltj_index_spo_basic(cltj_index_spo_basic&& o) {
         *this = std::move(o);
     }
+
     cltj_index_spo_basic& operator=(const cltj_index_spo_basic& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     cltj_index_spo_basic& operator=(cltj_index_spo_basic&& o) {
         if (this != &o) {
             m_tries = std::move(o.m_tries);

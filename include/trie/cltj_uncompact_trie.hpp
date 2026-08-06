@@ -3,9 +3,8 @@
 
 #include <vector>
 #include <iostream>
-#include <fstream>
 #include <string>
-#include <queue>
+#include <sdsl/bit_vectors.hpp>
 
 namespace cltj {
 
@@ -50,18 +49,22 @@ class uncompact_trie {
         sdsl::util::bit_compress(m_seq);
         sdsl::util::bit_compress(m_ptr);
     }
+
     uncompact_trie(const uncompact_trie& o) {
         copy(o);
     }
+
     uncompact_trie(uncompact_trie&& o) {
         *this = std::move(o);
     }
+
     uncompact_trie& operator=(const uncompact_trie& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     uncompact_trie& operator=(uncompact_trie&& o) {
         if (this != &o) {
             m_ptr = std::move(o.m_ptr);
@@ -137,4 +140,5 @@ class uncompact_trie {
     }
 };
 } // namespace cltj
+
 #endif // CLTJ_UNCOMPACT_TRIE_HPP

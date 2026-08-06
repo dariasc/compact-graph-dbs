@@ -1,8 +1,6 @@
 #ifndef CLTJ_RESULTS_PRINTER_HPP
 #define CLTJ_RESULTS_PRINTER_HPP
 
-#include <array>
-#include <fstream>
 #include <vector>
 #include <cstdint>
 #include <iostream>
@@ -53,18 +51,22 @@ template <class Cons> class results_printer {
     inline size_type size() {
         return m_cnt;
     }
+
     results_printer(const results_printer& o) {
         copy(o);
     }
+
     results_printer(results_printer&& o) {
         *this = std::move(o);
     }
+
     results_printer& operator=(const results_printer& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     results_printer& operator=(results_printer&& o) {
         if (this != &o) {
             m_cnt = std::move(o.m_cnt);
@@ -76,6 +78,6 @@ template <class Cons> class results_printer {
         std::swap(m_cnt, o.m_cnt);
     }
 };
-
 } // namespace util
+
 #endif // CLTJ_RESULTS_PRINTER_HPP

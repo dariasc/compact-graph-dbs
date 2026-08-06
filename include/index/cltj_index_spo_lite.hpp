@@ -47,7 +47,6 @@ template <class Trie> class cltj_index_spo_lite {
     cltj_index_spo_lite() = default;
 
     cltj_index_spo_lite(std::vector<spo_triple>& D) {
-
         for (size_type i = 0; i < 6; ++i) {
             std::sort(D.begin(), D.end(), comparator_order(i));
             std::vector<uint32_t> syms_root, syms;
@@ -85,18 +84,22 @@ template <class Trie> class cltj_index_spo_lite {
             m_tries[i] = trie_type(syms, lengths);
         }
     }
+
     cltj_index_spo_lite(const cltj_index_spo_lite& o) {
         copy(o);
     }
+
     cltj_index_spo_lite(cltj_index_spo_lite&& o) {
         *this = std::move(o);
     }
+
     cltj_index_spo_lite& operator=(const cltj_index_spo_lite& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     cltj_index_spo_lite& operator=(cltj_index_spo_lite&& o) {
         if (this != &o) {
             m_tries = std::move(o.m_tries);

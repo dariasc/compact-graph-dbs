@@ -121,19 +121,23 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         }
         root = nodes[0];
     }
+
     dict_map(const dict_map& o) {
         copy(o);
     }
+
     dict_map(dict_map&& o) {
         *this = std::move(o);
         o.root = NULL;
     }
+
     dict_map& operator=(const dict_map& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     dict_map& operator=(dict_map&& o) {
         if (this != &o) {
             root = o.root;

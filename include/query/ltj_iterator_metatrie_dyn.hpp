@@ -23,9 +23,6 @@
 #include <cltj_config.hpp>
 #include <vector>
 #include <cltj_utils.hpp>
-#include <string>
-
-#define VERBOSE 0
 
 namespace ltj {
 
@@ -177,6 +174,7 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
     inline bool is_variable_object(var_type var) {
         return m_ptr_triple_pattern->term_o.is_variable && var == m_ptr_triple_pattern->term_o.value;
     }
+
     inline bool is_empty() {
         return m_is_empty;
     }
@@ -204,18 +202,22 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
     const triple_pattern* get_triple_pattern() const {
         return m_ptr_triple_pattern;
     }
+
     ltj_iterator_metatrie_dyn(const ltj_iterator_metatrie_dyn& o) {
         copy(o);
     }
+
     ltj_iterator_metatrie_dyn(ltj_iterator_metatrie_dyn&& o) {
         *this = std::move(o);
     }
+
     ltj_iterator_metatrie_dyn& operator=(const ltj_iterator_metatrie_dyn& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     ltj_iterator_metatrie_dyn& operator=(ltj_iterator_metatrie_dyn&& o) {
         if (this != &o) {
             m_ptr_triple_pattern = std::move(o.m_ptr_triple_pattern);
@@ -463,7 +465,6 @@ template <class index_scheme_t, class var_t, class cons_t>
 uint64_t ltj_iterator_metatrie_dyn<index_scheme_t, var_t, cons_t>::parent() const {
     return m_status[m_nfixed].it[m_status_i];
 }
-
 } // namespace ltj
 
 #endif // LTJ_ITERATOR_METATRIE_DYN_HPP

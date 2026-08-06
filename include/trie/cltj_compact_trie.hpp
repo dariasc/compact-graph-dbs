@@ -3,9 +3,7 @@
 
 #include <vector>
 #include <iostream>
-#include <fstream>
 #include <string>
-#include <queue>
 #include <sdsl/vectors.hpp>
 #include <sdsl/select_support_mcl.hpp>
 #include <cds/succ_support_v.hpp>
@@ -57,18 +55,22 @@ class compact_trie {
         sdsl::util::init_support(m_succ0, &m_bv);
         sdsl::util::init_support(m_select0, &m_bv);
     }
+
     compact_trie(const compact_trie& o) {
         copy(o);
     }
+
     compact_trie(compact_trie&& o) {
         *this = std::move(o);
     }
+
     compact_trie& operator=(const compact_trie& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     compact_trie& operator=(compact_trie&& o) {
         if (this != &o) {
             m_bv = std::move(o.m_bv);
@@ -87,11 +89,6 @@ class compact_trie {
         sdsl::util::swap_support(m_succ0, o.m_succ0, &m_bv, &o.m_bv);
         sdsl::util::swap_support(m_select0, o.m_select0, &m_bv, &o.m_bv);
     }
-
-    /*
-        Receives index in bit vector
-        Returns index of next 0
-    */
 
     /*
         Receives index of current node and the child that is required
@@ -159,4 +156,5 @@ class compact_trie {
     }
 };
 } // namespace cltj
+
 #endif // CLTJ_COMPACT_TRIE_HPP

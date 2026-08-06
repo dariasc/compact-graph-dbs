@@ -92,18 +92,22 @@ template <class Trie> class cltj_index_metatrie {
             m_tries[i] = trie_type(syms, lengths);
         }
     }
+
     cltj_index_metatrie(const cltj_index_metatrie& o) {
         copy(o);
     }
+
     cltj_index_metatrie(cltj_index_metatrie&& o) {
         *this = std::move(o);
     }
+
     cltj_index_metatrie& operator=(const cltj_index_metatrie& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     cltj_index_metatrie& operator=(cltj_index_metatrie&& o) {
         if (this != &o) {
             m_tries = std::move(o.m_tries);

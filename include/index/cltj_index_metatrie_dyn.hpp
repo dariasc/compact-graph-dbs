@@ -87,18 +87,22 @@ template <class Trie> class cltj_index_metatrie_dyn {
         }
         m_n_triples = std::distance(beg, end);
     }
+
     cltj_index_metatrie_dyn(const cltj_index_metatrie_dyn& o) {
         copy(o);
     }
+
     cltj_index_metatrie_dyn(cltj_index_metatrie_dyn&& o) {
         *this = std::move(o);
     }
+
     cltj_index_metatrie_dyn& operator=(const cltj_index_metatrie_dyn& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     cltj_index_metatrie_dyn& operator=(cltj_index_metatrie_dyn&& o) {
         if (this != &o) {
             m_tries = std::move(o.m_tries);

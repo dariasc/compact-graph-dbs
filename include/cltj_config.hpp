@@ -1,18 +1,13 @@
 #ifndef CLTJ_CONFIG_HPP
 #define CLTJ_CONFIG_HPP
 
-#include <iostream>
+#include <string>
 #include <array>
 #include <cstdint>
 
 enum state_type { s = 0, p = 1, o = 2 };
 namespace cltj {
-/*
-    Current Iterator should be set to the iterator that wants to be used
-    The class that is assigned to CurrentIterator must implement the Iterator abstract class
-*/
-// typedef CompactTrieIterator CurrentIterator;
-// typedef CompactTrie CTrie;
+
 typedef std::array<uint32_t, 3> spo_triple;
 typedef std::array<std::string, 3> user_triple;
 typedef uint8_t spo_order_type[3];
@@ -34,6 +29,7 @@ struct comparator_order {
     comparator_order(uint64_t pi) {
         i = pi;
     };
+
     inline bool operator()(const spo_triple& t1, const spo_triple& t2) {
         if (t1[spo_orders[i][0]] == t2[spo_orders[i][0]]) {
             if (t1[spo_orders[i][1]] == t2[spo_orders[i][1]]) {
@@ -44,7 +40,6 @@ struct comparator_order {
         return t1[spo_orders[i][0]] < t2[spo_orders[i][0]];
     }
 };
-
 } // namespace cltj
 
 #endif // CLTJ_CONFIG_HPP

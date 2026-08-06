@@ -1,7 +1,8 @@
 #ifndef CLTJ_RESULTS_COLLECTOR_HPP
 #define CLTJ_RESULTS_COLLECTOR_HPP
 
-#include <array>
+#include <algorithm>
+#include <cstdint>
 
 namespace util {
 
@@ -48,18 +49,22 @@ template <class Type> class results_collector {
     inline void clear() {
         m_cnt = 0;
     }
+
     results_collector(const results_collector& o) {
         copy(o);
     }
+
     results_collector(results_collector&& o) {
         *this = std::move(o);
     }
+
     results_collector& operator=(const results_collector& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     results_collector& operator=(results_collector&& o) {
         if (this != &o) {
             m_results = std::move(o.m_results);
@@ -73,6 +78,6 @@ template <class Type> class results_collector {
         std::swap(m_cnt, o.m_cnt);
     }
 };
-
 } // namespace util
+
 #endif // CLTJ_RESULTS_COLLECTOR_HPP

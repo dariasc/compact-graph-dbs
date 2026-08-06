@@ -101,7 +101,6 @@ class ltj_algorithm {
     ltj_algorithm() = default;
 
     ltj_algorithm(const std::vector<triple_pattern>* triple_patterns, index_scheme_type* ring) {
-
         m_ptr_triple_patterns = triple_patterns;
         m_ptr_ring = ring;
 
@@ -130,18 +129,22 @@ class ltj_algorithm {
 
         m_veo = veo_type(m_ptr_triple_patterns, &m_iterators, &m_var_to_iterators, m_ptr_ring);
     }
+
     ltj_algorithm(const ltj_algorithm& o) {
         copy(o);
     }
+
     ltj_algorithm(ltj_algorithm&& o) {
         *this = std::move(o);
     }
+
     ltj_algorithm& operator=(const ltj_algorithm& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     ltj_algorithm& operator=(ltj_algorithm&& o) {
         if (this != &o) {
             m_ptr_triple_patterns = std::move(o.m_ptr_triple_patterns);
@@ -221,7 +224,6 @@ class ltj_algorithm {
                     const std::vector<bool>& in_p, dict::basic_map& dict_so, dict::basic_map& dict_p,
                     const time_point_type start, const size_type limit_results = 0,
                     const size_type timeout_seconds = 0) {
-
         //(Optional) Check timeout
         if (timeout_seconds > 0) {
             time_point_type stop = std::chrono::high_resolution_clock::now();
@@ -303,7 +305,6 @@ class ltj_algorithm {
     template <class results_type>
     bool search(const size_type j, tuple_type& tuple, results_type& res, const time_point_type start,
                 const size_type limit_results = 0, const size_type timeout_seconds = 0) {
-
         //(Optional) Check timeout
         if (timeout_seconds > 0) {
             time_point_type stop = std::chrono::high_resolution_clock::now();
@@ -398,7 +399,6 @@ class ltj_algorithm {
     template <class results_type>
     bool search_v2(const size_type j, tuple_type& tuple, results_type& res, const time_point_type start,
                    const size_type limit_results = 0, const size_type timeout_seconds = 0) {
-
         //(Optional) Check timeout
         if (timeout_seconds > 0) {
             time_point_type stop = std::chrono::high_resolution_clock::now();

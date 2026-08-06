@@ -89,7 +89,6 @@ class cltj_ids {
     template <class result_type>
     bool query(const std::string& query_str, result_type& res, size_type limit = 1000,
                size_type timeout_seconds = 600) {
-
         std::vector<ltj::triple_pattern> query = ::util::rdf::ids::get_query(query_str);
         algorithm_type ltj(&query, &m_index);
         ltj.join(res, limit, timeout_seconds);
@@ -105,18 +104,22 @@ class cltj_ids {
         auto spo = ::util::rdf::ids::get_triple(triple);
         return m_index.remove(spo);
     }
+
     cltj_ids(const cltj_ids& o) {
         copy(o);
     }
+
     cltj_ids(cltj_ids&& o) {
         *this = std::move(o);
     }
+
     cltj_ids& operator=(const cltj_ids& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     cltj_ids& operator=(cltj_ids&& o) {
         if (this != &o) {
             m_index = std::move(o.m_index);

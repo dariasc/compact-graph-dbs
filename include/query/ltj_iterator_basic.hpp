@@ -23,9 +23,6 @@
 #include <cltj_config.hpp>
 #include <cltj_utils.hpp>
 #include <vector>
-#include <string>
-
-#define VERBOSE 0
 
 namespace ltj {
 
@@ -86,7 +83,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_ba
     }
 
     void process_constants() {
-
         if (!m_ptr_triple_pattern->s_is_variable()) {
             if (!exists(s, m_ptr_triple_pattern->term_s.value)) {
                 m_is_empty = true;
@@ -147,6 +143,7 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_ba
     inline bool is_variable_object(var_type var) {
         return m_ptr_triple_pattern->term_o.is_variable && var == m_ptr_triple_pattern->term_o.value;
     }
+
     inline bool is_empty() {
         return m_is_empty;
     }
@@ -174,18 +171,22 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_ba
     const triple_pattern* get_triple_pattern() const {
         return m_ptr_triple_pattern;
     }
+
     ltj_iterator_basic(const ltj_iterator_basic& o) {
         copy(o);
     }
+
     ltj_iterator_basic(ltj_iterator_basic&& o) {
         *this = std::move(o);
     }
+
     ltj_iterator_basic& operator=(const ltj_iterator_basic& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     ltj_iterator_basic& operator=(ltj_iterator_basic&& o) {
         if (this != &o) {
             m_ptr_triple_pattern = std::move(o.m_ptr_triple_pattern);
@@ -401,7 +402,6 @@ template <class index_scheme_t, class var_t, class cons_t>
 uint64_t ltj_iterator_basic<index_scheme_t, var_t, cons_t>::parent() const {
     return m_status[m_nfixed].it[m_status_i];
 }
-
 } // namespace ltj
 
 #endif // LTJ_ITERATOR_BASIC_HPP

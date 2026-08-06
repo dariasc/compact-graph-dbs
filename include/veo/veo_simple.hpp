@@ -22,6 +22,7 @@
 #include <triple_pattern.hpp>
 #include <cltj_utils.hpp>
 #include <index/cltj_index_spo_lite.hpp>
+#include <query/ltj_iterator_lite.hpp>
 #include <algorithm>
 #include <functional>
 #include <queue>
@@ -74,7 +75,6 @@ class veo_simple {
 
     void var_to_vector(const var_type var, const size_type size, std::unordered_map<var_type, size_type>& hash_table,
                        std::vector<info_var_type>& vec) {
-
         auto it = hash_table.find(var);
         if (it == hash_table.end()) {
             info_var_type info;
@@ -94,7 +94,6 @@ class veo_simple {
 
     void var_to_related(const var_type var, const var_type rel, std::unordered_map<var_type, size_type>& hash_table,
                         std::vector<info_var_type>& vec) {
-
         auto pos_var = hash_table[var];
         vec[pos_var].related.insert(rel);
         auto pos_rel = hash_table[rel];
@@ -103,7 +102,6 @@ class veo_simple {
 
     void fill_heap(const var_type var, std::unordered_map<var_type, size_type>& hash_table,
                    std::vector<info_var_type>& vec, std::vector<bool>& checked, min_heap_type& heap) {
-
         auto pos_var = hash_table[var];
         for (const auto& e : vec[pos_var].related) {
             auto pos_rel = hash_table[e];
@@ -210,18 +208,22 @@ class veo_simple {
         }
         m_index = 0;
     }
+
     veo_simple(const veo_simple& o) {
         copy(o);
     }
+
     veo_simple(veo_simple&& o) {
         *this = std::move(o);
     }
+
     veo_simple& operator=(const veo_simple& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     veo_simple& operator=(veo_simple&& o) {
         if (this != &o) {
             m_ptr_triple_patterns = std::move(o.m_ptr_triple_patterns);

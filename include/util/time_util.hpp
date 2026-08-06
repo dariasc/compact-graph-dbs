@@ -54,7 +54,6 @@ class user {
      * @return the user time in microseconds
      */
     static uint64_t now() {
-
         struct rusage r_usage;
         getrusage(RUSAGE_SELF, &r_usage);
         return (r_usage.ru_utime.tv_sec * 1000000 + r_usage.ru_utime.tv_usec) * 1000;
@@ -69,7 +68,6 @@ class system {
      * @return the system time in microseconds
      */
     static uint64_t now() {
-
         struct rusage r_usage;
         getrusage(RUSAGE_SELF, &r_usage);
         return (r_usage.ru_stime.tv_sec * 1000000 + r_usage.ru_stime.tv_usec) * 1000;
@@ -89,7 +87,6 @@ class usage {
      * @return the system time in microseconds
      */
     static usage_type now() {
-
         struct rusage r_usage;
         getrusage(RUSAGE_SELF, &r_usage);
         usage_type res;
@@ -99,7 +96,6 @@ class usage {
         return res;
     }
 };
-
 }; // namespace time
 } // namespace util
 

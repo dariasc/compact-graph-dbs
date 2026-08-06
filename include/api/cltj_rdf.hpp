@@ -126,7 +126,6 @@ class cltj_rdf {
     template <class result_type>
     bool query(const std::string& query_str, result_type& res, size_type limit = 1000,
                size_type timeout_seconds = 600) {
-
         ::util::rdf::ht_var_id_type ht_var_id;
         std::vector<bool> var_in_p;
         std::vector<ltj::triple_pattern> query;
@@ -180,18 +179,22 @@ class cltj_rdf {
         }
         return false;
     }
+
     cltj_rdf(const cltj_rdf& o) {
         copy(o);
     }
+
     cltj_rdf(cltj_rdf&& o) {
         *this = std::move(o);
     }
+
     cltj_rdf& operator=(const cltj_rdf& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
+
     cltj_rdf& operator=(cltj_rdf&& o) {
         if (this != &o) {
             m_dict_so = std::move(o.m_dict_so);

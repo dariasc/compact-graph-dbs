@@ -32,7 +32,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 #include <iostream>
 #include <fstream>
-#include <cctype>
 #include <sys/stat.h>
 #include <dirent.h>
 #include <stdint.h>
@@ -117,6 +116,7 @@ std::string index_file(const std::string& index_name, const char* argv[], const 
         std::string dataset_name = remove_extension(remove_path(argv[1]));
         result += "_" + dataset_name;
     }
+
     for (size_t i = 2; i < length; ++i) {
         result += "_" + std::string(argv[i]);
     }
@@ -189,12 +189,11 @@ bool get_file_content(const std::string& filename, std::vector<std::string>& vec
         if (str.size() > 0)
             vector_of_strings.push_back(str);
     }
+
     in.close();
     return true;
 }
-
 } // namespace file
-
 } // namespace util
 
 #endif // FILE_UTIL_HPP

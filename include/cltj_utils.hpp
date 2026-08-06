@@ -20,28 +20,14 @@
 #ifndef CLTJ_UTILS_HPP
 #define CLTJ_UTILS_HPP
 
-#include <iostream>
+#include <cstdint>
+#include <cltj_config.hpp>
+
 namespace ltj {
 
 namespace util {
 
-struct trait_size_old {
-
-    template <class Iterator, class Ring> static uint64_t subject(Ring* ptr_ring, Iterator& iter) {
-        return iter.i_s.size();
-    }
-
-    template <class Iterator, class Ring> static uint64_t predicate(Ring* ptr_ring, Iterator& iter) {
-        return iter.i_p.size();
-    }
-
-    template <class Iterator, class Ring> static uint64_t object(Ring* ptr_ring, Iterator& iter) {
-        return iter.i_o.size();
-    }
-};
-
 struct trait_size {
-
     template <class Iterator> static uint64_t subject(Iterator& iter) {
         if (iter.nfixed == 0)
             return -1ULL - 1;
@@ -74,7 +60,6 @@ struct trait_size {
 };
 
 struct trait_distinct {
-
     template <class Iterator> static uint64_t subject(Iterator& iter) {
         return iter.children(s);
     }
@@ -88,7 +73,6 @@ struct trait_distinct {
     }
 };
 } // namespace util
-
 } // namespace ltj
 
 #endif // CLTJ_UTILS_HPP
