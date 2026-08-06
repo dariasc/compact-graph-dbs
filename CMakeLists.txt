@@ -90,98 +90,18 @@ include_directories(${CMAKE_HOME_DIRECTORY}/include)
 add_subdirectory(external/adaptive)
 
 #BENCH EXECUTABLES
-add_executable(build-cltj src/bench/build-cltj.cpp)
-target_link_libraries(build-cltj sdsl divsufsort divsufsort64)
-set_target_properties(build-cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
+function(add_cltj_bench_executable target source)
+    add_executable(${target} ${source})
+    target_link_libraries(${target} sdsl divsufsort divsufsort64 adaptive::adaptive)
+    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
+endfunction()
 
-add_executable(build-cltj-dyn src/bench/build-cltj-dyn.cpp)
-target_link_libraries(build-cltj-dyn sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(build-cltj-dyn PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(build-xcltj src/bench/build-xcltj.cpp)
-target_link_libraries(build-xcltj sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(build-xcltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(build-xcltj-dyn src/bench/build-xcltj-dyn.cpp)
-target_link_libraries(build-xcltj-dyn sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(build-xcltj-dyn PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(build-uncltj src/bench/build-uncltj.cpp)
-target_link_libraries(build-uncltj sdsl divsufsort divsufsort64)
-set_target_properties(build-uncltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(build-cltj-rdf src/bench/build-cltj-rdf.cpp)
-target_link_libraries(build-cltj-rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(build-cltj-rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(build-xcltj-rdf src/bench/build-xcltj-rdf.cpp)
-target_link_libraries(build-xcltj-rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(build-xcltj-rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-query-cltj src/bench/bench-query-cltj.cpp)
-target_compile_definitions(bench-query-cltj PUBLIC ADAPTIVE=1)
-target_link_libraries(bench-query-cltj sdsl divsufsort divsufsort64)
-set_target_properties(bench-query-cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-query-cltj-global src/bench/bench-query-cltj.cpp)
-target_compile_definitions(bench-query-cltj-global PUBLIC ADAPTIVE=0)
-target_link_libraries(bench-query-cltj-global sdsl divsufsort divsufsort64)
-set_target_properties(bench-query-cltj-global PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-
-add_executable(bench-query-uncltj src/bench/bench-query-uncltj.cpp)
-target_compile_definitions(bench-query-uncltj PUBLIC ADAPTIVE=1)
-target_link_libraries(bench-query-uncltj sdsl divsufsort divsufsort64)
-set_target_properties(bench-query-uncltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-query-uncltj-global src/bench/bench-query-uncltj.cpp)
-target_compile_definitions(bench-query-uncltj-global PUBLIC ADAPTIVE=0)
-target_link_libraries(bench-query-uncltj-global sdsl divsufsort divsufsort64)
-set_target_properties(bench-query-uncltj-global PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-query-xcltj src/bench/bench-query-xcltj.cpp)
-target_compile_definitions(bench-query-xcltj PUBLIC ADAPTIVE=1)
-target_link_libraries(bench-query-xcltj sdsl divsufsort divsufsort64)
-set_target_properties(bench-query-xcltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-query-xcltj-global src/bench/bench-query-xcltj.cpp)
-target_compile_definitions(bench-query-xcltj-global PUBLIC ADAPTIVE=0)
-target_link_libraries(bench-query-xcltj-global sdsl divsufsort divsufsort64)
-set_target_properties(bench-query-xcltj-global PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-
-
-add_executable(bench-query-cltj-rdf src/bench/bench-query-cltj-rdf.cpp)
-target_compile_definitions(bench-query-cltj-rdf PUBLIC ADAPTIVE=1)
-target_link_libraries(bench-query-cltj-rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(bench-query-cltj-rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-query-xcltj-rdf src/bench/bench-query-xcltj-rdf.cpp)
-target_compile_definitions(bench-query-xcltj-rdf PUBLIC ADAPTIVE=1)
-target_link_libraries(bench-query-xcltj-rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(bench-query-xcltj-rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-update-cltj src/bench/bench-update-cltj.cpp)
-target_compile_definitions(bench-update-cltj PUBLIC ADAPTIVE=1)
-target_link_libraries(bench-update-cltj sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(bench-update-cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-update-xcltj src/bench/bench-update-xcltj.cpp)
-target_compile_definitions(bench-update-xcltj PUBLIC ADAPTIVE=1)
-target_link_libraries(bench-update-xcltj sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(bench-update-xcltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-indels-cltj src/bench/bench-indels-cltj.cpp)
-target_link_libraries(bench-indels-cltj sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(bench-indels-cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(bench-indels-xcltj src/bench/bench-indels-xcltj.cpp)
-target_link_libraries(bench-indels-xcltj sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(bench-indels-xcltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
-
-add_executable(stats-query-cltj src/bench/stats-query-cltj.cpp)
-target_link_libraries(stats-query-cltj sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(stats-query-cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bench)
+add_cltj_bench_executable(bench_build src/bench/bench_build.cpp)
+add_cltj_bench_executable(bench_query src/bench/bench_query.cpp)
+add_cltj_bench_executable(bench_update src/bench/bench_update.cpp)
+add_cltj_bench_executable(bench_indels src/bench/bench_indels.cpp)
+add_cltj_bench_executable(bench_rdf_build src/bench/bench_rdf_build.cpp)
+add_cltj_bench_executable(bench_rdf_query src/bench/bench_rdf_query.cpp)
 
 #EXAMPLE
 add_executable(ex_dyn_rdf src/example/ex_dyn_rdf.cpp)
@@ -197,13 +117,13 @@ target_link_libraries(ex_static_ids sdsl divsufsort divsufsort64 adaptive::adapt
 set_target_properties(ex_static_ids PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/example)
 
 #CMD
-add_executable(cmd-cltj src/cmd/cmd-cltj.cpp)
-target_link_libraries(cmd-cltj sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(cmd-cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/cmd)
+add_executable(cmd_cltj src/cmd/cmd_cltj.cpp)
+target_link_libraries(cmd_cltj sdsl divsufsort divsufsort64 adaptive::adaptive)
+set_target_properties(cmd_cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/cmd)
 
-add_executable(cmd-cltj-rdf src/cmd/cmd-cltj-rdf.cpp)
-target_link_libraries(cmd-cltj-rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(cmd-cltj-rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/cmd)
+add_executable(cmd_cltj_rdf src/cmd/cmd_cltj_rdf.cpp)
+target_link_libraries(cmd_cltj_rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
+set_target_properties(cmd_cltj_rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/cmd)
 
 #TEST
 add_executable(test-index-dyn src/test/test-index-dyn.cpp)
