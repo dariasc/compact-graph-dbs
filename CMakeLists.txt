@@ -5,7 +5,6 @@ set(CMAKE_OSX_ARCHITECTURES x86_64)
 project(CLTJ)
 set(CMAKE_PROJECT_NAME "CLTJ")
 
-#Change to "Debug" when you need it
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)
 endif()
@@ -92,7 +91,7 @@ include_directories(${CMAKE_HOME_DIRECTORY}/include)
 
 add_subdirectory(external/adaptive)
 
-#BENCH EXECUTABLES
+# bench executables
 function(add_cltj_bench_executable target source)
     add_executable(${target} ${source})
     target_link_libraries(${target} sdsl divsufsort divsufsort64 adaptive::adaptive)
@@ -106,7 +105,7 @@ add_cltj_bench_executable(bench_indels src/bench/bench_indels.cpp)
 add_cltj_bench_executable(bench_rdf_build src/bench/bench_rdf_build.cpp)
 add_cltj_bench_executable(bench_rdf_query src/bench/bench_rdf_query.cpp)
 
-#EXAMPLE
+# examples
 add_executable(ex_dyn_rdf src/example/ex_dyn_rdf.cpp)
 target_link_libraries(ex_dyn_rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
 set_target_properties(ex_dyn_rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/example)
@@ -119,7 +118,7 @@ add_executable(ex_static_ids src/example/ex_static_ids.cpp)
 target_link_libraries(ex_static_ids sdsl divsufsort divsufsort64 adaptive::adaptive)
 set_target_properties(ex_static_ids PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/example)
 
-#CMD
+# cmd
 add_executable(cmd_cltj src/cmd/cmd_cltj.cpp)
 target_link_libraries(cmd_cltj sdsl divsufsort divsufsort64 adaptive::adaptive)
 set_target_properties(cmd_cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/cmd)
@@ -127,96 +126,6 @@ set_target_properties(cmd_cltj PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINAR
 add_executable(cmd_cltj_rdf src/cmd/cmd_cltj_rdf.cpp)
 target_link_libraries(cmd_cltj_rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
 set_target_properties(cmd_cltj_rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/cmd)
-
-#TEST
-add_executable(test-index-dyn src/test/test-index-dyn.cpp)
-target_link_libraries(test-index-dyn sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(test-index-dyn PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(test-index-static src/test/test-index-static.cpp)
-target_link_libraries(test-index-static sdsl divsufsort divsufsort64)
-set_target_properties(test-index-static PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(main src/test/main.cpp)
-target_link_libraries(main sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(main PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-
-
-add_executable(dyn-exp1 src/test/dyn-exp1.cpp)
-target_compile_definitions(dyn-exp1 PUBLIC ADAPTIVE=1)
-target_link_libraries(dyn-exp1 sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(dyn-exp1 PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(dyn-exp1-metatrie src/test/dyn-exp1-metatrie.cpp)
-target_compile_definitions(dyn-exp1-metatrie PUBLIC ADAPTIVE=1)
-target_link_libraries(dyn-exp1-metatrie sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(dyn-exp1-metatrie PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(dyn-exp1-fixed src/test/dyn-exp1.cpp)
-target_compile_definitions(dyn-exp1-fixed PUBLIC ADAPTIVE=0)
-target_link_libraries(dyn-exp1-fixed sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(dyn-exp1-fixed PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(dyn-exp2 src/test/dyn-exp2.cpp)
-target_compile_definitions(dyn-exp2 PUBLIC ADAPTIVE=1)
-target_link_libraries(dyn-exp2 sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(dyn-exp2 PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(dyn-exp2-fixed src/test/dyn-exp2.cpp)
-target_compile_definitions(dyn-exp2-fixed PUBLIC ADAPTIVE=0)
-target_link_libraries(dyn-exp2-fixed sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(dyn-exp2-fixed PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(dyn-exp3 src/test/dyn-exp3.cpp)
-target_compile_definitions(dyn-exp3 PUBLIC ADAPTIVE=1)
-target_link_libraries(dyn-exp3 sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(dyn-exp3 PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(dyn-exp3-fixed src/test/dyn-exp3.cpp)
-target_compile_definitions(dyn-exp3-fixed PUBLIC ADAPTIVE=0)
-target_link_libraries(dyn-exp3-fixed sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(dyn-exp3-fixed PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(test-dict src/test/test-dict.cpp)
-target_link_libraries(test-dict sdsl divsufsort divsufsort64)
-set_target_properties(test-dict PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(test-regex src/test/test-regex.cpp)
-target_link_libraries(test-regex sdsl divsufsort divsufsort64)
-set_target_properties(test-regex PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(test-bulk-load src/test/test-bulk-load.cpp)
-target_link_libraries(test-bulk-load sdsl divsufsort divsufsort64)
-set_target_properties(test-bulk-load PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(test-mt-dyn src/test/test-mt-dyn.cpp)
-target_link_libraries(test-mt-dyn sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(test-mt-dyn PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(interactive-metatrie src/test/interactive-metatrie.cpp)
-target_link_libraries(interactive-metatrie sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(interactive-metatrie PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(update-index-triples src/test/update-index-triples.cpp)
-target_link_libraries(update-index-triples sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(update-index-triples PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(prepare-80 src/test/prepare-80.cpp)
-target_link_libraries(prepare-80 sdsl divsufsort divsufsort64)
-set_target_properties(prepare-80 PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(prepare-20 src/test/prepare-20.cpp)
-target_link_libraries(prepare-20 sdsl divsufsort divsufsort64)
-set_target_properties(prepare-20 PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(test-dyn src/test/test-dyn.cpp)
-target_link_libraries(test-dyn sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(test-dyn PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
-
-add_executable(cltj-louds src/test/cltj_louds.cpp)
-target_link_libraries(cltj-louds sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(cltj-louds PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test)
 
 get_property(CLTJ_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(target IN LISTS CLTJ_TARGETS)
