@@ -79,10 +79,13 @@ configure_sdsl_structure_tree(${CLTJ_SDSL_STRUCTURE_TREE})
 add_library(sdsl ${CLTJ_SDSL_SOURCES} ${CLTJ_SDSL_STRUCTURE_TREE})
 target_compile_features(sdsl PUBLIC cxx_std_11)
 target_include_directories(sdsl
-    PUBLIC
+    SYSTEM PUBLIC
         ${CLTJ_SDSL_LITE_DIR}/include
         ${CLTJ_DIVSUFSORT_BUILD_DIR}/include
         ${CLTJ_SDSL_LITE_DIR}/external/libdivsufsort/include)
+# TODO: hide compiler warnings from sdsl (eventually should add back)
+target_compile_options(sdsl PRIVATE
+    "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-w>")
 target_link_libraries(sdsl PUBLIC divsufsort divsufsort64)
 
 include_directories(${CMAKE_HOME_DIRECTORY}/include)
