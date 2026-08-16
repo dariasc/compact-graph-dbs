@@ -105,19 +105,6 @@ add_cltj_bench_executable(bench_indels src/bench/bench_indels.cpp)
 add_cltj_bench_executable(bench_rdf_build src/bench/bench_rdf_build.cpp)
 add_cltj_bench_executable(bench_rdf_query src/bench/bench_rdf_query.cpp)
 
-# examples
-add_executable(ex_dyn_rdf src/example/ex_dyn_rdf.cpp)
-target_link_libraries(ex_dyn_rdf sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(ex_dyn_rdf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/example)
-
-add_executable(ex_dyn_ids src/example/ex_dyn_ids.cpp)
-target_link_libraries(ex_dyn_ids sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(ex_dyn_ids PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/example)
-
-add_executable(ex_static_ids src/example/ex_static_ids.cpp)
-target_link_libraries(ex_static_ids sdsl divsufsort divsufsort64 adaptive::adaptive)
-set_target_properties(ex_static_ids PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/example)
-
 # cmd
 add_executable(cmd_cltj src/cmd/cmd_cltj.cpp)
 target_link_libraries(cmd_cltj sdsl divsufsort divsufsort64 adaptive::adaptive)
