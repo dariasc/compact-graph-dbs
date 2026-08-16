@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.20)
 
 set(CMAKE_OSX_ARCHITECTURES x86_64)
 
@@ -76,6 +76,7 @@ set(COMPACT_GRAPH_DBS_SDSL_STRUCTURE_TREE ${CMAKE_BINARY_DIR}/external/sdsl-lite
 configure_sdsl_structure_tree(${COMPACT_GRAPH_DBS_SDSL_STRUCTURE_TREE})
 
 add_library(sdsl ${COMPACT_GRAPH_DBS_SDSL_SOURCES} ${COMPACT_GRAPH_DBS_SDSL_STRUCTURE_TREE})
+set_target_properties(sdsl divsufsort divsufsort64 PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 target_compile_features(sdsl PUBLIC cxx_std_11)
 target_include_directories(sdsl
     SYSTEM PUBLIC
@@ -97,6 +98,7 @@ if(BUILD_TESTING)
     set(CATCH_INSTALL_EXTRAS OFF CACHE BOOL "" FORCE)
     set(CATCH_DEVELOPMENT_BUILD OFF CACHE BOOL "" FORCE)
     add_subdirectory(external/Catch2 EXCLUDE_FROM_ALL)
+    set_target_properties(Catch2 Catch2WithMain PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
     enable_testing()
     add_subdirectory(tests)
 endif()
