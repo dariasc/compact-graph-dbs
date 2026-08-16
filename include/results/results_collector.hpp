@@ -1,8 +1,8 @@
 #ifndef CLTJ_RESULTS_COLLECTOR_HPP
 #define CLTJ_RESULTS_COLLECTOR_HPP
 
-#include <algorithm>
 #include <cstdint>
+#include <vector>
 
 namespace util {
 
@@ -14,24 +14,11 @@ template <class Type> class results_collector {
     constexpr static size_type buckets = (1ULL << 20);
 
   private:
-    value_type* m_results;
+    std::vector<value_type> m_results;
     size_type m_cnt = 0;
 
-    void copy(const results_collector& o) {
-        for (size_type i = 0; i < buckets; ++i) {
-            m_results[i] = o.m_results[i];
-        }
-        m_cnt = o.m_cnt;
-    }
-
   public:
-    results_collector() {
-        m_results = new value_type[buckets];
-    }
-
-    ~results_collector() {
-        delete[] m_results;
-    }
+    results_collector() : m_results(buckets) {}
 
     inline void add(const value_type& val) {
         m_results[(m_cnt & (buckets - 1))] = val;
@@ -50,31 +37,8 @@ template <class Type> class results_collector {
         m_cnt = 0;
     }
 
-    results_collector(const results_collector& o) {
-        copy(o);
-    }
-
-    results_collector(results_collector&& o) {
-        *this = std::move(o);
-    }
-
-    results_collector& operator=(const results_collector& o) {
-        if (this != &o) {
-            copy(o);
-        }
-        return *this;
-    }
-
-    results_collector& operator=(results_collector&& o) {
-        if (this != &o) {
-            m_results = std::move(o.m_results);
-            m_cnt = std::move(o.m_cnt);
-        }
-        return *this;
-    }
-
     void swap(results_collector& o) {
-        std::swap(m_results, o.m_results);
+        m_results.swap(o.m_results);
         std::swap(m_cnt, o.m_cnt);
     }
 };

@@ -42,22 +42,6 @@ template <class Cons> class results_writer {
         m_stream.close();
     }
 
-    results_writer(const results_writer& o) = delete;
-
-    results_writer(results_writer&& o) {
-        *this = std::move(o);
-    }
-
-    results_writer& operator=(const results_writer& o) = delete;
-
-    results_writer& operator=(results_writer&& o) {
-        if (this != &o) {
-            m_stream = std::move(o.m_stream);
-            m_cnt = std::move(o.m_cnt);
-        }
-        return *this;
-    }
-
     void swap(results_writer& o) {
         std::swap(m_stream, o.m_stream);
         std::swap(m_cnt, o.m_cnt);

@@ -15,10 +15,6 @@ template <class Cons> class results_printer {
   private:
     size_type m_cnt = 0;
 
-    void copy(const results_printer& o) {
-        m_cnt = o.m_cnt;
-    }
-
   public:
     results_printer() = default;
 
@@ -50,28 +46,6 @@ template <class Cons> class results_printer {
 
     inline size_type size() {
         return m_cnt;
-    }
-
-    results_printer(const results_printer& o) {
-        copy(o);
-    }
-
-    results_printer(results_printer&& o) {
-        *this = std::move(o);
-    }
-
-    results_printer& operator=(const results_printer& o) {
-        if (this != &o) {
-            copy(o);
-        }
-        return *this;
-    }
-
-    results_printer& operator=(results_printer&& o) {
-        if (this != &o) {
-            m_cnt = std::move(o.m_cnt);
-        }
-        return *this;
     }
 
     void swap(results_printer& o) {

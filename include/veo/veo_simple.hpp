@@ -57,21 +57,12 @@ class veo_simple {
     typedef std::unordered_map<var_type, std::vector<ltj_iter_type*>> var_to_iterators_type;
 
   private:
-    const std::vector<triple_pattern>* m_ptr_triple_patterns;
-    const std::vector<ltj_iter_type>* m_ptr_iterators;
-    index_scheme_type* m_ptr_ring;
+    const std::vector<triple_pattern>* m_ptr_triple_patterns = nullptr;
+    const std::vector<ltj_iter_type>* m_ptr_iterators = nullptr;
+    index_scheme_type* m_ptr_ring = nullptr;
     std::vector<var_type> m_order;
-    size_type m_index;
-    size_type m_nolonely_size;
-
-    void copy(const veo_simple& o) {
-        m_ptr_triple_patterns = o.m_ptr_triple_patterns;
-        m_ptr_iterators = o.m_ptr_iterators;
-        m_ptr_ring = o.m_ptr_ring;
-        m_order = o.m_order;
-        m_index = o.m_index;
-        m_nolonely_size = o.m_nolonely_size;
-    }
+    size_type m_index = 0;
+    size_type m_nolonely_size = 0;
 
     void var_to_vector(const var_type var, const size_type size, std::unordered_map<var_type, size_type>& hash_table,
                        std::vector<info_var_type>& vec) {
@@ -207,33 +198,6 @@ class veo_simple {
             ++i;
         }
         m_index = 0;
-    }
-
-    veo_simple(const veo_simple& o) {
-        copy(o);
-    }
-
-    veo_simple(veo_simple&& o) {
-        *this = std::move(o);
-    }
-
-    veo_simple& operator=(const veo_simple& o) {
-        if (this != &o) {
-            copy(o);
-        }
-        return *this;
-    }
-
-    veo_simple& operator=(veo_simple&& o) {
-        if (this != &o) {
-            m_ptr_triple_patterns = std::move(o.m_ptr_triple_patterns);
-            m_ptr_iterators = std::move(o.m_ptr_iterators);
-            m_ptr_ring = o.m_ptr_ring;
-            m_order = std::move(o.m_order);
-            m_index = o.m_index;
-            m_nolonely_size = o.m_nolonely_size;
-        }
-        return *this;
     }
 
     void swap(veo_simple& o) {

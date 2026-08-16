@@ -30,12 +30,6 @@ class cltj_rdf {
     dict_type m_dict_p;
     index_type m_index;
 
-    void copy(const cltj_rdf& o) {
-        m_dict_so = o.m_dict_so;
-        m_dict_p = o.m_dict_p;
-        m_index = o.m_index;
-    }
-
     void build(const std::string& dataset) {
         std::vector<cltj::spo_triple> D;
         std::map<std::string, uint64_t> map_so, map_p;
@@ -178,30 +172,6 @@ class cltj_rdf {
             return true;
         }
         return false;
-    }
-
-    cltj_rdf(const cltj_rdf& o) {
-        copy(o);
-    }
-
-    cltj_rdf(cltj_rdf&& o) {
-        *this = std::move(o);
-    }
-
-    cltj_rdf& operator=(const cltj_rdf& o) {
-        if (this != &o) {
-            copy(o);
-        }
-        return *this;
-    }
-
-    cltj_rdf& operator=(cltj_rdf&& o) {
-        if (this != &o) {
-            m_dict_so = std::move(o.m_dict_so);
-            m_dict_p = std::move(o.m_dict_p);
-            m_index = std::move(o.m_index);
-        }
-        return *this;
     }
 
     void swap(cltj_rdf& o) {

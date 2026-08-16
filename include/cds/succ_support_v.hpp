@@ -48,19 +48,12 @@ template <uint8_t t_b = 1> class succ_support_v {
     enum { bit_pat = t_b };
 
   private:
-    const sdsl::bit_vector* m_v;         // pointer to the supported bit_vector
+    const sdsl::bit_vector* m_v = nullptr; // pointer to the supported bit_vector
     sdsl::int_vector<64> m_super_blocks; // super blocks
     sdsl::int_vector<16> m_basic_blocks; // basic blocks
 
-  private:
-    void copy(const succ_support_v& p) {
-        m_v = p.m_v;
-        m_super_blocks = p.m_super_blocks;
-        m_basic_blocks = p.m_basic_blocks;
-    }
-
   public:
-    succ_support_v() {};
+    succ_support_v() = default;
 
     succ_support_v(const sdsl::bit_vector* v) {
         set_vector(v);
@@ -96,30 +89,6 @@ template <uint8_t t_b = 1> class succ_support_v {
         // sdsl::util::bit_compress(m_super_blocks);
         // sdsl::util::bit_compress(m_basic_blocks);
     }
-
-    succ_support_v(const succ_support_v& p) {
-        copy(p);
-    };
-
-    succ_support_v(succ_support_v&& p) {
-        *this = std::move(p);
-    };
-
-    succ_support_v& operator=(const succ_support_v& p) {
-        if (this != &p) {
-            copy(p);
-        }
-        return *this;
-    };
-
-    succ_support_v& operator=(succ_support_v&& p) {
-        if (this != &p) {
-            m_super_blocks = std::move(p.m_super_blocks);
-            m_basic_blocks = std::move(p.m_basic_blocks);
-            m_v = std::move(p.m_v);
-        }
-        return *this;
-    };
 
     uint64_t clear(const uint64_t bits, size_type idx) const {
         return (bits << idx) >> idx;

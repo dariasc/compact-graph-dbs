@@ -30,10 +30,6 @@ class cltj_ids {
   private:
     index_type m_index;
 
-    void copy(const cltj_ids& o) {
-        m_index = o.m_index;
-    }
-
     void build(const std::string& dataset) {
         std::vector<cltj::spo_triple> D;
         uint64_t id_so = 0, id_p = 0;
@@ -103,28 +99,6 @@ class cltj_ids {
     bool remove(const std::string& triple) {
         auto spo = ::util::rdf::ids::get_triple(triple);
         return m_index.remove(spo);
-    }
-
-    cltj_ids(const cltj_ids& o) {
-        copy(o);
-    }
-
-    cltj_ids(cltj_ids&& o) {
-        *this = std::move(o);
-    }
-
-    cltj_ids& operator=(const cltj_ids& o) {
-        if (this != &o) {
-            copy(o);
-        }
-        return *this;
-    }
-
-    cltj_ids& operator=(cltj_ids&& o) {
-        if (this != &o) {
-            m_index = std::move(o.m_index);
-        }
-        return *this;
     }
 
     void swap(cltj_ids& o) {
