@@ -33,6 +33,7 @@
 #include <util/rdf_util.hpp>
 #include <chrono>
 #include <iostream>
+#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -86,6 +87,15 @@ class ltj_algorithm {
         }
     }
 
+    static bool has_repeated_variable(const triple_pattern& triple) {
+        return (triple.s_is_variable() && triple.p_is_variable() &&
+                triple.term_s.value == triple.term_p.value) ||
+               (triple.s_is_variable() && triple.o_is_variable() &&
+                triple.term_s.value == triple.term_o.value) ||
+               (triple.p_is_variable() && triple.o_is_variable() &&
+                triple.term_p.value == triple.term_o.value);
+    }
+
     void from_id_to_str(tuple_type& t, tuple_str_type& t_str, const std::vector<bool>& in_p, dict::basic_map& dict_so,
                         dict::basic_map& dict_p) {
         for (auto& p : t) {
@@ -107,6 +117,10 @@ class ltj_algorithm {
         size_type i = 0;
         m_iterators.reserve(m_ptr_triple_patterns->size());
         for (const auto& triple : *m_ptr_triple_patterns) {
+            if (has_repeated_variable(triple)) {
+                throw std::invalid_argument("Repeated variables within a triple pattern are not supported");
+            }
+
             // Bulding iterators
             m_iterators.emplace_back(ltj_iter_type(&triple, m_ptr_ring));
             if (m_iterators[i].is_empty()) {
