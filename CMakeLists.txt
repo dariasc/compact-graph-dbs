@@ -14,7 +14,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(CheckCXXCompilerFlag)
 
 add_library(compact_graph_dbs_compile_options INTERFACE)
-target_compile_features(compact_graph_dbs_compile_options INTERFACE cxx_std_11)
+target_compile_features(compact_graph_dbs_compile_options INTERFACE cxx_std_14)
 
 function(target_add_cxx_compiler_flag_if_supported target flag)
     string(MAKE_C_IDENTIFIER "${flag}" flag_id)
@@ -90,6 +90,16 @@ target_link_libraries(sdsl PUBLIC divsufsort divsufsort64)
 include_directories(${CMAKE_HOME_DIRECTORY}/include)
 
 add_subdirectory(external/adaptive)
+
+option(BUILD_TESTING "Build the compact-graph-dbs test suite" OFF)
+if(BUILD_TESTING)
+    set(CATCH_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
+    set(CATCH_INSTALL_EXTRAS OFF CACHE BOOL "" FORCE)
+    set(CATCH_DEVELOPMENT_BUILD OFF CACHE BOOL "" FORCE)
+    add_subdirectory(external/Catch2 EXCLUDE_FROM_ALL)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 # bench executables
 function(add_compact_graph_dbs_bench_executable target source)
