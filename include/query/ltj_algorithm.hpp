@@ -22,7 +22,6 @@
 
 #include <triple_pattern.hpp>
 #include <dict/dict_map.hpp>
-#include <query/ltj_iterator_basic.hpp>
 #include <query/ltj_iterator_lite.hpp>
 #include <query/ltj_iterator_dyn.hpp>
 #include <query/ltj_iterator_metatrie.hpp>
