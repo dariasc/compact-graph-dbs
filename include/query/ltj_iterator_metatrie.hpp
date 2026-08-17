@@ -166,9 +166,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
     }
 
   public:
-    /*
-        Returns the key of the current position of the iterator
-    */
     const size_type& nfixed = m_nfixed;
 
     inline bool is_variable_subject(var_type var) {
@@ -269,10 +266,8 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
             if (!m_status_i) {
                 const auto* trie = m_ptr_index->get_trie(m_trie_i);
                 auto pos = m_status[m_nfixed].beg;
-                // root -> gap = 1; no root -> gap = nodes in first level
                 m_status[m_nfixed].it[m_status_i] = trie->nodeselect(pos, m_ptr_index->gaps[m_trie_i / 2]);
             } else {
-                // trie switching
                 size_type switch_node = trie_switch();
                 m_status[m_nfixed].it[m_status_i] = switch_node;
             }
@@ -283,8 +278,8 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
         m_redo[m_nfixed] = true;
     }
 
-    void down(var_type var, value_type c) { // Go down in the trie
-        m_path_label[m_nfixed] = c;         // keep the current path label
+    void down(var_type var, value_type c) {
+        m_path_label[m_nfixed] = c;
 
         state_type state;
         if (is_variable_subject(var)) {
@@ -297,12 +292,11 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
         down(state);
     };
 
-    // Reverses the intervals and variable weights. Also resets the current value.
-    void up(var_type var) { // Go up in the trie
+    void up(var_type var) {
         --m_nfixed;
     };
 
-    bool exists(state_type state, size_type c) { // Return the minimum in the range
+    bool exists(state_type state, size_type c) {
 
         choose_trie(state);
         if (m_nfixed == 0) { // we don't use tries, just the bitvectors

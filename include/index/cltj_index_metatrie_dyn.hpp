@@ -131,19 +131,6 @@ template <class Trie> class cltj_index_metatrie_dyn {
             ++m_n_triples;
             return true;
         }
-        /*if(!m_n_triples) {
-            m_tries[0] = create_full_trie(triple, 0);
-            m_tries[1] = create_partial_trie(triple, 1);
-            m_tries[2] = create_full_trie(triple, 2);
-            m_tries[3] = create_partial_trie(triple, 3);
-            m_tries[4] = create_full_trie(triple, 4);
-            m_tries[5] = create_partial_trie(triple, 5);
-            for(size_type i = 0; i < m_tries.size(); i+=2) {
-                m_tries[i].inc_root_degree();
-            }
-            ++m_n_triples;
-            return true;
-        }*/
         typedef struct {
             size_type pos;
             bool first_child; // pos contains the first_child of the current level
@@ -178,14 +165,9 @@ template <class Trie> class cltj_index_metatrie_dyn {
                 return false;
             u_part[i / 2] = states[1]; // to sync with the first level in the partial trie
             for (int64_t j = 3; j >= 1; --j) {
-                // When the triple is not found in the previous level, it means that we are in the first child (1-bit)
-                // of the current level. Otherwise, we have to add a new child to the current level, thus we add a
-                // 0-bit.
                 if (states[j].ins) {
-                    // states[j].first_child << "]" << std::endl;
                     m_tries[i].insert(states[j].pos, triple[spo_orders[i][j - 1]], states[j - 1].ins,
                                       states[j].first_child);
-                    // m_tries[i].print();
                     if (j == 1)
                         inc_gaps[i / 2] = true;
                     if (j == 2) { // insert into partial trie
@@ -237,17 +219,14 @@ template <class Trie> class cltj_index_metatrie_dyn {
                 e = b + m_tries[i].children(b) - 1;
                 auto p = m_tries[i].next(b, e, triple[spo_orders[i][l]]);
                 if (p.first != triple[spo_orders[i][l]]) {
-                    // m_tries[i].print();
                     return false;
                 }
                 states[l + 1].pos = p.second;
-                // states[l+1].first_child = (b==bs.first);
-                states[l + 1].rem = (b == e); //
+                states[l + 1].rem = (b == e);
             }
             bool rem = true; // starts removing in the last level
             for (int64_t j = 3; j >= 1; --j) {
                 if (rem) {
-                    // m_tries[i].remove(states[j].pos, states[j].first_child);
                     m_tries[i].remove(states[j].pos, !states[j].rem);
                     if (j == 1)
                         dec_gaps[i / 2] = true;
@@ -263,12 +242,11 @@ template <class Trie> class cltj_index_metatrie_dyn {
         for (uint i = 0; i < 3; ++i) {
             if (u_part[i].rem) {
                 auto pt = 2 * i + 1; // partial trie
-                //[b,e] is the range after a down in the first level
+                // [b,e] is the range after a down in the first level
                 b = m_tries[pt].child(u_part[i].pos, 1, 0);
                 e = b + m_tries[pt].children(b) - 1;
-                // look for the position of the second level
-                auto p = m_tries[pt].next(b, e, triple[spo_orders[pt][1]]); // must exist
-                m_tries[pt].remove(p.second, b != e);                       // remove it
+                auto p = m_tries[pt].next(b, e, triple[spo_orders[pt][1]]);
+                m_tries[pt].remove(p.second, b != e);
             }
         }
 
@@ -299,17 +277,14 @@ template <class Trie> class cltj_index_metatrie_dyn {
                 e = b + m_tries[i].children(b) - 1;
                 auto p = m_tries[i].next(b, e, triple[spo_orders[i][l]]);
                 if (p.first != triple[spo_orders[i][l]]) {
-                    // m_tries[i].print();
                     return res;
                 }
                 states[l + 1].pos = p.second;
-                // states[l+1].first_child = (b==bs.first);
-                states[l + 1].rem = (b == e); //
+                states[l + 1].rem = (b == e);
             }
             bool rem = true; // starts removing in the last level
             for (int64_t j = 3; j >= 1; --j) {
                 if (rem) {
-                    // m_tries[i].remove(states[j].pos, states[j].first_child);
                     m_tries[i].remove(states[j].pos, !states[j].rem);
                     if (j == 1)
                         dec_gaps[i / 2] = true;
@@ -325,12 +300,11 @@ template <class Trie> class cltj_index_metatrie_dyn {
         for (uint i = 0; i < 3; ++i) {
             if (u_part[i].rem) {
                 auto pt = 2 * i + 1; // partial trie
-                //[b,e] is the range after a down in the first level
+                // [b,e] is the range after a down in the first level
                 b = m_tries[pt].child(u_part[i].pos, 1, 0);
                 e = b + m_tries[pt].children(b) - 1;
-                // look for the position of the second level
-                auto p = m_tries[pt].next(b, e, triple[spo_orders[pt][1]]); // must exist
-                m_tries[pt].remove(p.second, b != e);                       // remove it
+                auto p = m_tries[pt].next(b, e, triple[spo_orders[pt][1]]);
+                m_tries[pt].remove(p.second, b != e);
             }
         }
         // Updating root degree
@@ -354,8 +328,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
         return res;
     }
 
-    // Checks if the triple exists, it returns the number of tries where it appears
-    // The only possible outputs should be 3 or 0.
+    // Checks if the triple exists, returning the number of tries where it appears (3 or 0)
     uint64_t test_exists(const spo_triple& triple) {
         if (m_n_triples == 0)
             return 0;
@@ -367,7 +340,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
             for (l = 0; l < 3; ++l) {
                 b = (l == 0) ? 0 : m_tries[i].child(states[l], 1);
                 e = b + m_tries[i].children(b) - 1;
-                auto bs = m_tries[i].next(b, e, triple[spo_orders[i][l]]); // aqui
+                auto bs = m_tries[i].next(b, e, triple[spo_orders[i][l]]);
                 if (bs.first != triple[spo_orders[i][l]]) {
                     break;
                 }
@@ -468,7 +441,6 @@ template <class Trie> class cltj_index_metatrie_dyn {
 };
 
 typedef cltj::cltj_index_metatrie_dyn<cltj::compact_trie_dyn<>> compact_ltj_metatrie_dyn;
-// typedef cltj::cltj_index_metatrie_dyn<cltj::uncompact_trie_v2> uncompact_ltj;
 
 } // namespace cltj
 

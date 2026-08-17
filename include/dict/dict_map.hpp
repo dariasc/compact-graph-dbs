@@ -31,14 +31,7 @@
 
 namespace dict {
 
-/**
- * @brief Dictionary that maps the user symbols to IDs used by the ring
- * It uses a binary tree with Plain Front Coding as the leaves.
- * It also has an array mapping every ID with its corresponding PFC
- *
- * @tparam MINSIZE The minimum words a PFC can have before being fused with its sibling
- * @tparam MAXSIZE The maximum words a PFC can have before splitting
- */
+// Dictionary mapping strings to integer IDs using a binary tree of Plain Front Coding (PFC) blocks.
 template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
   public:
     typedef uint64_t size_type;
@@ -50,7 +43,7 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
     std::vector<EmptyOrPFC> id_map;
     // Cached strings
     std::vector<std::string> cache;
-    // Values used to represent the Queue of free IDs
+    // Queue of free IDs
     uint64_t first_empty = 0, last_empty = 0, free_ids_size = 0;
 
     void copy(const dict_map& o) {
@@ -84,14 +77,14 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         auto pfc_size = (MAXSIZE + MINSIZE) / 2;
         auto size = (dict.size() + pfc_size - 1) / pfc_size;
 
-        // 1. Building the leaves
+        // 1. Build leaves
         std::vector<node*> nodes(size);
         size_type pfc_i;
         for (pfc_i = 0; pfc_i < size; ++pfc_i) {
             nodes[pfc_i] = new node();
         }
 
-        // 2. Appending the strings in the leaves
+        // 2. Append strings in leaves
         pfc_i = 0;
         size_type k = 0;
         std::string prev = "\0";
@@ -106,9 +99,9 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
                 prev = "\0";
             }
         }
-        dict.clear(); // delete
+        dict.clear();
 
-        // 3. Building the tree
+        // 3. Build tree
         while (size > 1) {
             for (pfc_i = 0; pfc_i < size - (size % 2); pfc_i += 2) {
                 node* n = new node(nodes[pfc_i], nodes[pfc_i + 1]);
@@ -141,7 +134,7 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
     dict_map& operator=(dict_map&& o) {
         if (this != &o) {
             root = o.root;
-            o.root = NULL; // prevent remove dynamic info
+            o.root = NULL;
             cache = std::move(o.cache);
             id_map = std::move(o.id_map);
             first_empty = o.first_empty;
@@ -173,12 +166,7 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
             id_map[i].ptr_str = 0;
         }
     }
-    /**
-     * @brief Function that serializes the data structure.
-     *
-     * @param out The out stream where the bytes are being written
-     * @return uint64_t The amount of bytes written
-     */
+
     uint64_t serialize(std::ostream& out) {
         uint64_t w_bytes = 0;
         size_t map_size = id_map.size();
@@ -192,7 +180,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         w_bytes += sizeof(uint64_t);
 
         if (free_ids_size > 0) {
-            // For every empty slot write the next empty
             for (uint64_t i = 0; i < free_ids_size - 1; i++) {
                 out.write((char*)&id_map[first_empty - 1].info.next_empty, sizeof(uint64_t));
                 first_empty = id_map[first_empty - 1].info.next_empty;
@@ -203,7 +190,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         return w_bytes;
     }
 
-    //! Serializes the data structure into the given ostream
     uint64_t serialize(std::ostream& out, sdsl::structure_tree_node* v = nullptr, std::string name = "") const {
         sdsl::structure_tree_node* child = sdsl::structure_tree::add_child(v, name, "dict_map");
         uint64_t written_bytes = 0;
@@ -214,7 +200,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         written_bytes += sdsl::write_member(free_ids_size, out, child, "free_ids_size");
         written_bytes += sdsl::write_member(first_empty, out, child, "first_empty");
         if (free_ids_size > 0) {
-            // For every empty slot write the next empty
             auto empty_ptr = first_empty;
             for (uint64_t i = 0; i < free_ids_size - 1; i++) {
                 out.write((char*)&id_map[empty_ptr - 1].info.next_empty, sizeof(uint64_t));
@@ -227,11 +212,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         return written_bytes;
     }
 
-    /**
-     * @brief Loads a serialized Dict Map from a stream of bytes
-     *
-     * @param in The in stream where the bytes are coming from
-     */
     void load(std::istream& in) {
         size_t map_size;
 
@@ -252,14 +232,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         }
     }
 
-    /**
-     * @brief Inserts a value into the structure.
-     * Assigns an ID and inserts it into the tree.
-     *
-     * @param val value being inserted
-     *
-     * @return The ID assigned to the inserted value
-     */
     uint64_t insert(const std::string& val) {
         uint64_t id;
         if (free_ids_size == 0) {
@@ -267,10 +239,8 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
             EmptyOrPFC data;
             data.info.pfc = root->insert(val, id, id_map);
             id_map.push_back(data);
-            // id_map.push_back({ .info.pfc = root->insert(val, id, id_map)});
         } else {
             id = first_empty;
-            // Last element on "Symbolic queue"
             if (free_ids_size == 1) {
                 last_empty = 0;
                 first_empty = 0;
@@ -284,12 +254,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         return id;
     }
 
-    /**
-     * @brief Get the ID associated to the value or insert it if its not in the mapping
-     *
-     * @param val value being searched or inserted
-     * @return uint64_t the id assigned to the value
-     */
     uint64_t get_or_insert(const std::string& val) {
         uint64_t id, found_id;
         std::tuple<uint64_t, PFC*> res;
@@ -307,7 +271,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
             res = root->get_or_insert(val, id, id_map);
             found_id = std::get<0>(res);
             if (found_id == id) {
-                // Last element on "Symbolic queue"
                 if (free_ids_size == 1) {
                     last_empty = 0;
                     first_empty = 0;
@@ -326,16 +289,8 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         return {this->get_or_insert(s), this->get_or_insert(p), this->get_or_insert(o)};
     }
 
-    /**
-     * @brief Deletes a value from the mapping
-     *
-     * @param val value being eliminated
-     *
-     * @return The ID of the eliminated value
-     */
     uint64_t eliminate(const std::string& val) {
         uint64_t elim_id = std::get<0>(root->eliminate(val, id_map));
-        // First in "Symbolic queue"
         if (free_ids_size == 0) {
             first_empty = elim_id;
             id_map[elim_id - 1].info.pfc = nullptr;
@@ -347,15 +302,9 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         return elim_id;
     }
 
-    /**
-     * @brief Deletes a value from the mapping
-     *
-     * @param id ID of the value being eliminated
-     */
     void eliminate(const uint64_t id) {
         id_map[id - 1].info.pfc->elim(id);
         id_map[id - 1].info.pfc = nullptr;
-        // First in "Symbolic queue"
         if (free_ids_size == 0) {
             first_empty = id;
         } else {
@@ -365,22 +314,10 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         free_ids_size++;
     }
 
-    /**
-     * @brief Search a value in the binary tree of the structure and get its ID
-     *
-     * @param val value being searched
-     * @return uint64_t ID associated to the value
-     */
     uint64_t locate(const std::string& val) {
         return root->search(val);
     }
 
-    /**
-     * @brief Search for an ID in the structure and get its corresponding value
-     *
-     * @param id the ID being searched
-     * @return std::string value associated to the ID
-     */
     std::string extract(uint64_t id) {
         assert(id > 0 && id - 1 < id_map.size());
         if (id_map[id - 1].ptr_str != 0) {
@@ -410,13 +347,7 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
     }
 };
 
-/**
- * @brief Class representing the node of the binary tree
- * in the dictionary mapping.
- *
- * @tparam MINSIZE The minimum words a PFC can have before being fused with its sibling
- * @tparam MAXSIZE The maximum words a PFC can have before splitting
- */
+// Binary tree node for dictionary mapping
 template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::node {
   public:
     node() {
@@ -494,12 +425,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
         return pfc->first_word();
     }
 
-    /**
-     * @brief Function that serializes the node data structure.
-     *
-     * @param out The out stream where the bytes are being written
-     * @return uint64_t The amount of bytes written
-     */
     uint64_t serialize(std::ostream& out) {
         uint64_t w_bytes = 0;
 
@@ -516,14 +441,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
         return w_bytes;
     }
 
-    /**
-     * @brief Loads a stream of bytes into a node. It also points
-     * every ID being stored in the leaf to that same leaf.
-     *
-     * @param in The in stream where the bytes are coming from
-     * @param id_map Reference to the vector that maps every ID to its corresponding PFC
-     * @return PFC* The pointer to the leftmost leaf in the node subtree
-     */
     PFC* load(std::istream& in, std::vector<EmptyOrPFC>& id_map) {
         size_t string_size;
         in.read((char*)&_is_leaf, sizeof(_is_leaf));
@@ -541,19 +458,10 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
         }
     }
 
-    /**
-     * @brief Inserts a value into the tree on its corresponding Plain Front Coding
-     * It assumes that the value being inserted is not part of the dictionary
-     *
-     * @param val value being inserted
-     * @param id ID assigned to that value
-     */
     PFC* insert(const std::string& val, const uint64_t& id, std::vector<EmptyOrPFC>& id_map) {
         if (is_leaf()) {
-            // Insert in PFC
             pfc->insert(val, id);
             if (pfc->size() > MAXSIZE) {
-                // Split PFC
                 std::tuple<std::string, uint64_t> res = pfc->split();
                 PFC* new_pfc = new PFC(std::get<0>(res), std::get<1>(res));
                 _is_leaf = false;
@@ -561,7 +469,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
                 left = new node(pfc);
                 pfc = new_pfc;
 
-                // Update ID mapping
                 for (uint64_t id : pfc->all_ids()) {
                     id_map[id - 1].info.pfc = pfc;
                 }
@@ -573,7 +480,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
             }
             return pfc;
         } else {
-            // Go to correct children
             if (val.compare(pfc->first_word()) > 0) {
                 return right->insert(val, id, id_map);
             } else {
@@ -582,20 +488,11 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
         }
     }
 
-    /**
-     * @brief Get the ID associated to the value or insert it if its not in the mapping
-     *
-     * @param val value being searched or inserted
-     * @param id  ID assigned to the value if its inserted
-     * @return std::tuple<uint64_t, PFC *> a pair containing the ID of the value and the PFC it was found/inserted
-     */
     std::tuple<uint64_t, PFC*> get_or_insert(const std::string& val, const uint64_t& id,
                                              std::vector<EmptyOrPFC>& id_map) {
         if (is_leaf()) {
-            // Search or insert in PFC
             uint64_t new_id = pfc->get_or_insert(val, id);
             if (pfc->size() > MAXSIZE) {
-                // Split PFC
                 std::tuple<std::string, uint64_t> res = pfc->split();
                 PFC* new_pfc = new PFC(std::get<0>(res), std::get<1>(res));
                 _is_leaf = false;
@@ -603,7 +500,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
                 left = new node(pfc);
                 pfc = new_pfc;
 
-                // Update ID mapping
                 for (uint64_t id : pfc->all_ids()) {
                     id_map[id - 1].info.pfc = pfc;
                 }
@@ -615,7 +511,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
             }
             return {new_id, pfc};
         } else {
-            // Go to correct children
             int r = val.compare(pfc->first_word());
             if (r == 0) {
                 uint64_t new_id = pfc->get_or_insert(val, id);
@@ -628,24 +523,14 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
         }
     }
 
-    /**
-     * @brief Find and delete the value given
-     *
-     * @param val value being deleted
-     * @return std::tuple<uint64_t, uint64_t> a pair containing
-     * the ID of the deleted value and the resulting size of the PFC it was stored in
-     */
     std::tuple<uint64_t, uint64_t> eliminate(const std::string& val, std::vector<EmptyOrPFC>& id_map) {
         if (is_leaf()) {
-            // Delete word in PFC
             return {pfc->elim(val), pfc->size()};
         } else {
             int r = val.compare(pfc->first_word());
             std::tuple<uint64_t, uint64_t> res;
             uint64_t child_size = MAXSIZE;
-            // Go to correct children
             if (r == 0) {
-                // Go to PFC
                 res = right->eliminate(val, id_map);
                 child_size = std::get<1>(res);
             } else if (r < 0) {
@@ -657,7 +542,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
             }
 
             if (child_size < MINSIZE) {
-                // Update ID mapping
                 for (uint64_t id : right->pfc->all_ids()) {
                     id_map[id - 1].info.pfc = left->pfc;
                 }
@@ -673,7 +557,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
                 delete left;
 
                 if (pfc->size() > MAXSIZE) {
-                    // Split PFC
                     std::tuple<std::string, uint64_t> split_res = pfc->split();
                     PFC* new_pfc = new PFC(std::get<0>(split_res), std::get<1>(split_res));
                     _is_leaf = false;
@@ -681,7 +564,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
                     left = new node(pfc);
                     pfc = new_pfc;
 
-                    // Update ID mapping
                     for (uint64_t id : pfc->all_ids()) {
                         id_map[id - 1].info.pfc = pfc;
                     }
@@ -692,12 +574,6 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map<MINSIZE, MAXSIZE>::
         }
     }
 
-    /**
-     * @brief Search a value in the Binary Tree
-     *
-     * @param val value being searched
-     * @return uint64_t ID associated to the value given
-     */
     uint64_t search(const std::string& val) {
         if (is_leaf()) {
             return pfc->locate(val);

@@ -127,9 +127,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     }
 
   public:
-    /*
-        Returns the key of the current position of the iterator
-    */
     const size_type& nfixed = m_nfixed;
 
     inline bool is_variable_subject(var_type var) {
@@ -214,25 +211,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         std::swap(m_redo, o.m_redo);
     }
 
-    /* void down(state_type state){
-         ++m_nfixed;
-         m_fixed[m_nfixed-1] = state;
-
-         if(m_nfixed == 1){
-             const auto* trie = m_ptr_index->get_trie(m_trie_i);
-             auto pos = m_status[m_nfixed].beg;
-             m_status[m_nfixed].it[0] =  trie->child(pos, 1, 1); //root -> gap = 1
-             trie = m_ptr_index->get_trie(m_trie_i+1);
-             m_status[m_nfixed].it[1] = trie->child(pos, 1, 0); //no root -> gap = 0
-         }else if (m_nfixed == 2){
-             const auto* trie = m_ptr_index->get_trie(m_trie_i);
-             auto pos = m_status[m_nfixed].beg;
-             //root -> gap = 1; level -> gap = nodes in first level
-             m_status[m_nfixed].it[m_status_i] = trie->child(pos , 1, m_status_i ? m_ptr_index->gaps[m_trie_i/2] : 1);
-         }
-         print_status();
-     }*/
-
     void down(state_type state) {
         ++m_nfixed;
         m_fixed[m_nfixed - 1] = state;
@@ -246,7 +224,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         } else if (m_nfixed == 2) {
             const auto* trie = m_ptr_index->get_trie(m_trie_i);
             auto pos = m_status[m_nfixed].beg;
-            // root -> gap = 1; level -> gap = nodes in first level
             m_status[m_nfixed].it[m_status_i] = trie->nodeselect(pos, m_status_i ? m_ptr_index->gaps[m_trie_i / 2] : 1);
         }
     }
@@ -255,7 +232,7 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         m_redo[m_nfixed] = true;
     }
 
-    void down(var_type var, value_type c) { // Go down in the trie
+    void down(var_type var, value_type c) {
         state_type state;
         if (is_variable_subject(var)) {
             state = s;
@@ -267,19 +244,16 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         down(state);
     };
 
-    // Reverses the intervals and variable weights. Also resets the current value.
-    void up(var_type var) { // Go up in the trie
+    void up(var_type var) {
         --m_nfixed;
     };
 
-    bool exists(state_type state, size_type c) { // Return the minimum in the range
-
+    bool exists(state_type state, size_type c) {
         choose_trie(state);
         const auto* trie = m_ptr_index->get_trie(m_trie_i);
 
         size_type beg, end;
         auto cnt = trie->children(parent());
-        // auto child = trie->child(parent(), 1)
         beg = trie->first_child(parent());
         end = beg + cnt - 1;
         auto p = trie->binary_search_seek(c, beg, end);
@@ -292,9 +266,7 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         return true;
     }
 
-    value_type leap(var_type var, size_type c = -1ULL) { // Return the minimum in the range
-        // If c=-1 we need to get the minimum value for the current level.
-
+    value_type leap(var_type var, size_type c = -1ULL) {
         state_type state = o;
         if (is_variable_subject(var)) {
             state = s;
@@ -304,13 +276,12 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         choose_trie(state);
         const auto* trie = m_ptr_index->get_trie(m_trie_i);
         size_type beg, end, it;
-        if (m_redo[m_nfixed]) { // First time of leap
+        if (m_redo[m_nfixed]) {
             auto cnt = trie->children(parent());
             beg = trie->first_child(parent());
             end = beg + cnt - 1;
             m_status[m_nfixed + 1].beg = beg;
             m_status[m_nfixed + 1].end = end;
-            // m_status[m_nfixed+1].it[0] = m_status[m_nfixed+1].it[1] = it;
             m_status[m_nfixed + 1].cnt = cnt;
             m_redo[m_nfixed] = false;
         } else {
@@ -320,13 +291,13 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         size_type value;
         if (c == -1ULL) {
             value = trie->seq[beg];
-            m_status[m_nfixed + 1].beg = beg; // First position in the sequence
+            m_status[m_nfixed + 1].beg = beg; // First position in sequence
         } else {
             const auto p = trie->binary_search_seek(c, beg, end);
             if (p.second > end)
                 return 0;
             value = p.first;
-            m_status[m_nfixed + 1].beg = p.second; // Position of the first value gt c
+            m_status[m_nfixed + 1].beg = p.second; // Position of first value gt c
         }
 
         return value;

@@ -63,7 +63,7 @@ template <class Trie> class cltj_index_spo_lite {
                     sdsl::util::init_support(m_succ_subj, &m_subjects);
                     sdsl::util::init_support(m_rank_subj, &m_subjects);
                 }
-                // if (i==2) predicates -> the values are contiguous
+                // Check contiguous predicates for POS (i == 2)
                 if (i == 2) {
                     for (size_type j = 0; j < m_gaps[1]; ++j) {
                         if (syms_root[j] != j + 1) {
@@ -186,11 +186,6 @@ template <class Trie> class cltj_index_spo_lite {
         written_bytes += m_succ_obj.serialize(out, child, "succ_objects");
         written_bytes += m_rank_subj.serialize(out, child, "rank_subjects");
         written_bytes += m_rank_obj.serialize(out, child, "rank_objects");
-        /*auto pos = sdsl::size_in_bytes(m_tries[2]);
-        auto pso = sdsl::size_in_bytes(m_tries[3]);
-        std::cout << "POS: " << pos << std::endl;
-        std::cout << "PSO: " << pso << std::endl;
-        std::cout << "POS + PSO: " << pos + pso << " bytes." << std::endl;*/
         sdsl::structure_tree::add_size(child, written_bytes);
         return written_bytes;
     }

@@ -57,7 +57,6 @@ class ltj_algorithm {
     typedef std::vector<std::pair<var_type, const_type>> tuple_type;
     typedef std::vector<std::string> tuple_str_type;
     typedef std::chrono::high_resolution_clock::time_point time_point_type;
-    // typedef ::util::results_collector<tuple_type> results_type;
 
   private:
     const std::vector<triple_pattern>* m_ptr_triple_patterns;
@@ -120,14 +119,14 @@ class ltj_algorithm {
                 throw std::invalid_argument("Repeated variables within a triple pattern are not supported");
             }
 
-            // Bulding iterators
+            // Build iterators
             m_iterators.emplace_back(ltj_iter_type(&triple, m_ptr_ring));
             if (m_iterators[i].is_empty()) {
                 m_is_empty = true;
                 return;
             }
 
-            // For each variable we add the pointers to its iterators
+            // For each variable add pointer to its iterator
             if (triple.o_is_variable()) {
                 add_var_to_iterator(triple.term_o.value, &(m_iterators[i]));
             }
@@ -179,15 +178,8 @@ class ltj_algorithm {
         std::swap(m_is_empty, o.m_is_empty);
     }
 
-    /**
-     *
-     * @param res               Results
-     * @param limit_results     Limit of results
-     * @param timeout_seconds   Timeout in seconds
-     */
     template <class results_type>
-    void join(/*vector<tuple_type> &res,*/
-              results_type& res, const size_type limit_results = 0, const size_type timeout_seconds = 0) {
+    void join(results_type& res, const size_type limit_results = 0, const size_type timeout_seconds = 0) {
         if (m_is_empty)
             return;
         time_point_type start = std::chrono::high_resolution_clock::now();
@@ -196,8 +188,7 @@ class ltj_algorithm {
     };
 
     template <class results_type>
-    void join_v2(/*vector<tuple_type> &res,*/
-                 results_type& res, const size_type limit_results = 0, const size_type timeout_seconds = 0) {
+    void join_v2(results_type& res, const size_type limit_results = 0, const size_type timeout_seconds = 0) {
         if (m_is_empty)
             return;
         time_point_type start = std::chrono::high_resolution_clock::now();
@@ -205,15 +196,8 @@ class ltj_algorithm {
         search_v2(0, t, res, start, limit_results, timeout_seconds);
     };
 
-    /**
-     *
-     * @param res               Results
-     * @param limit_results     Limit of results
-     * @param timeout_seconds   Timeout in seconds
-     */
     template <class results_type>
-    void join_str(/*vector<tuple_type> &res,*/
-                  results_type& res, const std::vector<bool>& in_p, dict::basic_map& dict_so, dict::basic_map& dict_p,
+    void join_str(results_type& res, const std::vector<bool>& in_p, dict::basic_map& dict_so, dict::basic_map& dict_p,
                   const size_type limit_results = 0, const size_type timeout_seconds = 0) {
         if (m_is_empty)
             return;
@@ -223,21 +207,12 @@ class ltj_algorithm {
         search_str(0, t, t_str, res, in_p, dict_so, dict_p, start, limit_results, timeout_seconds);
     };
 
-    /**
-     *
-     * @param j                 Index of the variable
-     * @param tuple             Tuple of the current search
-     * @param res               Results
-     * @param start             Initial time to check timeout
-     * @param limit_results     Limit of results
-     * @param timeout_seconds   Timeout in seconds
-     */
     template <class results_type>
     bool search_str(const size_type j, tuple_type& tuple, tuple_str_type& t_str, results_type& res,
                     const std::vector<bool>& in_p, dict::basic_map& dict_so, dict::basic_map& dict_p,
                     const time_point_type start, const size_type limit_results = 0,
                     const size_type timeout_seconds = 0) {
-        //(Optional) Check timeout
+        // Optional timeout check
         if (timeout_seconds > 0) {
             time_point_type stop = std::chrono::high_resolution_clock::now();
             auto sec = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
@@ -246,14 +221,12 @@ class ltj_algorithm {
             }
         }
 
-        //(Optional) Check limit
+        // Optional result limit check
         if (limit_results > 0 && res.size() == limit_results) {
             return false;
         }
 
         if (j == m_veo.size()) {
-            // Report results
-            // res.emplace_back(tuple);
             from_id_to_str(tuple, t_str, in_p, dict_so, dict_p);
             res.add(t_str);
         } else {
@@ -263,36 +236,36 @@ class ltj_algorithm {
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
                 auto results = itrs[0]->seek_all(x_j);
                 for (const auto& c : results) {
-                    // 1. Adding result to tuple
+                    // 1. Add result to tuple
                     tuple[j] = {x_j, c};
-                    // 2. Going down in the trie by setting x_j = c (\mu(t_i) in paper)
+                    // 2. Down in trie (x_j = c)
                     itrs[0]->down(x_j, c);
                     m_veo.down();
-                    // 2. Search with the next variable x_{j+1}
+                    // 3. Search with next variable x_{j+1}
                     ok = search_str(j + 1, tuple, t_str, res, in_p, dict_so, dict_p, start, limit_results,
                                     timeout_seconds);
                     if (!ok)
                         return false;
-                    // 4. Going up in the trie by removing x_j = c
+                    // 4. Up in trie
                     itrs[0]->up(x_j);
                     m_veo.up();
                 }
             } else {
                 value_type c = seek(x_j);
-                while (c != 0) { // If empty c=0
-                    // 1. Adding result to tuple
+                while (c != 0) {
+                    // 1. Add result to tuple
                     tuple[j] = {x_j, c};
-                    // 2. Going down in the tries by setting x_j = c (\mu(t_i) in paper)
+                    // 2. Down in tries (x_j = c)
                     for (ltj_iter_type* iter : itrs) {
                         iter->down(x_j, c);
                     }
                     m_veo.down();
-                    // 3. Search with the next variable x_{j+1}
+                    // 3. Search with next variable x_{j+1}
                     ok = search_str(j + 1, tuple, t_str, res, in_p, dict_so, dict_p, start, limit_results,
                                     timeout_seconds);
                     if (!ok)
                         return false;
-                    // 4. Going up in the tries by removing x_j = c
+                    // 4. Up in tries
                     for (ltj_iter_type* iter : itrs) {
                         iter->up(x_j);
                     }
@@ -306,19 +279,10 @@ class ltj_algorithm {
         return true;
     };
 
-    /**
-     *
-     * @param j                 Index of the variable
-     * @param tuple             Tuple of the current search
-     * @param res               Results
-     * @param start             Initial time to check timeout
-     * @param limit_results     Limit of results
-     * @param timeout_seconds   Timeout in seconds
-     */
     template <class results_type>
     bool search(const size_type j, tuple_type& tuple, results_type& res, const time_point_type start,
                 const size_type limit_results = 0, const size_type timeout_seconds = 0) {
-        //(Optional) Check timeout
+        // Optional timeout check
         if (timeout_seconds > 0) {
             time_point_type stop = std::chrono::high_resolution_clock::now();
             auto sec = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
@@ -327,14 +291,12 @@ class ltj_algorithm {
             }
         }
 
-        //(Optional) Check limit
+        // Optional result limit check
         if (limit_results > 0 && res.size() == limit_results) {
             return false;
         }
 
         if (j == m_veo.size()) {
-            // Report results
-            // res.emplace_back(tuple);
             res.add(tuple);
 #if EXPT_TIME_SOL
             if (res.size() % 1000 == 0) {
@@ -343,11 +305,6 @@ class ltj_algorithm {
                 std::cerr << res.size() << ";" << sec << std::endl;
             }
 #endif
-            /*cout << "Add result" << endl;
-            for(const auto &dat : tuple){
-                cout << "{" << (uint64_t) dat.first << "=" << dat.second << "} ";
-            }
-            cout << endl;*/
         } else {
             var_type x_j = m_veo.next();
             std::vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
@@ -355,34 +312,34 @@ class ltj_algorithm {
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
                 auto results = itrs[0]->seek_all(x_j);
                 for (const auto& c : results) {
-                    // 1. Adding result to tuple
+                    // 1. Add result to tuple
                     tuple[j] = {x_j, c};
-                    // 2. Going down in the trie by setting x_j = c (\mu(t_i) in paper)
+                    // 2. Down in trie (x_j = c)
                     itrs[0]->down(x_j, c);
                     m_veo.down();
-                    // 2. Search with the next variable x_{j+1}
+                    // 3. Search with next variable x_{j+1}
                     ok = search(j + 1, tuple, res, start, limit_results, timeout_seconds);
                     if (!ok)
                         return false;
-                    // 4. Going up in the trie by removing x_j = c
+                    // 4. Up in trie
                     itrs[0]->up(x_j);
                     m_veo.up();
                 }
             } else {
                 value_type c = seek(x_j);
-                while (c != 0) { // If empty c=0
-                    // 1. Adding result to tuple
+                while (c != 0) {
+                    // 1. Add result to tuple
                     tuple[j] = {x_j, c};
-                    // 2. Going down in the tries by setting x_j = c (\mu(t_i) in paper)
+                    // 2. Down in tries (x_j = c)
                     for (ltj_iter_type* iter : itrs) {
                         iter->down(x_j, c);
                     }
                     m_veo.down();
-                    // 3. Search with the next variable x_{j+1}
+                    // 3. Search with next variable x_{j+1}
                     ok = search(j + 1, tuple, res, start, limit_results, timeout_seconds);
                     if (!ok)
                         return false;
-                    // 4. Going up in the tries by removing x_j = c
+                    // 4. Up in tries
                     for (ltj_iter_type* iter : itrs) {
                         iter->up(x_j);
                     }
@@ -400,19 +357,10 @@ class ltj_algorithm {
         return iter1->interval_length() < iter2->interval_length();
     }
 
-    /**
-     *
-     * @param j                 Index of the variable
-     * @param tuple             Tuple of the current search
-     * @param res               Results
-     * @param start             Initial time to check timeout
-     * @param limit_results     Limit of results
-     * @param timeout_seconds   Timeout in seconds
-     */
     template <class results_type>
     bool search_v2(const size_type j, tuple_type& tuple, results_type& res, const time_point_type start,
                    const size_type limit_results = 0, const size_type timeout_seconds = 0) {
-        //(Optional) Check timeout
+        // Optional timeout check
         if (timeout_seconds > 0) {
             time_point_type stop = std::chrono::high_resolution_clock::now();
             auto sec = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
@@ -421,14 +369,12 @@ class ltj_algorithm {
             }
         }
 
-        //(Optional) Check limit
+        // Optional result limit check
         if (limit_results > 0 && res.size() == limit_results) {
             return false;
         }
 
         if (j == m_veo.size()) {
-            // Report results
-            // res.emplace_back(tuple);
             res.add(tuple);
 #if EXPT_TIME_SOL
             if (res.size() % 1000 == 0) {
@@ -437,11 +383,6 @@ class ltj_algorithm {
                 std::cerr << res.size() << ";" << sec << std::endl;
             }
 #endif
-            /*cout << "Add result" << endl;
-            for(const auto &dat : tuple){
-                cout << "{" << (uint64_t) dat.first << "=" << dat.second << "} ";
-            }
-            cout << endl;*/
         } else {
             var_type x_j = m_veo.next();
             std::vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
@@ -449,38 +390,38 @@ class ltj_algorithm {
             if (itrs.size() == 1 && itrs[0]->in_last_level()) { // Lonely variables
                 auto results = itrs[0]->seek_all(x_j);
                 for (const auto& c : results) {
-                    // 1. Adding result to tuple
+                    // 1. Add result to tuple
                     tuple[j] = {x_j, c};
-                    // 2. Going down in the trie by setting x_j = c (\mu(t_i) in paper)
+                    // 2. Down in trie (x_j = c)
                     itrs[0]->down(x_j, c);
                     m_veo.down();
-                    // 2. Search with the next variable x_{j+1}
+                    // 3. Search with next variable x_{j+1}
                     ok = search_v2(j + 1, tuple, res, start, limit_results, timeout_seconds);
                     if (!ok)
                         return false;
-                    // 4. Going up in the trie by removing x_j = c
+                    // 4. Up in trie
                     itrs[0]->up(x_j);
                     m_veo.up();
                 }
             } else {
-                std::vector<ltj_iter_type*> sorted_itrs = itrs; // copy iterators to sort them by interval length
+                std::vector<ltj_iter_type*> sorted_itrs = itrs; // copy iterators to sort by interval length
                 std::sort(sorted_itrs.begin(), sorted_itrs.end(), [x_j](ltj_iter_type* iter1, ltj_iter_type* iter2) {
                     return iter1->interval_length(x_j) < iter2->interval_length(x_j);
                 });
                 value_type c = seek(sorted_itrs, x_j);
-                while (c != 0) { // If empty c=0
-                    // 1. Adding result to tuple
+                while (c != 0) {
+                    // 1. Add result to tuple
                     tuple[j] = {x_j, c};
-                    // 2. Going down in the tries by setting x_j = c (\mu(t_i) in paper)
+                    // 2. Down in tries (x_j = c)
                     for (ltj_iter_type* iter : sorted_itrs) {
                         iter->down(x_j, c);
                     }
                     m_veo.down();
-                    // 3. Search with the next variable x_{j+1}
+                    // 3. Search with next variable x_{j+1}
                     ok = search_v2(j + 1, tuple, res, start, limit_results, timeout_seconds);
                     if (!ok)
                         return false;
-                    // 4. Going up in the tries by removing x_j = c
+                    // 4. Up in tries
                     for (ltj_iter_type* iter : sorted_itrs) {
                         iter->up(x_j);
                     }
@@ -493,14 +434,6 @@ class ltj_algorithm {
         }
         return true;
     };
-
-    /**
-     *
-     * @param x_j   Variable
-     * @param c     Constant. If it is unknown the value is -1
-     * @return      The next constant that matches the intersection between the triples of x_j.
-     *              If the intersection is empty, it returns 0.
-     */
 
     value_type seek(const var_type x_j, value_type c = -1) {
         std::vector<ltj_iter_type*>& itrs = m_var_to_iterators[x_j];
@@ -526,26 +459,7 @@ class ltj_algorithm {
         }
     }
 
-    /*value_type seek(std::vector<ltj_iter_type*>& itrs, const var_type x_j, value_type c=-1) {
-        value_type c_i = 0, i = 0;
-        while (i < itrs.size()){
-            //Compute leap for each triple that contains x_j
-            c_i = (c == -1) ? itrs[i]->leap(x_j) : itrs[i]->leap(x_j, c);
-            if(c_i == 0) {
-                for(auto &itr : itrs){
-                    itr->leap_done();
-                }
-                return 0; //Empty intersection
-            }
-            i = (i == 0 || c_i == c) ? i + 1 : 0;
-            c = c_i;
-        }
-        return c_i;
-    }*/
-
-    /**
-     * Seek avoiding recomputing the iterators that have already matched
-     */
+    // Seek avoiding recomputing iterators that have already matched
     value_type seek(std::vector<ltj_iter_type*>& itrs, const var_type x_j, value_type c = -1) {
         value_type c_i = (c == -1) ? itrs[0]->leap(x_j) : itrs[0]->leap(x_j, c);
         if (c_i == 0) {

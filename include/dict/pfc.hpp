@@ -29,10 +29,7 @@
 namespace dict {
 class PFC;
 
-/*
- * Union type to represent a pointer to a PFC
- * or the next ID that its free in the array.
- */
+// Pointer to a PFC bucket or next free ID in the free list.
 struct EmptyOrPFC {
     union {
         PFC* pfc;
@@ -41,13 +38,7 @@ struct EmptyOrPFC {
     uint64_t ptr_str = 0; // 0 => no cached string
 };
 
-/**
- * @brief Class implementing a Plain Front Coding bucket
- * It accepts IDs of 64 bits except for 0
- * The 0 char is a reserved symbol for this representation
- * The structure is:
- *  ID1 String1 ID2 LCP String2 ID3 LCP String3 ...
- */
+// Plain Front Coding (PFC) bucket.
 class PFC {
 
   public:
@@ -60,12 +51,6 @@ class PFC {
         current_size = o->current_size;
     }
 
-    /**
-     * @brief Function that serializes the data structure.
-     *
-     * @param out The out stream where the bytes are being written
-     * @return uint64_t The amount of bytes written
-     */
     uint64_t serialize(std::ostream& out) {
         uint64_t w_bytes = 0;
         out.write((char*)&current_size, sizeof(current_size));
@@ -78,11 +63,6 @@ class PFC {
         return w_bytes;
     }
 
-    /**
-     * @brief Loads a serialized PFC from a stream of bytes
-     *
-     * @param in The in stream where the bytes are coming from
-     */
     void load(std::istream& in) {
         size_t string_size;
         in.read((char*)&current_size, sizeof(current_size));
@@ -91,13 +71,6 @@ class PFC {
         in.read((char*)&(text_string[0]), string_size);
     }
 
-    /**
-     * @brief Loads a PFC from serialized bytes and points every ID
-     * stored in the data structure to itself
-     *
-     * @param in The in stream where the bytes are coming from
-     * @param id_map A vector of PFC pointers to map the IDs
-     */
     void load(std::istream& in, std::vector<EmptyOrPFC>& id_map) {
         size_t string_size;
         in.read((char*)&current_size, sizeof(current_size));
@@ -113,7 +86,7 @@ class PFC {
         index = text_string.find_first_of('\0', index) + 1;
         id_map[curr_id - 1].info.pfc = this;
 
-        // Go through the PFC loading the ID map
+        // Populate ID map
         while (index < text_string.size()) {
             curr_id = decode_number(index);
             decode_number(index);
@@ -122,19 +95,11 @@ class PFC {
         }
     }
 
-    /**
-     * @brief Insert a new word with its corresponding ID
-     * Preserves the order in the PFC
-     *
-     * @param s the string being inserted
-     * @param id the id corresponding to the string
-     */
     void insert(const std::string& s, uint64_t id) {
         uint64_t index = 0, curr_index = 0;
         std::string prev = "\0", curr = "\0";
         uint64_t curr_id = 0;
 
-        // Inserting on an empty PFC
         if (text_string.size() == 0) {
             text_string += encode_number(id) + s + '\0';
             current_size++;
@@ -154,9 +119,8 @@ class PFC {
 
         int comp = s.compare(curr);
 
-        // Different cases of insertion
         if (prev == "\0" && comp < 0) {
-            // Insert at the front of the PFC
+            // Insert at the front
             std::string r = encode_number(id);
             r += s + '\0';
             uint64_t lcp = longest_common_prefix(s, curr, std::min(s.size(), curr.size()));
@@ -164,11 +128,11 @@ class PFC {
             std::string p = encode_number(curr_id) + encode_number(lcp) + curr.substr(lcp) + '\0';
             text_string.insert(0, r + p);
         } else if (index >= text_string.size() && comp > 0) {
-            // Insert at the end of the PFC
+            // Insert at the end
             uint64_t lcp = longest_common_prefix(s, curr, std::min(s.size(), curr.size()));
             text_string += encode_number(id) + encode_number(lcp) + s.substr(lcp) + '\0';
         } else {
-            // Insert and update the next one
+            // Insert in the middle and update next entry
             uint64_t lcp_prev = longest_common_prefix(prev, s, std::min(s.size(), prev.size()));
             uint64_t lcp_after = longest_common_prefix(s, curr, std::min(s.size(), curr.size()));
             text_string.erase(curr_index, index - curr_index);
@@ -180,16 +144,7 @@ class PFC {
         current_size++;
     }
 
-    /**
-     * @brief Appends a new word with its corresponding ID
-     * PRE: Inserts in the correct position, preserving the order in the PFC
-     *
-     * @param s the string being inserted
-     * @param id the id corresponding to the string
-     *
-     */
     void append(const std::string& s, uint64_t id, std::string& prev) {
-        // Inserting on an empty PFC
         if (text_string.empty()) {
             text_string += encode_number(id) + s + '\0';
             current_size++;
@@ -201,20 +156,11 @@ class PFC {
         current_size++;
     }
 
-    /**
-     * @brief Get the ID of the given string
-     * If its not found then insert it with the given ID
-     *
-     * @param s the string being searched or inserted
-     * @param id the ID assigned to the string if its not in the PFC
-     * @return uint64_t The ID of the string
-     */
     uint64_t get_or_insert(const std::string& s, uint64_t id) {
         uint64_t index = 0, curr_index = 0;
         std::string prev = "\0", curr = "\0";
         uint64_t curr_id = 0;
 
-        // Inserting on an empty PFC
         if (text_string.size() == 0) {
             text_string += encode_number(id) + s + '\0';
             current_size++;
@@ -234,14 +180,12 @@ class PFC {
 
         int comp = s.compare(curr);
 
-        // Found the string
         if (comp == 0) {
             return curr_id;
         }
 
-        // If not found then insert
         if (prev == "\0" && comp < 0) {
-            // Insert at the front of the PFC
+            // Insert at the front
             std::string r = encode_number(id);
             r += s + '\0';
             uint64_t lcp = longest_common_prefix(s, curr, std::min(s.size(), curr.size()));
@@ -249,11 +193,11 @@ class PFC {
             std::string p = encode_number(curr_id) + encode_number(lcp) + curr.substr(lcp) + '\0';
             text_string.insert(0, r + p);
         } else if (index >= text_string.size() && comp > 0) {
-            // Insert at the end of the PFC
+            // Insert at the end
             uint64_t lcp = longest_common_prefix(s, curr, std::min(s.size(), curr.size()));
             text_string += encode_number(id) + encode_number(lcp) + s.substr(lcp) + '\0';
         } else {
-            // Insert and update the next one
+            // Insert in the middle and update next entry
             uint64_t lcp_prev = longest_common_prefix(prev, s, std::min(s.size(), prev.size()));
             uint64_t lcp_after = longest_common_prefix(s, curr, std::min(s.size(), curr.size()));
             text_string.erase(curr_index, index - curr_index);
@@ -266,19 +210,11 @@ class PFC {
         return id;
     }
 
-    /**
-     * @brief Search the string in the PFC and return its ID
-     * If its not found it throws an invalid_argument error
-     *
-     * @param s The string bieng searched
-     * @return bool, uint64_t A flag that indicates if s exists and its ID, in that case
-     */
     uint64_t locate(const std::string& s) {
         uint64_t index = 0;
         std::string prev, curr;
         uint64_t curr_id;
 
-        // Linear search
         curr_id = decode_number(index);
         read_string(index, curr);
         prev = curr;
@@ -299,19 +235,11 @@ class PFC {
         return 0;
     }
 
-    /**
-     * @brief Search a string with the given ID
-     * If its not found it throws an invalid_argument error
-     *
-     * @param i The ID of the string
-     * @return std::string The found string corresponding to the ID
-     */
     std::string extract(uint64_t i) {
         uint64_t index = 0;
         std::string prev, curr;
         uint64_t curr_id;
 
-        // Linear search
         curr_id = decode_number(index);
         read_string(index, curr);
         prev = curr;
@@ -332,12 +260,6 @@ class PFC {
         throw std::invalid_argument("ID is not asociated to any string in Plain Front Coding");
     }
 
-    /**
-     * @brief Delete a string from the PFC
-     *
-     * @param s The string being deleted
-     * @return uint64_t The ID of the string that was deleted
-     */
     uint64_t elim(const std::string& s) {
         uint64_t index = 0, curr_index = 0;
         std::string prev = "\0", curr = "\0";
@@ -369,7 +291,7 @@ class PFC {
             text_string.erase(0, index);
             text_string.insert(0, next);
         } else {
-            // Delete and update the next one
+            // Delete and update next entry
             uint64_t next_id = decode_number(index);
             uint64_t lcp_next = decode_number(index);
             std::string next;
@@ -384,11 +306,6 @@ class PFC {
         return curr_id;
     }
 
-    /**
-     * @brief Delete a string from the PFC. Search it by ID.
-     *
-     * @param id The ID of the string being deleted
-     */
     void elim(const uint64_t& id) {
         uint64_t index = 0, curr_index = 0;
         std::string prev = "\0", curr = "\0";
@@ -420,7 +337,7 @@ class PFC {
             text_string.erase(0, index);
             text_string.insert(0, next);
         } else {
-            // Delete and update the next one
+            // Delete and update next entry
             uint64_t next_id = decode_number(index);
             uint64_t lcp = decode_number(index);
             std::string next;
@@ -434,13 +351,7 @@ class PFC {
         current_size--;
     }
 
-    /**
-     * @brief Splits the PFC into two PFCs. The first half corresponds
-     * to itself and the second half to a new PFC.
-     *
-     * @return std::tuple<std::string, uint64_t, std::string> A triple containing:
-     *  (The string corresponding to the second half, The size of the second half, The first word of the second half)
-     */
+    // Splits PFC into two halves, returning second half string and size
     std::tuple<std::string, uint64_t> split() {
         uint64_t index = 0, counter = 1;
         uint64_t middle = current_size / 2;
@@ -449,7 +360,6 @@ class PFC {
         decode_number(index);
         read_string(index, curr);
 
-        // Get to the middle of the PFC
         while (counter < middle) {
             prev = curr;
             decode_number(index);
@@ -475,14 +385,6 @@ class PFC {
         return response;
     }
 
-    /**
-     * @brief Fuses this PFC into another.
-     * This function assumes that this instance of the PFC is the smaller one
-     * and the given half is the bigger one.
-     *
-     * @param new_half The string of the othe PFC
-     * @param new_words_counter The amount of words stored in the given PFC
-     */
     void fuse(std::string& new_half, uint64_t new_words_counter) {
         uint64_t index = 0;
         std::string prev = "\0", curr = "\0";
@@ -490,7 +392,6 @@ class PFC {
         decode_number(index);
         read_string(index, curr);
 
-        // Find the last string
         while (index < text_string.size()) {
             prev = curr;
             decode_number(index);
@@ -508,11 +409,6 @@ class PFC {
         current_size += new_words_counter;
     }
 
-    /**
-     * @brief Gets all the IDs stored in the PFC
-     *
-     * @return std::vector<uint64_t> Vector with all the IDS stored in the PFC
-     */
     std::vector<uint64_t> all_ids() {
         uint64_t index = 0;
         std::vector<uint64_t> ids;
@@ -551,13 +447,6 @@ class PFC {
     uint64_t current_size;   // Amount of words stored in the PFC
     std::string text_string; // The actual bytes of the PFC
 
-    /**
-     * @brief Reads the string at position *index in the PFC
-     * Moves the index to the end of the encoded string
-     *
-     * @param index pointer of the index being used
-     * @return std::string The read string
-     */
     std::string read_string(uint64_t& index) {
         uint64_t new_index = text_string.find_first_of('\0', index);
         std::string current = text_string.substr(index, new_index - index);
@@ -565,45 +454,18 @@ class PFC {
         return current;
     }
 
-    /**
-     * @brief Reads the string at position *index in the PFC
-     * and stores the result in the container
-     * Moves the index to the end of the encoded string
-     *
-     * @param index pointer of the index being used
-     * @param container string where the result is stored
-     */
     void read_string(uint64_t& index, std::string& container) {
         uint64_t new_index = text_string.find_first_of('\0', index);
         container = text_string.substr(index, new_index - index);
         index = new_index + 1;
     }
 
-    /**
-     * @brief Reads the string at position *index in the PFC
-     * and constructs the entirety of the string to store it
-     * in the container
-     * Moves the index to the end of the encoded string
-     *
-     * @param index pointer of the index being used
-     * @param container string where the result is stored
-     * @param prev the previous string
-     * @param lcp the least common prefix between prev and container
-     */
     void read_string(uint64_t& index, std::string& container, const std::string& prev, const uint64_t& lcp) {
         uint64_t new_index = text_string.find_first_of('\0', index);
         container = prev.substr(0, lcp) + text_string.substr(index, new_index - index);
         index = new_index + 1;
     }
 
-    /**
-     * @brief Reads the string at position *index in the target string of bytes
-     * Moves the index to the end of the encoded string
-     *
-     * @param target the string of bytes being read
-     * @param index pointer of the index being used
-     * @return std::string the read string
-     */
     std::string read_string(const std::string& target, uint64_t& index) {
         uint64_t new_index = target.find_first_of('\0', index);
         std::string current = target.substr(index, new_index - index);
@@ -611,18 +473,6 @@ class PFC {
         return current;
     }
 
-    /**
-     * @brief Reads the string at position *index in the target string of bytes
-     * and constructs the entirety of the string to store it
-     * in the container
-     * Moves the index to the end of the encoded string
-     *
-     * @param target the string of bytes being read
-     * @param index pointer of the index being used
-     * @param container string where the result is stored
-     * @param prev the previous string
-     * @param lcp the least common prefix between prev and container
-     */
     void read_string(const std::string& target, uint64_t& index, std::string& container, const std::string& prev,
                      const uint64_t& lcp) {
         uint64_t new_index = target.find_first_of('\0', index);
@@ -630,34 +480,19 @@ class PFC {
         index = new_index + 1;
     }
 
-    /**
-     * @brief Encodes a number in the PFC
-     *
-     * @param n the number being encoded
-     * @return std::string the encoded number
-     */
     std::string encode_number(uint64_t n) {
         std::string s = "";
 
-        // Encode the first 7 bits of the number until its size is 7 bits
         while (n > 127) {
             s += (u_char)(n & 127);
             n >>= 7;
         }
 
-        // The last 7 bits encode it with a 1 in front
         s += (u_char)(n | 0x80);
 
         return s;
     }
 
-    /**
-     * @brief Decodes the number at position *index of the PFC
-     * Moves the index to the end of the encoded number
-     *
-     * @param index The pointer to the index being used
-     * @return uint64_t the decoded number
-     */
     uint64_t decode_number(uint64_t& index) {
         uint64_t n = 0;
         uint64_t shift = 0;
@@ -674,14 +509,6 @@ class PFC {
         return n;
     }
 
-    /**
-     * @brief Decodes the number at position *index of the s string
-     * Moves the index to the end of the encoded number
-     *
-     * @param s the target string being read
-     * @param index pointer to the index being used
-     * @return uint64_t the decoded number
-     */
     uint64_t decode_number(const std::string& s, uint64_t& index) {
         uint64_t n = 0;
         uint64_t shift = 0;
@@ -698,14 +525,6 @@ class PFC {
         return n;
     }
 
-    /**
-     * @brief Calculates the length of the longest common prefix between two strings
-     *
-     * @param s1 string being compared
-     * @param s2 string being compared
-     * @param max_length the maximum length between the size of both strings
-     * @return uint64_t the length of the longest common prefix
-     */
     uint64_t longest_common_prefix(const std::string& s1, const std::string& s2, size_t max_length) {
         uint64_t index = 0;
         while (index < max_length && (s1[index] == s2[index]))

@@ -36,7 +36,7 @@ class cltj_ids {
         std::ifstream ifs(dataset);
         std::cout << "============================================================" << std::endl;
         std::cout << "Reading data... " << std::flush;
-        // STEP1: read the data
+        // 1. Read data
         uint32_t s, p, o;
         cltj::spo_triple spo;
         auto start = std::chrono::high_resolution_clock::now();
@@ -57,7 +57,7 @@ class cltj_ids {
 
         size_type size_data = 3 * D.size() * sizeof(::uint32_t);
 
-        // STEP2: Build index
+        // 2. Build index
         std::cout << "Building index... " << std::flush;
         start = std::chrono::high_resolution_clock::now();
         m_index = index_type(D);

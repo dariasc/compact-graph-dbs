@@ -90,10 +90,7 @@ class compact_trie {
         sdsl::util::swap_support(m_select0, o.m_select0, &m_bv, &o.m_bv);
     }
 
-    /*
-        Receives index of current node and the child that is required
-        Returns index of the nth child of current node
-    */
+    // Returns index of the nth child of current node
     inline size_type child(uint32_t it, uint32_t n, uint32_t gap = 1) const {
         return m_select0(it + gap + n);
     }
@@ -102,10 +99,7 @@ class compact_trie {
         return child(it, 1, gap);
     }
 
-    /*
-        Receives index of node whos children we want to count
-        Returns how many children said node has
-    */
+    // Returns child count of given node
     size_type children(size_type i) const {
         return m_succ0(i + 1) - i;
     }
@@ -136,7 +130,6 @@ class compact_trie {
         std::cout << std::endl;
     }
 
-    //! Serializes the data structure into the given ostream
     size_type serialize(std::ostream& out, sdsl::structure_tree_node* v = nullptr, std::string name = "") const {
         sdsl::structure_tree_node* child = sdsl::structure_tree::add_child(v, name, sdsl::util::class_name(*this));
         size_type written_bytes = 0;

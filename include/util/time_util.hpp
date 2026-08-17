@@ -49,10 +49,6 @@ template <uint64_t ratio = 1> static double duration_cast(uint64_t value) {
 class user {
 
   public:
-    /***
-     * User time in microseconds
-     * @return the user time in microseconds
-     */
     static uint64_t now() {
         struct rusage r_usage;
         getrusage(RUSAGE_SELF, &r_usage);
@@ -63,10 +59,6 @@ class user {
 class system {
 
   public:
-    /***
-     * Sys time in microseconds
-     * @return the system time in microseconds
-     */
     static uint64_t now() {
         struct rusage r_usage;
         getrusage(RUSAGE_SELF, &r_usage);
@@ -82,10 +74,7 @@ class usage {
         uint64_t system;
         uint64_t elapsed;
     } usage_type;
-    /***
-     * Sys time in microseconds
-     * @return the system time in microseconds
-     */
+
     static usage_type now() {
         struct rusage r_usage;
         getrusage(RUSAGE_SELF, &r_usage);

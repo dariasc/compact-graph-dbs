@@ -41,7 +41,7 @@ class cltj_rdf {
 
         std::cout << "============================================================" << std::endl;
         std::cout << "Reading data and mapping... " << std::flush;
-        // STEP1: mapping for bulk construction
+        // 1. Read data and map symbols for bulk construction
         auto start = std::chrono::high_resolution_clock::now();
         do {
             std::getline(ifs, line);
@@ -75,11 +75,7 @@ class cltj_rdf {
 
         size_type size_data = 3 * D.size() * sizeof(::uint32_t);
 
-        /*for(const auto t : D) {
-            std::cout << t[0] << " " << t[1] << " " << t[2] << std::endl;
-        }*/
-
-        // STEP2: Build dictionaries
+        // 2. Build dictionaries
         std::cout << "Building dictionaries... " << std::flush;
         start = std::chrono::high_resolution_clock::now();
         m_dict_so = dict::basic_map(map_so);
@@ -88,7 +84,7 @@ class cltj_rdf {
         secs = std::chrono::duration_cast<std::chrono::seconds>(stop - start).count();
         std::cout << "done. [" << secs << " secs. ]" << std::endl;
 
-        // STEP2: Build index
+        // 3. Build index
         std::cout << "Building index... " << std::flush;
         start = std::chrono::high_resolution_clock::now();
         m_index = index_type(D);
@@ -135,7 +131,7 @@ class cltj_rdf {
         algorithm_type ltj(&query, &m_index);
         ltj.join_str(res, var_in_p, m_dict_so, m_dict_p, limit, timeout_seconds);
 
-        m_dict_p.reset_cache(); // TODO: ao mellor hai que mellorar isto
+        m_dict_p.reset_cache(); // TODO: evaluate cache reset performance
         m_dict_so.reset_cache();
         return true;
     }

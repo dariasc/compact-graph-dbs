@@ -140,7 +140,6 @@ struct build_args {
     std::string tries = "partial";
 };
 
-// print build_args
 void print(build_args& ba) {
     std::cout << BLUE << "CLTJ RDF Version" << std::endl;
     std::cout << GREEN << "file= " << ba.file << std::endl;
@@ -165,10 +164,7 @@ void print(run_args& ra) {
     std::cout << "veo=" << ra.veo << RESET << std::endl << std::endl;
 }
 
-// function to parse the command line arguments
-// this function will return a struct with the parsed arguments
-// the parse string is the following:
-//   <exec> <file> <index> [tries]
+// Args: <exec> <file> <index> [tries]
 build_args parse_build_args(int argc, char** argv) {
     build_args args;
     args.file = argv[2];
@@ -179,10 +175,7 @@ build_args parse_build_args(int argc, char** argv) {
     return args;
 }
 
-// function to parse the command line arguments
-// this function will return a struct with the parsed arguments
-// the parse string is the following:
-//  <exec> <index> [print] [limit] [timeout] [veo]
+// Args: <exec> <index> [print] [limit] [timeout] [veo]
 run_args parse_run_args(int argc, char** argv) {
     run_args args;
     args.index = argv[2];

@@ -44,15 +44,6 @@ template <class Trie> class cltj_index_metatrie {
     const std::array<size_type, 3>& gaps = m_gaps;
     cltj_index_metatrie() = default;
 
-    /*cltj_index_metatrie(vector<spo_triple> &D) {
-        m_tries[0] = create_full_trie(D, 0);  // trie for SPO
-        m_tries[1] = create_partial_trie(D, 1); // trie for SOP
-            m_tries[2] = create_full_trie(D, 2);  // trie for POS
-            m_tries[3] = create_partial_trie(D, 3); // trie for PSO
-            m_tries[4] = create_full_trie(D, 4);  // trie for OSP
-            m_tries[5] = create_partial_trie(D, 5); // trie for OPS
-    }*/
-
     cltj_index_metatrie(std::vector<spo_triple>& D) {
         for (size_type i = 0; i < 6; ++i) {
             std::sort(D.begin(), D.end(), comparator_order(i));
@@ -71,7 +62,7 @@ template <class Trie> class cltj_index_metatrie {
                     sdsl::util::init_support(m_succ_subj, &m_subjects);
                     sdsl::util::init_support(m_rank_subj, &m_subjects);
                 }
-                // if (i==2) predicates -> the values are contiguous
+                // Check contiguous predicates for POS (i == 2)
                 if (i == 2) {
                     for (size_type j = 0; j < m_gaps[1]; ++j) {
                         if (syms_root[j] != j + 1) {
@@ -194,11 +185,6 @@ template <class Trie> class cltj_index_metatrie {
         written_bytes += m_succ_obj.serialize(out, child, "succ_objects");
         written_bytes += m_rank_subj.serialize(out, child, "rank_subjects");
         written_bytes += m_rank_obj.serialize(out, child, "rank_objects");
-        /*auto pos = sdsl::size_in_bytes(m_tries[2]);
-        auto pso = sdsl::size_in_bytes(m_tries[3]);
-        std::cout << "POS: " << pos << std::endl;
-        std::cout << "PSO: " << pso << std::endl;
-        std::cout << "POS + PSO: " << pos + pso << " bytes." << std::endl;*/
         sdsl::structure_tree::add_size(child, written_bytes);
         return written_bytes;
     }
@@ -220,7 +206,6 @@ template <class Trie> class cltj_index_metatrie {
 };
 
 typedef cltj::cltj_index_metatrie<cltj::compact_trie> compact_ltj_metatrie;
-// typedef cltj::cltj_index_metatrie<cltj::uncompact_trie_v2> uncompact_ltj;
 
 } // namespace cltj
 

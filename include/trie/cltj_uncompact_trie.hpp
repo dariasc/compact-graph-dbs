@@ -78,34 +78,26 @@ class uncompact_trie {
         std::swap(m_seq, o.m_seq);
     }
 
-    /*
-        Receives index of node in ptr vector
-        Returns index of child in ptr vector
-    */
+    // Returns index of child in ptr vector
     inline size_type child(uint32_t it, uint32_t n, uint32_t gap = 1) const {
         if (gap == 0)
-            return n - 1;                     // there is no root but we are in the first level
-        return m_ptr[it] + (gap - 1) + n - 1; // there is no root and we are in the second level
+            return n - 1;                     // first level without root
+        return m_ptr[it] + (gap - 1) + n - 1; // second level without root
     }
 
-    /*
-        Receives index of node in ptr vector
-        Returns the number of children
-    */
+    // Returns child count
     inline size_type children(size_type i) const {
         return m_ptr[i + 1] - m_ptr[i];
     }
 
-    /* Receives index of node in ptr vector
-       Returns the first child in seq vector
-    */
+    // Returns first child in seq vector
     inline size_type first_child(size_type i) const {
         return m_ptr[i];
     }
 
     inline size_type nodeselect(size_type i, uint64_t gap = 1) const {
         if (gap == 0)
-            return i; // there is no root but we are in the first level
+            return i; // first level without root
         return i + gap - 1;
     }
 
@@ -124,7 +116,6 @@ class uncompact_trie {
         return std::make_pair(m_seq[i], i);
     }
 
-    //! Serializes the data structure into the given ostream
     size_type serialize(std::ostream& out, sdsl::structure_tree_node* v = nullptr, std::string name = "") const {
         sdsl::structure_tree_node* child = sdsl::structure_tree::add_child(v, name, sdsl::util::class_name(*this));
         size_type written_bytes = 0;

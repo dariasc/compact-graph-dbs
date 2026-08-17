@@ -123,7 +123,6 @@ template <class Trie> class cltj_index_spo_dyn {
         states[0].ins = false;
         size_type b, e, gap;
         for (size_type i = 0; i < m_tries.size(); ++i) {
-            // m_tries[i].print();
             bool skip_level = i & 0x1;
             bool insert = false;
             for (size_type l = skip_level; l < 3; ++l) {
@@ -147,14 +146,9 @@ template <class Trie> class cltj_index_spo_dyn {
             if (i == 0 && !insert)
                 return false;
             for (int64_t j = 3; j >= 1 + skip_level; --j) {
-                // When the triple is not found in the previous level, it means that we are in the first child (1-bit)
-                // of the current level. Otherwise, we have to add a new child to the current level, thus we add a
-                // 0-bit.
                 if (states[j].ins) {
-                    // states[j].first_child << "]" << std::endl;
                     m_tries[i].insert(states[j].pos, triple[spo_orders[i][j - 1]], states[j - 1].ins,
                                       states[j].first_child);
-                    // m_tries[i].print();
                     if (j == 1)
                         inc_gaps[i / 2] = true;
                 }
@@ -165,10 +159,6 @@ template <class Trie> class cltj_index_spo_dyn {
         }
         ++m_n_triples;
         return true;
-        // m_tries[4].print();
-        /*for(uint64_t i = 0; i < 6; ++i) {
-            m_tries[i].print();
-        }*/
     }
 
     bool remove(const spo_triple& triple) {
@@ -186,7 +176,6 @@ template <class Trie> class cltj_index_spo_dyn {
         states[0].rem = false;
         size_type b, e, gap;
         for (size_type i = 0; i < m_tries.size(); ++i) {
-            // for(size_type i = 2; i < 3; ++i) {
             bool skip_level = i & 0x1;
             for (size_type l = skip_level; l < 3; ++l) {
                 gap = 1;
@@ -196,17 +185,14 @@ template <class Trie> class cltj_index_spo_dyn {
                 e = b + m_tries[i].children(b) - 1;
                 auto p = m_tries[i].next(b, e, triple[spo_orders[i][l]]);
                 if (p.first != triple[spo_orders[i][l]]) {
-                    // m_tries[i].print();
                     return false;
                 }
                 states[l + 1].pos = p.second;
-                // states[l+1].first_child = (b==bs.first);
                 states[l + 1].rem = (b == e);
             }
             bool rem = true;
             for (int64_t j = 3; j >= 1 + skip_level; --j) {
                 if (rem) {
-                    // m_tries[i].remove(states[j].pos, states[j].first_child);
                     m_tries[i].remove(states[j].pos, !states[j].rem);
                     if (j == 1) {
                         dec_gaps[i / 2] = true;
@@ -238,7 +224,6 @@ template <class Trie> class cltj_index_spo_dyn {
         states[0].rem = false;
         size_type b, e, gap;
         for (size_type i = 0; i < m_tries.size(); ++i) {
-            // for(size_type i = 2; i < 3; ++i) {
             bool skip_level = i & 0x1;
             for (size_type l = skip_level; l < 3; ++l) {
                 gap = 1;
@@ -248,17 +233,14 @@ template <class Trie> class cltj_index_spo_dyn {
                 e = b + m_tries[i].children(b) - 1;
                 auto p = m_tries[i].next(b, e, triple[spo_orders[i][l]]);
                 if (p.first != triple[spo_orders[i][l]]) {
-                    // m_tries[i].print();
                     return res;
                 }
                 states[l + 1].pos = p.second;
-                // states[l+1].first_child = (b==bs.first);
                 states[l + 1].rem = (b == e);
             }
             bool rem = true;
             for (int64_t j = 3; j >= 1 + skip_level; --j) {
                 if (rem) {
-                    // m_tries[i].remove(states[j].pos, states[j].first_child);
                     m_tries[i].remove(states[j].pos, !states[j].rem);
                     if (j == 1) {
                         dec_gaps[i / 2] = true;
@@ -290,8 +272,7 @@ template <class Trie> class cltj_index_spo_dyn {
         return res;
     }
 
-    // Checks if the triple exists, it returns the number of tries where it appears
-    // The only possible outputs should be 6 or 0.
+    // Checks if the triple exists, returning the number of tries where it appears (6 or 0)
     uint64_t test_exists(spo_triple& triple) {
         if (m_n_triples == 0)
             return 0;
@@ -310,7 +291,7 @@ template <class Trie> class cltj_index_spo_dyn {
                     gap = (l == 1) ? 0 : m_gaps[i / 2];
                 b = (l == 0) ? 0 : m_tries[i].child(states[l], 1, gap);
                 e = b + m_tries[i].children(b) - 1;
-                auto bs = m_tries[i].next(b, e, triple[spo_orders[i][l]]); // aqui
+                auto bs = m_tries[i].next(b, e, triple[spo_orders[i][l]]);
                 if (bs.first != triple[spo_orders[i][l]]) {
                     if (l == 0)
                         exists_l0 = false;
@@ -403,7 +384,6 @@ template <class Trie> class cltj_index_spo_dyn {
 };
 
 typedef cltj::cltj_index_spo_dyn<cltj::compact_trie_dyn<>> compact_dyn_ltj;
-// typedef cltj::cltj_index_spo_dyn<cltj::uncompact_trie_v2> uncompact_dyn_ltj;
 
 } // namespace cltj
 

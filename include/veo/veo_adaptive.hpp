@@ -49,7 +49,6 @@ class veo_adaptive {
         var_type name;
         size_type weight;
         size_type pos;
-        // vector<spo_iter_type> iterators;
         std::unordered_set<var_type> related;
         bool is_bound;
     } info_var_type;
