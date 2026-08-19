@@ -27,7 +27,11 @@ static bool same_parent(const rdf::spo_triple& a, const rdf::spo_triple& b, cons
 }
 
 static void sym_root(const std::vector<rdf::spo_triple>& D, const spo_order_type& order, std::vector<uint32_t>& syms) {
-    rdf::spo_triple prev, curr;
+    if (D.empty())
+        return;
+
+    rdf::spo_triple prev;
+    rdf::spo_triple curr = D.front();
     for (uint64_t i = 1; i < D.size(); ++i) {
         prev = D[i - 1];
         curr = D[i];
@@ -41,7 +45,11 @@ static void sym_root(const std::vector<rdf::spo_triple>& D, const spo_order_type
 
 static void sym_level(const std::vector<rdf::spo_triple>& D, const spo_order_type& order, uint64_t beg_level,
                       uint64_t end_level, std::vector<uint32_t>& syms, std::vector<uint64_t>& lengths) {
-    rdf::spo_triple prev, curr;
+    if (D.empty())
+        return;
+
+    rdf::spo_triple prev;
+    rdf::spo_triple curr = D.front();
     uint64_t children;
     for (uint32_t l = beg_level; l < end_level; ++l) {
         children = 1;

@@ -323,7 +323,7 @@ class PFC {
         }
 
         if (index >= text_string.size() && curr_id != id) {
-            throw std::invalid_argument(id + " not in PFC");
+            throw std::invalid_argument(std::to_string(id) + " not in PFC");
         }
 
         if (index >= text_string.size()) {

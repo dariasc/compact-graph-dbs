@@ -18,7 +18,7 @@ template <class Trie> class cltj_index_spo_lite {
 
   private:
     std::array<trie_type, 6> m_tries;
-    std::array<size_type, 3> m_gaps;
+    std::array<size_type, 3> m_gaps{};
     sdsl::bit_vector m_subjects;
     sdsl::bit_vector m_objects;
     cds::succ_support_v<1> m_succ_subj;
@@ -47,6 +47,8 @@ template <class Trie> class cltj_index_spo_lite {
     cltj_index_spo_lite() = default;
 
     cltj_index_spo_lite(std::vector<rdf::spo_triple>& D) {
+        if (D.empty())
+            return;
         for (size_type i = 0; i < 6; ++i) {
             std::sort(D.begin(), D.end(), comparator_order(i));
             std::vector<uint32_t> syms_root, syms;
@@ -131,6 +133,10 @@ template <class Trie> class cltj_index_spo_lite {
 
     inline trie_type* get_trie(size_type i) {
         return &m_tries[i];
+    }
+
+    inline bool empty() const {
+        return m_gaps[0] == 0;
     }
 
     inline size_type max_subject() const {

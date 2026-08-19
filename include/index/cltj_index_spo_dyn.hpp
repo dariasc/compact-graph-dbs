@@ -12,15 +12,15 @@ template <class Trie> class cltj_index_spo_dyn {
   public:
     typedef uint64_t size_type;
     typedef uint32_t value_type;
-    typedef struct {
+    struct remove_info_type {
         bool removed = false;
         std::array<bool, 3> rem_in_dict = {false, false, false}; // ids to remove in the dictionary
-    } remove_info_type;
+    };
     typedef Trie trie_type;
 
   private:
     std::array<trie_type, 6> m_tries;
-    std::array<size_type, 3> m_gaps;
+    std::array<size_type, 3> m_gaps{};
     size_type m_n_triples = 0;
 
     void copy(const cltj_index_spo_dyn& o) {
@@ -100,6 +100,10 @@ template <class Trie> class cltj_index_spo_dyn {
 
     inline trie_type* get_trie(size_type i) {
         return &m_tries[i];
+    }
+
+    inline bool empty() const {
+        return m_n_triples == 0;
     }
 
     bool insert(const rdf::spo_triple& triple) {

@@ -130,7 +130,7 @@ class veo_simple {
         size_type i = 0;
         for (const triple_pattern& triple_pattern : *m_ptr_triple_patterns) {
             bool s = false, p = false, o = false;
-            var_type var_s, var_p, var_o;
+            var_type var_s{}, var_p{}, var_o{};
             size_type size;
             if (triple_pattern.s_is_variable()) {
                 s = true;
