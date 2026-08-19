@@ -30,7 +30,7 @@ template <uint default_width = 32> class compact_trie_dyn {
         m_seq = dyn_cds::dyn_louds(width);
     }
 
-    compact_trie_dyn(const spo_triple& triple, const spo_order_type& order, const size_type beg_level,
+    compact_trie_dyn(const rdf::spo_triple& triple, const spo_order_type& order, const size_type beg_level,
                      const size_type end_level, const uint width = default_width) {
         sdsl::int_vector<> s(end_level - beg_level + 1);
         uint64_t l = beg_level;

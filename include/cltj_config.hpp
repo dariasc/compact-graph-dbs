@@ -1,15 +1,12 @@
 #ifndef CLTJ_CONFIG_HPP
 #define CLTJ_CONFIG_HPP
 
-#include <string>
 #include <array>
 #include <cstdint>
+#include <rdf/types.hpp>
 
-enum state_type { s = 0, p = 1, o = 2 };
 namespace cltj {
 
-typedef std::array<uint32_t, 3> spo_triple;
-typedef std::array<std::string, 3> user_triple;
 typedef uint8_t spo_order_type[3];
 typedef spo_order_type spo_orders_type[6];
 const static spo_orders_type spo_orders = {{0, 1, 2},  // SPO
@@ -30,7 +27,7 @@ struct comparator_order {
         i = pi;
     };
 
-    inline bool operator()(const spo_triple& t1, const spo_triple& t2) {
+    inline bool operator()(const rdf::spo_triple& t1, const rdf::spo_triple& t2) {
         if (t1[spo_orders[i][0]] == t2[spo_orders[i][0]]) {
             if (t1[spo_orders[i][1]] == t2[spo_orders[i][1]]) {
                 return t1[spo_orders[i][2]] < t2[spo_orders[i][2]];

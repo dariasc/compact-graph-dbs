@@ -1,13 +1,14 @@
 #ifndef RDF_UTIL_HPP
 #define RDF_UTIL_HPP
 
-#include <triple_pattern.hpp>
-#include <unordered_map>
-#include <sstream>
-#include <cltj_config.hpp>
 #include <cstdint>
-#include <vector>
 #include <regex>
+#include <sstream>
+#include <unordered_map>
+#include <vector>
+
+#include <rdf/types.hpp>
+#include <triple_pattern.hpp>
 
 namespace util {
 
@@ -86,9 +87,9 @@ static ltj::triple_pattern get_triple_pattern(std::string& s,
     return triple;
 }
 
-inline cltj::spo_triple get_triple(const std::string& s) {
+inline ::rdf::spo_triple get_triple(const std::string& s) {
     std::vector<std::string> terms = tokenizer(s, ' ');
-    cltj::spo_triple triple;
+    ::rdf::spo_triple triple;
     triple[0] = get_constant(terms[0]);
     triple[1] = get_constant(terms[1]);
     triple[2] = get_constant(terms[2]);
@@ -124,7 +125,7 @@ static uint8_t get_variable(std::string& s, ht_var_id_type& ht_var_id, std::vect
 }
 
 template <class map_type>
-std::pair<bool, ltj::triple_pattern> get_triple_pattern(cltj::user_triple& terms, ht_var_id_type& ht_var_id,
+std::pair<bool, ltj::triple_pattern> get_triple_pattern(::rdf::user_triple& terms, ht_var_id_type& ht_var_id,
                                                         std::vector<bool>& var_in_p, map_type& so_mapping,
                                                         map_type& p_mapping) {
     ltj::triple_pattern triple;
@@ -159,9 +160,9 @@ std::pair<bool, ltj::triple_pattern> get_triple_pattern(cltj::user_triple& terms
 
 static const std::regex regex("(?:\".*\"|[^[:space:]])+");
 
-static cltj::user_triple get_triple(const std::string& str) {
+static ::rdf::user_triple get_triple(const std::string& str) {
     std::sregex_iterator reg_it(str.begin(), str.end(), regex);
-    cltj::user_triple vec;
+    ::rdf::user_triple vec;
     for (auto i = 0; i < 3; ++i) {
         vec[i] = reg_it->str();
         ++reg_it;
@@ -169,11 +170,11 @@ static cltj::user_triple get_triple(const std::string& str) {
     return vec;
 }
 
-static std::vector<cltj::user_triple> get_query(const std::string& str) {
+static std::vector<::rdf::user_triple> get_query(const std::string& str) {
     std::sregex_iterator reg_it(str.begin(), str.end(), regex);
     std::sregex_iterator reg_end;
-    std::vector<cltj::user_triple> vec;
-    cltj::user_triple t;
+    std::vector<::rdf::user_triple> vec;
+    ::rdf::user_triple t;
     while (reg_it != reg_end) {
         t[0] = (reg_it++)->str();
         t[1] = (reg_it++)->str();

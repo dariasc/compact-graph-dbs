@@ -17,6 +17,7 @@
 #include <query/ltj_iterator_lite.hpp>
 #include <query/ltj_iterator_metatrie.hpp>
 #include <query/ltj_iterator_metatrie_dyn.hpp>
+#include <rdf/types.hpp>
 #include <trie/cltj_compact_trie.hpp>
 #include <trie/cltj_compact_trie_dyn.hpp>
 #include <util/rdf_util.hpp>
@@ -28,10 +29,9 @@ namespace test_support {
 using binding_type = std::vector<std::pair<uint8_t, uint64_t>>;
 using result_type = std::vector<binding_type>;
 
-inline std::vector<cltj::spo_triple> motif_graph() {
-    return {{1, 1, 1}, {1, 1, 2}, {2, 1, 3}, {3, 1, 1},
-            {1, 2, 4}, {2, 2, 4}, {3, 2, 5},
-            {1, 3, 6}, {2, 3, 6}, {3, 3, 6}, {7, 3, 8}};
+inline std::vector<rdf::spo_triple> motif_graph() {
+    return {{1, 1, 1}, {1, 1, 2}, {2, 1, 3}, {3, 1, 1}, {1, 2, 4}, {2, 2, 4},
+            {3, 2, 5}, {1, 3, 6}, {2, 3, 6}, {3, 3, 6}, {7, 3, 8}};
 }
 
 inline result_type normalize(result_type results) {

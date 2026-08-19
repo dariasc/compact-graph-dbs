@@ -6,6 +6,7 @@
 #include <index/cltj_index_spo_dyn.hpp>
 #include <index/cltj_index_spo_lite.hpp>
 #include <query/ltj_algorithm.hpp>
+#include <rdf/types.hpp>
 #include <util/rdf_util.hpp>
 
 namespace cltj {
@@ -31,14 +32,14 @@ class cltj_ids {
     index_type m_index;
 
     void build(const std::string& dataset) {
-        std::vector<cltj::spo_triple> D;
+        std::vector<rdf::spo_triple> D;
         uint64_t id_so = 0, id_p = 0;
         std::ifstream ifs(dataset);
         std::cout << "============================================================" << std::endl;
         std::cout << "Reading data... " << std::flush;
         // 1. Read data
         uint32_t s, p, o;
-        cltj::spo_triple spo;
+        rdf::spo_triple spo;
         auto start = std::chrono::high_resolution_clock::now();
         do {
             ifs >> s >> p >> o;

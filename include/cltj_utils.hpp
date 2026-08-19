@@ -32,7 +32,7 @@ struct trait_size {
         if (iter.nfixed == 0)
             return -1ULL - 1;
         if (iter.nfixed == 1) {
-            return iter.subtree_size_fixed1(s);
+            return iter.subtree_size_fixed1(rdf::s);
         } else {
             return iter.subtree_size_fixed2();
         }
@@ -42,7 +42,7 @@ struct trait_size {
         if (iter.nfixed == 0)
             return -1ULL - 1;
         if (iter.nfixed == 1) {
-            return iter.subtree_size_fixed1(p);
+            return iter.subtree_size_fixed1(rdf::p);
         } else {
             return iter.subtree_size_fixed2();
         }
@@ -52,7 +52,7 @@ struct trait_size {
         if (iter.nfixed == 0)
             return -1ULL - 1;
         if (iter.nfixed == 1) {
-            return iter.subtree_size_fixed1(o);
+            return iter.subtree_size_fixed1(rdf::o);
         } else {
             return iter.subtree_size_fixed2();
         }
@@ -61,15 +61,15 @@ struct trait_size {
 
 struct trait_distinct {
     template <class Iterator> static uint64_t subject(Iterator& iter) {
-        return iter.children(s);
+        return iter.children(rdf::s);
     }
 
     template <class Iterator> static uint64_t predicate(Iterator& iter) {
-        return iter.children(p);
+        return iter.children(rdf::p);
     }
 
     template <class Iterator> static uint64_t object(Iterator& iter) {
-        return iter.children(o);
+        return iter.children(rdf::o);
     }
 };
 } // namespace util

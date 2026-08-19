@@ -24,7 +24,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
     std::array<size_type, 3> m_gaps;
     size_type m_n_triples = 0;
 
-    trie_type create_full_trie(spo_triple triple, uint8_t order) {
+    trie_type create_full_trie(rdf::spo_triple triple, uint8_t order) {
         sdsl::int_vector<> seq(4);
         seq[0] = triple[spo_orders[order][0]];
         seq[1] = triple[spo_orders[order][1]];
@@ -34,7 +34,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
         return trie_type(seq, bv);
     }
 
-    trie_type create_partial_trie(spo_triple triple, uint8_t order) {
+    trie_type create_partial_trie(rdf::spo_triple triple, uint8_t order) {
         sdsl::int_vector<> seq(2);
         seq[0] = triple[spo_orders[order][1]];
         seq[1] = 0; // mock
@@ -53,7 +53,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
     const std::array<size_type, 3>& gaps = m_gaps;
     cltj_index_metatrie_dyn() = default;
 
-    cltj_index_metatrie_dyn(std::vector<spo_triple>& D) {
+    cltj_index_metatrie_dyn(std::vector<rdf::spo_triple>& D) {
         if (D.empty())
             return;
         for (size_type i = 0; i < 6; ++i) {
@@ -71,7 +71,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
         m_n_triples = D.size();
     }
 
-    cltj_index_metatrie_dyn(std::vector<spo_triple>::iterator beg, std::vector<spo_triple>::iterator end) {
+    cltj_index_metatrie_dyn(std::vector<rdf::spo_triple>::iterator beg, std::vector<rdf::spo_triple>::iterator end) {
         if (std::distance(beg, end) == 0)
             return;
         for (size_type i = 0; i < 6; ++i) {
@@ -122,7 +122,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
         return &m_tries[i];
     }
 
-    bool insert(const spo_triple& triple) {
+    bool insert(const rdf::spo_triple& triple) {
         if (!m_n_triples) {
             for (size_type i = 0; i < m_tries.size(); ++i) {
                 m_tries[i] = trie_type(triple, spo_orders[i], (i & 0x1), 3 - (i & 0x1));
@@ -200,7 +200,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
         return true;
     }
 
-    bool remove(const spo_triple& triple) {
+    bool remove(const rdf::spo_triple& triple) {
         if (!m_n_triples)
             return false;
         typedef struct {
@@ -257,7 +257,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
         return true;
     }
 
-    remove_info_type remove_and_report(const spo_triple& triple) {
+    remove_info_type remove_and_report(const rdf::spo_triple& triple) {
         remove_info_type res;
         if (!m_n_triples)
             return res;
@@ -329,7 +329,7 @@ template <class Trie> class cltj_index_metatrie_dyn {
     }
 
     // Checks if the triple exists, returning the number of tries where it appears (3 or 0)
-    uint64_t test_exists(const spo_triple& triple) {
+    uint64_t test_exists(const rdf::spo_triple& triple) {
         if (m_n_triples == 0)
             return 0;
         size_type r = 0;

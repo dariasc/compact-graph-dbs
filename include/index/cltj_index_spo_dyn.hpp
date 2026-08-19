@@ -35,7 +35,7 @@ template <class Trie> class cltj_index_spo_dyn {
     const size_type& n_triples = m_n_triples;
     cltj_index_spo_dyn() = default;
 
-    cltj_index_spo_dyn(std::vector<spo_triple>& D) {
+    cltj_index_spo_dyn(std::vector<rdf::spo_triple>& D) {
         if (D.empty())
             return;
         for (size_type i = 0; i < 6; ++i) {
@@ -51,7 +51,7 @@ template <class Trie> class cltj_index_spo_dyn {
         m_n_triples = D.size();
     }
 
-    cltj_index_spo_dyn(std::vector<spo_triple>::iterator beg, std::vector<spo_triple>::iterator end) {
+    cltj_index_spo_dyn(std::vector<rdf::spo_triple>::iterator beg, std::vector<rdf::spo_triple>::iterator end) {
         if (std::distance(beg, end) == 0)
             return;
         for (size_type i = 0; i < 6; ++i) {
@@ -102,7 +102,7 @@ template <class Trie> class cltj_index_spo_dyn {
         return &m_tries[i];
     }
 
-    bool insert(const spo_triple& triple) {
+    bool insert(const rdf::spo_triple& triple) {
         if (!m_n_triples) {
             for (size_type i = 0; i < m_tries.size(); ++i) {
                 m_tries[i] = trie_type(triple, spo_orders[i], (i & 0x1), 3);
@@ -161,7 +161,7 @@ template <class Trie> class cltj_index_spo_dyn {
         return true;
     }
 
-    bool remove(const spo_triple& triple) {
+    bool remove(const rdf::spo_triple& triple) {
         if (!m_n_triples)
             return false;
         typedef struct {
@@ -208,7 +208,7 @@ template <class Trie> class cltj_index_spo_dyn {
         return true;
     }
 
-    remove_info_type remove_and_report(const spo_triple& triple) {
+    remove_info_type remove_and_report(const rdf::spo_triple& triple) {
         remove_info_type res;
         if (!m_n_triples)
             return res;
@@ -273,7 +273,7 @@ template <class Trie> class cltj_index_spo_dyn {
     }
 
     // Checks if the triple exists, returning the number of tries where it appears (6 or 0)
-    uint64_t test_exists(spo_triple& triple) {
+    uint64_t test_exists(rdf::spo_triple& triple) {
         if (m_n_triples == 0)
             return 0;
         size_type r = 0;

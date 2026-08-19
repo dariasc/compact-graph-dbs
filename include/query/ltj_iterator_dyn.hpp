@@ -48,7 +48,7 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     index_scheme_type* m_ptr_index; // TODO: should be const
     bool m_is_empty = false;
     size_type m_nfixed = 0;
-    std::array<state_type, 3> m_fixed;
+    std::array<rdf::state_type, 3> m_fixed;
 
     size_type m_trie_i = 0;
     size_type m_status_i = 0;
@@ -84,44 +84,44 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
 
     void process_constants() {
         if (!m_ptr_triple_pattern->s_is_variable()) {
-            if (!exists(s, m_ptr_triple_pattern->term_s.value)) {
+            if (!exists(rdf::s, m_ptr_triple_pattern->term_s.value)) {
                 m_is_empty = true;
                 return;
             }
-            down(s);
+            down(rdf::s);
         }
 
         if (!m_ptr_triple_pattern->p_is_variable()) {
-            if (!exists(p, m_ptr_triple_pattern->term_p.value)) {
+            if (!exists(rdf::p, m_ptr_triple_pattern->term_p.value)) {
                 m_is_empty = true;
                 return;
             }
-            down(p);
+            down(rdf::p);
         }
 
         if (!m_ptr_triple_pattern->o_is_variable()) {
-            if (!exists(o, m_ptr_triple_pattern->term_o.value)) {
+            if (!exists(rdf::o, m_ptr_triple_pattern->term_o.value)) {
                 m_is_empty = true;
                 return;
             }
-            down(o);
+            down(rdf::o);
         }
     }
 
-    void choose_trie(state_type state) {
+    void choose_trie(rdf::state_type state) {
         if (m_nfixed == 0) {
             m_trie_i = 2 * state;
             m_status_i = 0;
         } else if (m_nfixed == 1) {
-            if (state == s) { // Fix variables
-                m_trie_i = (m_fixed[m_nfixed - 1] == o) ? 4 : 3;
-                m_status_i = (m_fixed[m_nfixed - 1] == o) ? 0 : 1;
-            } else if (state == p) {
-                m_trie_i = (m_fixed[m_nfixed - 1] == s) ? 0 : 5;
-                m_status_i = (m_fixed[m_nfixed - 1] == s) ? 0 : 1;
+            if (state == rdf::s) { // Fix variables
+                m_trie_i = (m_fixed[m_nfixed - 1] == rdf::o) ? 4 : 3;
+                m_status_i = (m_fixed[m_nfixed - 1] == rdf::o) ? 0 : 1;
+            } else if (state == rdf::p) {
+                m_trie_i = (m_fixed[m_nfixed - 1] == rdf::s) ? 0 : 5;
+                m_status_i = (m_fixed[m_nfixed - 1] == rdf::s) ? 0 : 1;
             } else {
-                m_trie_i = (m_fixed[m_nfixed - 1] == p) ? 2 : 1;
-                m_status_i = (m_fixed[m_nfixed - 1] == p) ? 0 : 1;
+                m_trie_i = (m_fixed[m_nfixed - 1] == rdf::p) ? 2 : 1;
+                m_status_i = (m_fixed[m_nfixed - 1] == rdf::p) ? 0 : 1;
             }
         }
     }
@@ -211,7 +211,7 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         std::swap(m_redo, o.m_redo);
     }
 
-    void down(state_type state) {
+    void down(rdf::state_type state) {
         ++m_nfixed;
         m_fixed[m_nfixed - 1] = state;
 
@@ -233,13 +233,13 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     }
 
     void down(var_type var, value_type c) {
-        state_type state;
+        rdf::state_type state;
         if (is_variable_subject(var)) {
-            state = s;
+            state = rdf::s;
         } else if (is_variable_predicate(var)) {
-            state = p;
+            state = rdf::p;
         } else {
-            state = o;
+            state = rdf::o;
         }
         down(state);
     };
@@ -248,7 +248,7 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         --m_nfixed;
     };
 
-    bool exists(state_type state, size_type c) {
+    bool exists(rdf::state_type state, size_type c) {
         choose_trie(state);
         const auto* trie = m_ptr_index->get_trie(m_trie_i);
 
@@ -267,11 +267,11 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     }
 
     value_type leap(var_type var, size_type c = -1ULL) {
-        state_type state = o;
+        rdf::state_type state = rdf::o;
         if (is_variable_subject(var)) {
-            state = s;
+            state = rdf::s;
         } else if (is_variable_predicate(var)) {
-            state = p;
+            state = rdf::p;
         }
         choose_trie(state);
         const auto* trie = m_ptr_index->get_trie(m_trie_i);
@@ -307,20 +307,20 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
         return m_nfixed == 2;
     }
 
-    inline size_type children(state_type state) const {
+    inline size_type children(rdf::state_type state) const {
         size_type t_i, s_i = 0;
         if (m_nfixed == 0)
             return m_ptr_index->gaps[state];
         if (m_nfixed == 1) {
-            if (state == s) { // Fix variables
-                t_i = (m_fixed[m_nfixed - 1] == o) ? 4 : 3;
-                s_i = (m_fixed[m_nfixed - 1] == o) ? 0 : 1;
-            } else if (state == p) {
-                t_i = (m_fixed[m_nfixed - 1] == s) ? 0 : 5;
-                s_i = (m_fixed[m_nfixed - 1] == s) ? 0 : 1;
+            if (state == rdf::s) { // Fix variables
+                t_i = (m_fixed[m_nfixed - 1] == rdf::o) ? 4 : 3;
+                s_i = (m_fixed[m_nfixed - 1] == rdf::o) ? 0 : 1;
+            } else if (state == rdf::p) {
+                t_i = (m_fixed[m_nfixed - 1] == rdf::s) ? 0 : 5;
+                s_i = (m_fixed[m_nfixed - 1] == rdf::s) ? 0 : 1;
             } else {
-                t_i = (m_fixed[m_nfixed - 1] == p) ? 2 : 1;
-                s_i = (m_fixed[m_nfixed - 1] == p) ? 0 : 1;
+                t_i = (m_fixed[m_nfixed - 1] == rdf::p) ? 2 : 1;
+                s_i = (m_fixed[m_nfixed - 1] == rdf::p) ? 0 : 1;
             }
         } else {
             t_i = m_trie_i;   // Previously decided
@@ -332,26 +332,26 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_dy
     }
 
     inline size_type interval_length(var_type var) const {
-        state_type state = o;
+        rdf::state_type state = rdf::o;
         if (is_variable_subject(var)) {
-            state = s;
+            state = rdf::s;
         } else if (is_variable_predicate(var)) {
-            state = p;
+            state = rdf::p;
         }
         return children(state);
     }
 
-    inline size_type subtree_size_fixed1(state_type state) const {
+    inline size_type subtree_size_fixed1(rdf::state_type state) const {
         size_type t_i, s_i;
-        if (state == s) { // Fix variables
-            t_i = (m_fixed[m_nfixed - 1] == o) ? 4 : 3;
-            s_i = (m_fixed[m_nfixed - 1] == o) ? 0 : 1;
-        } else if (state == p) {
-            t_i = (m_fixed[m_nfixed - 1] == s) ? 0 : 5;
-            s_i = (m_fixed[m_nfixed - 1] == s) ? 0 : 1;
+        if (state == rdf::s) { // Fix variables
+            t_i = (m_fixed[m_nfixed - 1] == rdf::o) ? 4 : 3;
+            s_i = (m_fixed[m_nfixed - 1] == rdf::o) ? 0 : 1;
+        } else if (state == rdf::p) {
+            t_i = (m_fixed[m_nfixed - 1] == rdf::s) ? 0 : 5;
+            s_i = (m_fixed[m_nfixed - 1] == rdf::s) ? 0 : 1;
         } else {
-            t_i = (m_fixed[m_nfixed - 1] == p) ? 2 : 1;
-            s_i = (m_fixed[m_nfixed - 1] == p) ? 0 : 1;
+            t_i = (m_fixed[m_nfixed - 1] == rdf::p) ? 2 : 1;
+            s_i = (m_fixed[m_nfixed - 1] == rdf::p) ? 0 : 1;
         }
 
         // we always use the full trie

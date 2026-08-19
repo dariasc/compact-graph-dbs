@@ -27,8 +27,8 @@ template <class Index, class Iterator> void require_iterator_contract() {
     REQUIRE_FALSE(iterator.is_empty());
     REQUIRE(iterator.nfixed == 0);
     REQUIRE(iterator.leap(0) == 1);
-    REQUIRE(iterator.exists(s, 1));
-    REQUIRE_FALSE(iterator.exists(s, 4));
+    REQUIRE(iterator.exists(rdf::s, 1));
+    REQUIRE_FALSE(iterator.exists(rdf::s, 4));
 
     iterator.leap_done();
     REQUIRE(iterator.leap(0) == 1);

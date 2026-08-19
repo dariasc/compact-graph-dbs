@@ -18,6 +18,7 @@
 #include <index/cltj_index_spo_dyn.hpp>
 #include <index/cltj_index_spo_lite.hpp>
 #include <query/ltj_algorithm.hpp>
+#include <rdf/types.hpp>
 #include <results/results_collector.hpp>
 #include <triple_pattern.hpp>
 #include <util/file_util.hpp>
@@ -29,7 +30,7 @@ using timer = std::chrono::high_resolution_clock;
 using query_type = std::vector<ltj::triple_pattern>;
 
 struct update_type {
-    cltj::spo_triple triple;
+    rdf::spo_triple triple;
     bool insert;
 };
 
@@ -53,11 +54,11 @@ inline bool validate_query_type(const std::string& type) {
     return false;
 }
 
-inline std::vector<cltj::spo_triple> load_id_dataset(const std::string& dataset) {
-    std::vector<cltj::spo_triple> triples;
+inline std::vector<rdf::spo_triple> load_id_dataset(const std::string& dataset) {
+    std::vector<rdf::spo_triple> triples;
     std::ifstream ifs(dataset);
     uint32_t s, p, o;
-    cltj::spo_triple spo;
+    rdf::spo_triple spo;
     while (ifs >> s >> p >> o) {
         spo[0] = s;
         spo[1] = p;
@@ -68,7 +69,7 @@ inline std::vector<cltj::spo_triple> load_id_dataset(const std::string& dataset)
 }
 
 template <class index_type> int build_id_index(const std::string& dataset, const std::string& suffix) {
-    std::vector<cltj::spo_triple> triples = load_id_dataset(dataset);
+    std::vector<rdf::spo_triple> triples = load_id_dataset(dataset);
     std::cout << "D.size()=" << triples.size() << std::endl;
     triples.shrink_to_fit();
     std::cout << "Dataset: " << 3 * triples.size() * sizeof(uint32_t) << " bytes." << std::endl;
@@ -411,9 +412,9 @@ template <class index_type> int build_rdf_index(const std::string& dataset, cons
     std::string dict_p_name = dataset + "." + suffix + ".p";
 
     std::ifstream ifs(dataset);
-    cltj::spo_triple spo;
+    rdf::spo_triple spo;
     std::string line;
-    std::vector<cltj::spo_triple> triples;
+    std::vector<rdf::spo_triple> triples;
 
     auto start = timer::now();
     std::map<std::string, uint64_t> map_so, map_p;
@@ -497,8 +498,8 @@ void run_rdf_query_loop(index_type& graph, dict::basic_map& dict_so, dict::basic
         std::vector<ltj::triple_pattern> query;
 
         auto t0 = timer::now();
-        std::vector<cltj::user_triple> tokens = ::util::rdf::str::get_query(query_string);
-        for (cltj::user_triple& token : tokens) {
+        std::vector<rdf::user_triple> tokens = ::util::rdf::str::get_query(query_string);
+        for (rdf::user_triple& token : tokens) {
             auto p = ::util::rdf::str::get_triple_pattern(token, hash_table_vars, vars_in_p, dict_so, dict_p);
             query.push_back(p.second);
         }

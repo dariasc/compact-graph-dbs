@@ -44,7 +44,7 @@ template <class Trie> class cltj_index_metatrie {
     const std::array<size_type, 3>& gaps = m_gaps;
     cltj_index_metatrie() = default;
 
-    cltj_index_metatrie(std::vector<spo_triple>& D) {
+    cltj_index_metatrie(std::vector<rdf::spo_triple>& D) {
         for (size_type i = 0; i < 6; ++i) {
             std::sort(D.begin(), D.end(), comparator_order(i));
             std::vector<uint32_t> syms_root, syms;
@@ -117,12 +117,12 @@ template <class Trie> class cltj_index_metatrie {
         return *this;
     }
 
-    bool insert(const spo_triple& triple) {
+    bool insert(const rdf::spo_triple& triple) {
         std::cout << "Insert operation is not supported (static version)." << std::endl;
         std::exit(EXIT_FAILURE);
     }
 
-    bool remove(const spo_triple& triple) {
+    bool remove(const rdf::spo_triple& triple) {
         std::cout << "Remove operation is not supported (static version)." << std::endl;
         std::exit(EXIT_FAILURE);
     }

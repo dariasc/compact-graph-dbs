@@ -19,8 +19,6 @@
 #ifndef DICT_MAP_HPP
 #define DICT_MAP_HPP
 
-#include <dict/pfc.hpp>
-#include <cltj_config.hpp>
 #include <map>
 #include <sdsl/int_vector.hpp>
 #include <string>
@@ -28,6 +26,9 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include <dict/pfc.hpp>
+#include <rdf/types.hpp>
 
 namespace dict {
 
@@ -285,7 +286,7 @@ template <uint64_t MINSIZE, uint64_t MAXSIZE> class dict_map {
         return found_id;
     }
 
-    cltj::spo_triple get_or_insert_triple(const std::string& s, const std::string& p, const std::string& o) {
+    rdf::spo_triple get_or_insert_triple(const std::string& s, const std::string& p, const std::string& o) {
         return {this->get_or_insert(s), this->get_or_insert(p), this->get_or_insert(o)};
     }
 

@@ -6,6 +6,7 @@
 #include <query/ltj_algorithm.hpp>
 #include <dict/dict_map.hpp>
 #include <util/rdf_util.hpp>
+#include <rdf/types.hpp>
 
 namespace cltj {
 
@@ -31,12 +32,12 @@ class cltj_rdf {
     index_type m_index;
 
     void build(const std::string& dataset) {
-        std::vector<cltj::spo_triple> D;
+        std::vector<rdf::spo_triple> D;
         std::map<std::string, uint64_t> map_so, map_p;
         std::map<std::string, uint64_t>::iterator it;
         uint64_t id_so = 0, id_p = 0;
         std::ifstream ifs(dataset);
-        cltj::spo_triple spo;
+        rdf::spo_triple spo;
         std::string line;
 
         std::cout << "============================================================" << std::endl;
@@ -120,8 +121,8 @@ class cltj_rdf {
         std::vector<bool> var_in_p;
         std::vector<ltj::triple_pattern> query;
 
-        std::vector<cltj::user_triple> tokens = ::util::rdf::str::get_query(query_str);
-        for (cltj::user_triple& token : tokens) {
+        std::vector<rdf::user_triple> tokens = ::util::rdf::str::get_query(query_str);
+        for (rdf::user_triple& token : tokens) {
             auto p = ::util::rdf::str::get_triple_pattern(token, ht_var_id, var_in_p, m_dict_so, m_dict_p);
             if (!p.first)
                 return false;
@@ -138,7 +139,7 @@ class cltj_rdf {
 
     bool insert(const std::string& triple) {
         auto spo_str = ::util::rdf::str::get_triple(triple);
-        cltj::spo_triple spo;
+        rdf::spo_triple spo;
         spo[0] = m_dict_so.get_or_insert(spo_str[0]);
         spo[1] = m_dict_p.get_or_insert(spo_str[1]);
         spo[2] = m_dict_so.get_or_insert(spo_str[2]);
@@ -147,7 +148,7 @@ class cltj_rdf {
 
     bool remove(const std::string& triple) {
         auto spo_str = ::util::rdf::str::get_triple(triple);
-        cltj::spo_triple spo;
+        rdf::spo_triple spo;
         spo[0] = m_dict_so.locate(spo_str[0]);
         if (!spo[0])
             return false;
