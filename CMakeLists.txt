@@ -37,8 +37,6 @@ target_add_cxx_compiler_flag_if_supported(compact_graph_dbs_compile_options "-fp
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_add_cxx_compiler_flag_if_supported(compact_graph_dbs_compile_options "-Wall")
     target_add_cxx_compiler_flag_if_supported(compact_graph_dbs_compile_options "-Wextra")
-    target_add_release_cxx_compiler_flag_if_supported(compact_graph_dbs_compile_options "-fno-omit-frame-pointer")
-    target_add_release_cxx_compiler_flag_if_supported(compact_graph_dbs_compile_options "-g")
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_add_cxx_compiler_flag_if_supported(compact_graph_dbs_compile_options "-stdlib=libc++")
 endif()
