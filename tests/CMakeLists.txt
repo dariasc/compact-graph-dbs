@@ -1,4 +1,4 @@
-add_executable(compact-graph-dbs-tests cltj_tests.cpp)
+add_executable(compact-graph-dbs-tests index_tests.cpp)
 
 target_link_libraries(compact-graph-dbs-tests PRIVATE
     Catch2::Catch2WithMain
