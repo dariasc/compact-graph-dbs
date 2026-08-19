@@ -610,7 +610,7 @@ template <class bwt_t = bwt<>> class uring {
     }
 
     uint64_t min_S_in_O(bwt_interval& I) {
-        return I.begin(m_bwt_p_ops);
+        return I.begin(m_bwt_s_ops);
     }
 
     uint64_t next_S_in_O(bwt_interval& I, uint64_t s_value) {
