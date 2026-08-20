@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -47,6 +48,11 @@ class bwt {
     typedef sdsl::select_support_mcl<1> c_select_1_type;
     typedef sdsl::select_support_mcl<0> c_select_0_type;
     typedef sdsl::wm_int<bwt_bit_vector_t, bwt_rank_1_t, bwt_select_1_t, bwt_select_0_t> wm_type;
+
+    static constexpr bool uses_scan_select() {
+        return std::is_same<bwt_select_1_t, sdsl::select_support_scan<1>>::value ||
+               std::is_same<bwt_select_0_t, sdsl::select_support_scan<0>>::value;
+    }
 
   private:
     wm_type m_L;

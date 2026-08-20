@@ -54,6 +54,49 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
     size_type m_max_o = 0;
     size_type m_n_triples = 0;
 
+    template <class source_bwt_t, class previous_bwt_t, class target_bwt_t>
+    value_type min_forward(bwt_interval& interval, value_type source_value, source_bwt_t& source,
+                           previous_bwt_t& previous, target_bwt_t& target) {
+        if (source_bwt_t::uses_scan_select()) {
+            const auto rank_value = previous.inverse_select(interval.left());
+            const auto value = target[target.get_C(rank_value.second) + rank_value.first];
+            interval.set_stored_values(value, 0);
+            return value;
+        }
+
+        const auto selected = source.select_next(1, source_value, previous.nElems(source_value));
+        const auto value = source.bsearch_C(selected.first) - 1;
+        interval.set_stored_values(value, selected.second);
+        return value;
+    }
+
+    template <class source_bwt_t, class previous_bwt_t, class target_bwt_t>
+    value_type next_forward(bwt_interval& interval, value_type source_value, value_type target_value,
+                            value_type max_target_value, source_bwt_t& source, previous_bwt_t& previous,
+                            target_bwt_t& target) {
+        if (target_value > max_target_value)
+            return 0;
+
+        if (source_bwt_t::uses_scan_select()) {
+            const auto offset = source.rank(target_value, source_value);
+            if (offset >= interval.size())
+                return 0;
+
+            const auto rank_value = previous.inverse_select(interval.left() + offset);
+            const auto value = target[target.get_C(rank_value.second) + rank_value.first];
+            interval.set_stored_values(value, offset);
+            return value;
+        }
+
+        const auto selected = source.select_next(target_value, source_value, previous.nElems(source_value));
+        if (selected.first == 0 && selected.second == 0)
+            return 0;
+
+        const auto value = source.bsearch_C(selected.first) - 1;
+        interval.set_stored_values(value, selected.second);
+        return value;
+    }
+
   public:
     ring() = default;
 
@@ -436,9 +479,13 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
         return bwt_interval(s_int.left() + start, s_int.left() + start + nE - 1);
     }
 
-    uint64_t min_P_in_S(bwt_interval& I, uint64_t s_value);
+    uint64_t min_P_in_S(bwt_interval& I, uint64_t s_value) {
+        return min_forward(I, s_value, m_bwt_s, m_bwt_o, m_bwt_p);
+    }
 
-    uint64_t next_P_in_S(bwt_interval& I, uint64_t s_value, uint64_t p_value);
+    uint64_t next_P_in_S(bwt_interval& I, uint64_t s_value, uint64_t p_value) {
+        return next_forward(I, s_value, p_value, m_max_p, m_bwt_s, m_bwt_o, m_bwt_p);
+    }
 
     uint64_t min_O_in_SP(bwt_interval& I) {
         return I.begin(m_bwt_o);
@@ -488,25 +535,11 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
     }
 
     uint64_t min_O_in_P(bwt_interval& p_int, uint64_t p_value) {
-        std::pair<uint64_t, uint64_t> q;
-        q = m_bwt_p.select_next(1, p_value, m_bwt_s.nElems(p_value));
-        uint64_t b = m_bwt_p.bsearch_C(q.first) - 1;
-        p_int.set_stored_values(b, q.second);
-        return b;
+        return min_forward(p_int, p_value, m_bwt_p, m_bwt_s, m_bwt_o);
     }
 
     uint64_t next_O_in_P(bwt_interval& I, uint64_t p_value, uint64_t o_value) {
-        if (o_value > m_max_o)
-            return 0;
-
-        std::pair<uint64_t, uint64_t> q;
-        q = m_bwt_p.select_next(o_value, p_value, m_bwt_s.nElems(p_value));
-        if (q.first == 0 && q.second == 0)
-            return 0;
-
-        uint64_t b = m_bwt_p.bsearch_C(q.first) - 1;
-        I.set_stored_values(b, q.second);
-        return b;
+        return next_forward(I, p_value, o_value, m_max_o, m_bwt_p, m_bwt_s, m_bwt_o);
     }
 
     uint64_t min_S_in_PO(bwt_interval& I) {
@@ -560,9 +593,13 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
         return bwt_interval(o_int.left() + start, o_int.left() + start + nE - 1);
     }
 
-    uint64_t min_S_in_O(bwt_interval& o_int, uint64_t o_value);
+    uint64_t min_S_in_O(bwt_interval& o_int, uint64_t o_value) {
+        return min_forward(o_int, o_value, m_bwt_o, m_bwt_p, m_bwt_s);
+    }
 
-    uint64_t next_S_in_O(bwt_interval& I, uint64_t o_value, uint64_t s_value);
+    uint64_t next_S_in_O(bwt_interval& I, uint64_t o_value, uint64_t s_value) {
+        return next_forward(I, o_value, s_value, m_max_s, m_bwt_o, m_bwt_p, m_bwt_s);
+    }
 
     uint64_t min_P_in_OS(bwt_interval& I) {
         return I.begin(m_bwt_p);
@@ -679,147 +716,6 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
         return res;
     }
 };
-
-template <class bwt_so_t, class bwt_sp_t>
-uint64_t ring<bwt_so_t, bwt_sp_t>::min_P_in_S(bwt_interval& I, uint64_t s_value) {
-    std::pair<uint64_t, uint64_t> q;
-    q = m_bwt_s.select_next(1, s_value, m_bwt_o.nElems(s_value));
-    uint64_t b = m_bwt_s.bsearch_C(q.first) - 1;
-    I.set_stored_values(b, q.second);
-    return b;
-}
-
-template <> uint64_t ring<bwt<>>::min_P_in_S(bwt_interval& I, uint64_t) {
-    uint64_t s_aux = I.left();
-    std::pair<uint64_t, uint64_t> o_r = m_bwt_o.inverse_select(s_aux);
-    uint64_t p = m_bwt_p[m_bwt_p.get_C(o_r.second) + o_r.first];
-    I.set_stored_values(p, 0);
-    return p;
-}
-
-template <> uint64_t ring<bwt_rrr>::min_P_in_S(bwt_interval& I, uint64_t) {
-    uint64_t s_aux = I.left();
-    std::pair<uint64_t, uint64_t> o_r = m_bwt_o.inverse_select(s_aux);
-    uint64_t p = m_bwt_p[m_bwt_p.get_C(o_r.second) + o_r.first];
-    I.set_stored_values(p, 0);
-    return p;
-}
-
-template <class bwt_so_t, class bwt_sp_t>
-uint64_t ring<bwt_so_t, bwt_sp_t>::next_P_in_S(bwt_interval& I, uint64_t s_value, uint64_t p_value) {
-    if (p_value > m_max_p)
-        return 0;
-
-    std::pair<uint64_t, uint64_t> q;
-    q = m_bwt_s.select_next(p_value, s_value, m_bwt_o.nElems(s_value));
-    if (q.first == 0 && q.second == 0) {
-        return 0;
-    }
-
-    uint64_t b = m_bwt_s.bsearch_C(q.first) - 1;
-    I.set_stored_values(b, q.second);
-    return b;
-}
-
-template <> uint64_t ring<bwt<>>::next_P_in_S(bwt_interval& I, uint64_t s_value, uint64_t p_value) {
-    if (p_value > m_max_p)
-        return 0;
-
-    uint64_t nValues = I.right() - I.left() + 1;
-    uint64_t r_aux = m_bwt_s.rank(p_value, s_value);
-    if (r_aux >= nValues)
-        return 0;
-    uint64_t p_aux = I.left();
-    std::pair<uint64_t, uint64_t> o_r = m_bwt_o.inverse_select(p_aux + r_aux);
-    uint64_t p = m_bwt_p[m_bwt_p.get_C(o_r.second) + o_r.first];
-    I.set_stored_values(p, r_aux);
-    return p;
-}
-
-template <> uint64_t ring<bwt_rrr>::next_P_in_S(bwt_interval& I, uint64_t s_value, uint64_t p_value) {
-    if (p_value > m_max_p)
-        return 0;
-
-    uint64_t nValues = I.right() - I.left() + 1;
-    uint64_t r_aux = m_bwt_s.rank(p_value, s_value);
-    if (r_aux >= nValues)
-        return 0;
-    uint64_t p_aux = I.left();
-    std::pair<uint64_t, uint64_t> o_r = m_bwt_o.inverse_select(p_aux + r_aux);
-    uint64_t p = m_bwt_p[m_bwt_p.get_C(o_r.second) + o_r.first];
-    I.set_stored_values(p, r_aux);
-    return p;
-}
-
-template <class bwt_so_t, class bwt_sp_t>
-uint64_t ring<bwt_so_t, bwt_sp_t>::min_S_in_O(bwt_interval& o_int, uint64_t o_value) {
-    std::pair<uint64_t, uint64_t> q;
-    q = m_bwt_o.select_next(1, o_value, m_bwt_p.nElems(o_value));
-    uint64_t b = m_bwt_o.bsearch_C(q.first) - 1;
-    o_int.set_stored_values(b, q.second);
-    return b;
-}
-
-template <> uint64_t ring<bwt<>>::min_S_in_O(bwt_interval& o_int, uint64_t) {
-    uint64_t o_aux = o_int.left();
-    std::pair<uint64_t, uint64_t> p_r = m_bwt_p.inverse_select(o_aux);
-    uint64_t s = m_bwt_s[m_bwt_s.get_C(p_r.second) + p_r.first];
-    o_int.set_stored_values(s, 0);
-    return s;
-}
-
-template <> uint64_t ring<bwt_rrr>::min_S_in_O(bwt_interval& o_int, uint64_t) {
-    uint64_t o_aux = o_int.left();
-    std::pair<uint64_t, uint64_t> p_r = m_bwt_p.inverse_select(o_aux);
-    uint64_t s = m_bwt_s[m_bwt_s.get_C(p_r.second) + p_r.first];
-    o_int.set_stored_values(s, 0);
-    return s;
-}
-
-template <class bwt_so_t, class bwt_sp_t>
-uint64_t ring<bwt_so_t, bwt_sp_t>::next_S_in_O(bwt_interval& I, uint64_t o_value, uint64_t s_value) {
-    if (s_value > m_max_s)
-        return 0;
-
-    std::pair<uint64_t, uint64_t> q;
-    q = m_bwt_o.select_next(s_value, o_value, m_bwt_p.nElems(o_value));
-    if (q.first == 0 && q.second == 0)
-        return 0;
-
-    uint64_t b = m_bwt_o.bsearch_C(q.first) - 1;
-    I.set_stored_values(b, q.second);
-    return b;
-}
-
-template <> uint64_t ring<bwt<>>::next_S_in_O(bwt_interval& I, uint64_t o_value, uint64_t s_value) {
-    if (s_value > m_max_s)
-        return 0;
-
-    uint64_t nValues = I.right() - I.left() + 1;
-    uint64_t r_aux = m_bwt_o.rank(s_value, o_value);
-    if (r_aux >= nValues)
-        return 0;
-    uint64_t o_aux = I.left();
-    std::pair<uint64_t, uint64_t> p_r = m_bwt_p.inverse_select(o_aux + r_aux);
-    uint64_t s = m_bwt_s[m_bwt_s.get_C(p_r.second) + p_r.first];
-    I.set_stored_values(s, r_aux);
-    return s;
-}
-
-template <> uint64_t ring<bwt_rrr>::next_S_in_O(bwt_interval& I, uint64_t o_value, uint64_t s_value) {
-    if (s_value > m_max_s)
-        return 0;
-
-    uint64_t nValues = I.right() - I.left() + 1;
-    uint64_t r_aux = m_bwt_o.rank(s_value, o_value);
-    if (r_aux >= nValues)
-        return 0;
-    uint64_t o_aux = I.left();
-    std::pair<uint64_t, uint64_t> p_r = m_bwt_p.inverse_select(o_aux + r_aux);
-    uint64_t s = m_bwt_s[m_bwt_s.get_C(p_r.second) + p_r.first];
-    I.set_stored_values(s, r_aux);
-    return s;
-}
 
 typedef ring<bwt_rrr, bwt_rrr> c_ring;
 typedef ring<bwt_plain, bwt_plain> ring_sel;
