@@ -244,6 +244,10 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
         return m_bwt_o;
     }
 
+    bool empty() const {
+        return m_n_triples == 0;
+    }
+
     size_type n_triples() const {
         return m_n_triples;
     }

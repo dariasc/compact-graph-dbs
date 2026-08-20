@@ -281,6 +281,26 @@ template <class bwt_t = bwt<>> class uring {
         return m_bwt_o_ops;
     }
 
+    bool empty() const {
+        return m_n_triples == 0;
+    }
+
+    size_type n_triples() const {
+        return m_n_triples;
+    }
+
+    size_type max_s() const {
+        return m_max_s;
+    }
+
+    size_type max_p() const {
+        return m_max_p;
+    }
+
+    size_type max_o() const {
+        return m_max_o;
+    }
+
     size_type serialize(std::ostream& out, sdsl::structure_tree_node* v = nullptr, std::string name = "") const {
         sdsl::structure_tree_node* child = sdsl::structure_tree::add_child(v, name, sdsl::util::class_name(*this));
         size_type written_bytes = 0;
