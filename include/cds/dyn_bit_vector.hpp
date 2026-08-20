@@ -15,7 +15,6 @@
 namespace dyn_cds {
 
 class dyn_bit_vector {
-
   public:
     typedef uint64_t size_type;
     typedef uint64_t value_type;
@@ -134,6 +133,7 @@ class dyn_bit_vector {
         assign(data.data(), n);
     }
 };
+
 } // namespace dyn_cds
 
 #endif // DYN_BIT_VECTOR_HPP

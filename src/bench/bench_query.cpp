@@ -2,8 +2,8 @@
 
 int main(int argc, char** argv) {
     if (argc < 6 || argc > 8) {
-        std::cout << "Usage: " << argv[0]
-                  << " <index> <queries> <limit> <index-kind> <query-type> [timeout] [veo]" << std::endl;
+        std::cout << "Usage: " << argv[0] << " <index> <queries> <limit> <index-kind> <query-type> [timeout] [veo]"
+                  << std::endl;
         return 0;
     }
 
@@ -17,7 +17,8 @@ int main(int argc, char** argv) {
 
     if (argc > 6) {
         std::string optional = argv[6];
-        if (optional == "adaptive" || optional == "simple") {
+        if (optional == "adaptive" || optional == "simple" || optional == "adaptive-intersection" ||
+            optional == "simple-intersection") {
             veo = optional;
         } else {
             timeout = std::atoll(argv[6]);

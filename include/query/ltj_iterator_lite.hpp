@@ -27,7 +27,6 @@
 namespace ltj {
 
 template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_lite {
-
   public:
     typedef cons_t value_type;
     typedef var_t var_type;
@@ -129,15 +128,15 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_li
   public:
     const size_type& nfixed = m_nfixed;
 
-    inline bool is_variable_subject(var_type var) {
+    inline bool is_variable_subject(var_type var) const {
         return m_ptr_triple_pattern->term_s.is_variable && var == m_ptr_triple_pattern->term_s.value;
     }
 
-    inline bool is_variable_predicate(var_type var) {
+    inline bool is_variable_predicate(var_type var) const {
         return m_ptr_triple_pattern->term_p.is_variable && var == m_ptr_triple_pattern->term_p.value;
     }
 
-    inline bool is_variable_object(var_type var) {
+    inline bool is_variable_object(var_type var) const {
         return m_ptr_triple_pattern->term_o.is_variable && var == m_ptr_triple_pattern->term_o.value;
     }
 
@@ -151,6 +150,11 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_li
     ltj_iterator_lite(const triple_pattern* triple, index_scheme_type* index) {
         m_ptr_triple_pattern = triple;
         m_ptr_index = index;
+
+        if (m_ptr_index->empty()) {
+            m_is_empty = true;
+            return;
+        }
 
         m_status[0].it[0] = 0;
         m_status[0].it[1] = 0;
@@ -276,7 +280,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_li
                 m_redo[m_nfixed] = false;
                 break;
             }
-
         } else {
             const auto* trie = m_ptr_index->get_trie(m_trie_i);
             cnt = trie->children(parent());
@@ -469,6 +472,7 @@ template <class index_scheme_t, class var_t, class cons_t>
 uint64_t ltj_iterator_lite<index_scheme_t, var_t, cons_t>::parent() const {
     return m_status[m_nfixed].it[m_status_i];
 }
+
 } // namespace ltj
 
 #endif // LTJ_ITERATOR_LITE_HPP

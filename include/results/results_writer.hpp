@@ -47,6 +47,7 @@ template <class Cons> class results_writer {
         std::swap(m_cnt, o.m_cnt);
     }
 };
+
 } // namespace util
 
 #endif // CLTJ_RESULTS_WRITER_HPP

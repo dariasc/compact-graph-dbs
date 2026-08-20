@@ -186,6 +186,7 @@ static std::vector<::rdf::user_triple> get_query(const std::string& str) {
     }
     return vec;
 }
+
 } // namespace str
 } // namespace rdf
 } // namespace util

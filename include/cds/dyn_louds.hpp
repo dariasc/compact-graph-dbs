@@ -16,7 +16,6 @@
 namespace dyn_cds {
 
 class dyn_louds {
-
   public:
     typedef uint64_t size_type;
     typedef uint64_t value_type;
@@ -225,6 +224,7 @@ class dyn_louds {
 
     void check_last_print() const {}
 };
+
 } // namespace dyn_cds
 
 #endif // DYN_LOUDS_HPP

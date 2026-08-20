@@ -2,8 +2,8 @@
 
 int main(int argc, char** argv) {
     if (argc < 8 || argc > 9) {
-        std::cout << argv[0]
-                  << " <index> <queries> <updates> <ratio> <limit> <index-kind> <query-type> [veo]" << std::endl;
+        std::cout << argv[0] << " <index> <queries> <updates> <ratio> <limit> <index-kind> <query-type> [veo]"
+                  << std::endl;
         return 0;
     }
 

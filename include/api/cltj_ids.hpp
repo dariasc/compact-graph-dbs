@@ -15,7 +15,6 @@ template <class Index = cltj::compact_dyn_ltj, class Trait = ltj::util::trait_si
           class Iterator = ltj::ltj_iterator_dyn<Index, uint8_t, uint64_t>,
           class Veo = ltj::veo::veo_adaptive<Iterator, Trait>>
 class cltj_ids {
-
   public:
     typedef uint64_t size_type;
     typedef uint32_t value_type;
@@ -49,7 +48,6 @@ class cltj_ids {
             spo[1] = p;
             spo[2] = o;
             D.emplace_back(spo);
-
         } while (!ifs.eof());
         D.shrink_to_fit();
         auto stop = std::chrono::high_resolution_clock::now();

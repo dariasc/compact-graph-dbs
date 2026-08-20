@@ -72,6 +72,7 @@ struct trait_distinct {
         return iter.children(rdf::o);
     }
 };
+
 } // namespace util
 } // namespace ltj
 
