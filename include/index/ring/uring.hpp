@@ -22,6 +22,7 @@
 #define URING_INDEX_HPP
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <iosfwd>
 #include <queue>
@@ -648,6 +649,7 @@ template <class bwt_t = bwt<>> class uring {
         size_type rnk = 0, i = 0;
 
         const auto& wm = bwt_tgt.get_wm();
+        assert(k <= wm.max_level && "intersection depth exceeds wavelet-matrix depth");
         std::queue<nr_type> nodes;
         nodes.emplace(nr_type{wm.root(), {I.left(), I.right()}});
         while (!nodes.empty()) {

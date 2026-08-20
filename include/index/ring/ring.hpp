@@ -22,6 +22,7 @@
 #define RING_INDEX_HPP
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <iosfwd>
 #include <queue>
@@ -630,6 +631,7 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
         size_type rnk = 0, i = 0;
 
         const auto& wm = bwt_tgt.get_wm();
+        assert(k <= wm.max_level && "intersection depth exceeds wavelet-matrix depth");
         std::queue<nr_type> nodes;
         nodes.emplace(nr_type{wm.root(), {I.left(), I.right()}});
         while (!nodes.empty()) {
@@ -654,6 +656,7 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
         size_type rnk, p_rnk = 0, i = 0;
 
         const auto& wm = bwt_tgt.get_wm();
+        assert(k <= wm.max_level && "intersection depth exceeds wavelet-matrix depth");
         // Get the size of each wavelet-matrix partition.
         std::queue<node_type> nodes;
         nodes.emplace(wm.root());
