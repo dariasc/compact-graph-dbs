@@ -44,7 +44,6 @@ namespace ltj {
 template <class iterator_t = ltj_iterator_lite<cltj::compact_ltj, uint8_t, uint64_t>,
           class veo_t = veo::veo_adaptive<iterator_t, util::trait_size>>
 class ltj_algorithm {
-
   public:
     typedef uint64_t value_type;
     typedef uint64_t size_type;
@@ -86,12 +85,9 @@ class ltj_algorithm {
     }
 
     static bool has_repeated_variable(const triple_pattern& triple) {
-        return (triple.s_is_variable() && triple.p_is_variable() &&
-                triple.term_s.value == triple.term_p.value) ||
-               (triple.s_is_variable() && triple.o_is_variable() &&
-                triple.term_s.value == triple.term_o.value) ||
-               (triple.p_is_variable() && triple.o_is_variable() &&
-                triple.term_p.value == triple.term_o.value);
+        return (triple.s_is_variable() && triple.p_is_variable() && triple.term_s.value == triple.term_p.value) ||
+               (triple.s_is_variable() && triple.o_is_variable() && triple.term_s.value == triple.term_o.value) ||
+               (triple.p_is_variable() && triple.o_is_variable() && triple.term_p.value == triple.term_o.value);
     }
 
     void from_id_to_str(tuple_type& t, tuple_str_type& t_str, const std::vector<bool>& in_p, dict::basic_map& dict_so,
@@ -525,6 +521,7 @@ class ltj_algorithm {
         }
     }
 };
+
 } // namespace ltj
 
 #endif // LTJ_ALGORITHM_HPP

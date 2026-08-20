@@ -161,6 +161,7 @@ template <> inline uint64_t succ_support_v<0>::succ(const size_type idx) const {
         return m_super_blocks[(idx >> 12)];
     }
 }
+
 } // namespace cds
 
 #endif // CDS_SUCC_SUPPORT_V_HPP

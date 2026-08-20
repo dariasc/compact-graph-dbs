@@ -38,7 +38,6 @@ namespace veo {
 template <class ltj_iterator_t = ltj_iterator_lite<cltj::compact_ltj, uint8_t, uint64_t>,
           class veo_trait_t = util::trait_size>
 class veo_simple {
-
   public:
     typedef ltj_iterator_t ltj_iter_type;
     typedef typename ltj_iter_type::var_type var_type;
@@ -230,6 +229,7 @@ class veo_simple {
         return m_nolonely_size;
     }
 };
+
 }; // namespace veo
 } // namespace ltj
 

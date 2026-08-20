@@ -40,7 +40,6 @@ struct EmptyOrPFC {
 
 // Plain Front Coding (PFC) bucket.
 class PFC {
-
   public:
     PFC() : current_size(0), text_string("") {}
 
@@ -532,6 +531,7 @@ class PFC {
         return index;
     }
 };
+
 } // namespace dict
 
 #endif // PFC_HPP

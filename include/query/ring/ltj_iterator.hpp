@@ -33,7 +33,6 @@
 namespace ring {
 
 template <class ring_t, class var_t, class cons_t> class ltj_iterator {
-
   public:
     typedef cons_t value_type;
     typedef var_t var_type;
@@ -92,7 +91,6 @@ template <class ring_t, class var_t, class cons_t> class ltj_iterator {
             m_consts[2] = p_aux;
 
             m_level = 3;
-
         } else if (!m_ptr_triple_pattern->s_is_variable() && !m_ptr_triple_pattern->p_is_variable()) {
             // P -> S avoids forward steps.
 
@@ -115,7 +113,6 @@ template <class ring_t, class var_t, class cons_t> class ltj_iterator {
 
             m_intervals[2] = m_ptr_ring->down_P_S(m_intervals[1], s_aux);
             m_level = 2;
-
         } else if (!m_ptr_triple_pattern->p_is_variable() && !m_ptr_triple_pattern->o_is_variable()) {
             // O -> P avoids forward steps.
 
@@ -138,7 +135,6 @@ template <class ring_t, class var_t, class cons_t> class ltj_iterator {
 
             m_intervals[2] = m_ptr_ring->down_O_P(m_intervals[1], p_aux);
             m_level = 2;
-
         } else if (!m_ptr_triple_pattern->s_is_variable() && !m_ptr_triple_pattern->o_is_variable()) {
             // S -> O avoids forward steps.
 
@@ -161,9 +157,7 @@ template <class ring_t, class var_t, class cons_t> class ltj_iterator {
 
             m_intervals[2] = m_ptr_ring->down_S_O(m_intervals[1], o_aux);
             m_level = 2;
-
         } else if (!m_ptr_triple_pattern->s_is_variable()) {
-
             auto s_aux = m_ptr_ring->next_S(m_intervals[0], m_ptr_triple_pattern->term_s.value);
             if (s_aux != m_ptr_triple_pattern->term_s.value) {
                 m_is_empty = true;
@@ -174,9 +168,7 @@ template <class ring_t, class var_t, class cons_t> class ltj_iterator {
 
             m_intervals[1] = m_ptr_ring->down_S(s_aux);
             m_level = 1;
-
         } else if (!m_ptr_triple_pattern->p_is_variable()) {
-
             auto p_aux = m_ptr_ring->next_P(m_intervals[0], m_ptr_triple_pattern->term_p.value);
             if (p_aux != m_ptr_triple_pattern->term_p.value) {
                 m_is_empty = true;
@@ -187,9 +179,7 @@ template <class ring_t, class var_t, class cons_t> class ltj_iterator {
 
             m_intervals[1] = m_ptr_ring->down_P(p_aux);
             m_level = 1;
-
         } else if (!m_ptr_triple_pattern->o_is_variable()) {
-
             auto o_aux = m_ptr_ring->next_O(m_intervals[0], m_ptr_triple_pattern->term_o.value);
             if (o_aux != m_ptr_triple_pattern->term_o.value) {
                 m_is_empty = true;

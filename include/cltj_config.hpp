@@ -37,6 +37,7 @@ struct comparator_order {
         return t1[spo_orders[i][0]] < t2[spo_orders[i][0]];
     }
 };
+
 } // namespace cltj
 
 #endif // CLTJ_CONFIG_HPP

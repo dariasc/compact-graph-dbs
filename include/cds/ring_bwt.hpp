@@ -39,7 +39,6 @@ namespace ring {
 template <class bwt_bit_vector_t = sdsl::bit_vector, class bwt_rank_1_t = typename sdsl::bit_vector::rank_1_type,
           class bwt_select_1_t = sdsl::select_support_scan<1>, class bwt_select_0_t = sdsl::select_support_scan<0>>
 class bwt {
-
   public:
     typedef uint64_t value_type;
     typedef uint64_t size_type;
@@ -245,6 +244,7 @@ typedef bwt<sdsl::bit_vector, typename sdsl::bit_vector::rank_1_type, typename s
 typedef bwt<sdsl::rrr_vector<15>, typename sdsl::rrr_vector<15>::rank_1_type,
             typename sdsl::rrr_vector<15>::select_1_type, typename sdsl::rrr_vector<15>::select_0_type>
     bwt_rrr;
+
 } // namespace ring
 
 #endif // RING_BWT_HPP

@@ -61,7 +61,6 @@ template <class wt_t> class wt_range_iterator {
 
     // Returns the next value in the wavelet-tree range.
     value_type next() {
-
         while (!m_stack.empty()) {
             const pnvr_type& x = m_stack.top();
             if (m_wt_ptr->is_leaf(x.first)) {

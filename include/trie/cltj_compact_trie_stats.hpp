@@ -11,7 +11,6 @@
 namespace cltj {
 
 class compact_trie_stats {
-
   public:
     typedef uint64_t size_type;
     typedef uint32_t value_type;
@@ -154,6 +153,7 @@ class compact_trie_stats {
         m_select0.load(in, &m_bv);
     }
 };
+
 } // namespace cltj
 
 #endif // CLTJ_COMPACT_TRIE_STATS_HPP

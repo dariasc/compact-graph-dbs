@@ -657,7 +657,6 @@ template <class bwt_t = bwt<>> class uring {
     template <class BWT>
     void approx_intersect_bwd(const size_type k, const bwt_interval& I, const BWT& bwt_tgt,
                               std::vector<size_type>& res) {
-
         typedef typename BWT::wm_type::node_type node_type;
         struct nr_type {
             node_type node;

@@ -27,7 +27,6 @@
 namespace ltj {
 
 template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_lite {
-
   public:
     typedef cons_t value_type;
     typedef var_t var_type;
@@ -281,7 +280,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_li
                 m_redo[m_nfixed] = false;
                 break;
             }
-
         } else {
             const auto* trie = m_ptr_index->get_trie(m_trie_i);
             cnt = trie->children(parent());
@@ -474,6 +472,7 @@ template <class index_scheme_t, class var_t, class cons_t>
 uint64_t ltj_iterator_lite<index_scheme_t, var_t, cons_t>::parent() const {
     return m_status[m_nfixed].it[m_status_i];
 }
+
 } // namespace ltj
 
 #endif // LTJ_ITERATOR_LITE_HPP

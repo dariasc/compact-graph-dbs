@@ -71,6 +71,7 @@ class bwt_interval {
         return r - l + 1;
     }
 };
+
 } // namespace ring
 
 #endif // RING_BWT_INTERVAL_HPP

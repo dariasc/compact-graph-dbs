@@ -623,7 +623,6 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
     template <class BWT>
     void approx_intersect_bwd(const size_type k, const bwt_interval& I, const BWT& bwt_tgt,
                               std::vector<size_type>& res) {
-
         typedef typename BWT::wm_type::node_type node_type;
         struct nr_type {
             node_type node;
@@ -654,7 +653,6 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
     template <class BWT_SRC, class BWT_TGT>
     inline void approx_intersect_fwd(const size_type k, const value_type src_value, const BWT_SRC& bwt_src,
                                      const BWT_TGT& bwt_tgt, std::vector<size_type>& res) {
-
         typedef typename BWT_TGT::wm_type::node_type node_type;
         node_type v;
         size_type rnk, p_rnk = 0, i = 0;

@@ -27,7 +27,6 @@
 namespace ltj {
 
 template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_metatrie {
-
   public:
     typedef cons_t value_type;
     typedef var_t var_type;
@@ -302,7 +301,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
     };
 
     bool exists(rdf::state_type state, size_type c) {
-
         choose_trie(state);
         if (m_nfixed == 0) { // we don't use tries, just the bitvectors
             switch (state) {
@@ -542,6 +540,7 @@ template <class index_scheme_t, class var_t, class cons_t>
 uint64_t ltj_iterator_metatrie<index_scheme_t, var_t, cons_t>::parent() const {
     return m_status[m_nfixed].it[m_status_i];
 }
+
 } // namespace ltj
 
 #endif // LTJ_ITERATOR_METATRIE_HPP

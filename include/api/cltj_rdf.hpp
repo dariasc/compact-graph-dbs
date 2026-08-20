@@ -14,7 +14,6 @@ template <class Index = cltj::compact_dyn_ltj, class Trait = ltj::util::trait_si
           class Iterator = ltj::ltj_iterator_dyn<Index, uint8_t, uint64_t>,
           class Veo = ltj::veo::veo_adaptive<Iterator, Trait>>
 class cltj_rdf {
-
   public:
     typedef uint64_t size_type;
     typedef uint32_t value_type;

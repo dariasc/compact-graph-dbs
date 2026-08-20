@@ -98,6 +98,7 @@ static void sym_level(std::vector<rdf::spo_triple>::iterator beg, std::vector<rd
         lengths.emplace_back(children);
     }
 }
+
 } // namespace helper
 } // namespace cltj
 
