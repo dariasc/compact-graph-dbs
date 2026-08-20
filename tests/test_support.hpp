@@ -36,6 +36,7 @@ namespace test_support {
 
 using binding_type = std::vector<std::pair<uint8_t, uint64_t>>;
 using result_type = std::vector<binding_type>;
+inline constexpr uint64_t ring_intersection_depth = 2;
 
 inline std::vector<rdf::spo_triple> motif_graph() {
     return {{1, 1, 1}, {1, 1, 2}, {2, 1, 3}, {3, 1, 1}, {1, 2, 4}, {2, 2, 4},
@@ -170,35 +171,42 @@ inline std::vector<variant_result> run_all_variants(const std::string& query) {
          run_query<ring::ring<>, ring_iterator, ltj::veo::veo_adaptive<ring_iterator, ring::util::trait_size>>(query)});
     results.push_back(
         {"iring/global",
-         run_query<ring::ring<>, ring_iterator,
-                   ring::veo::veo_simple_intersection<ring_iterator, ring::util::trait_intersect<3>>>(query)});
+         run_query<
+             ring::ring<>, ring_iterator,
+             ring::veo::veo_simple_intersection<ring_iterator, ring::util::trait_intersect<ring_intersection_depth>>>(
+             query)});
     results.push_back(
         {"iring/adaptive",
-         run_query<ring::ring<>, ring_iterator,
-                   ring::veo::veo_adaptive_intersection<ring_iterator, ring::util::trait_intersect<3>>>(query)});
+         run_query<
+             ring::ring<>, ring_iterator,
+             ring::veo::veo_adaptive_intersection<ring_iterator, ring::util::trait_intersect<ring_intersection_depth>>>(
+             query)});
     results.push_back({"compact-ring/adaptive",
                        run_query<ring::c_ring, compact_ring_iterator,
                                  ltj::veo::veo_adaptive<compact_ring_iterator, ring::util::trait_size>>(query)});
     results.push_back(
         {"compact-iring/global",
          run_query<ring::c_ring, compact_ring_iterator,
-                   ring::veo::veo_simple_intersection<compact_ring_iterator, ring::util::trait_intersect<3>>>(query)});
+                   ring::veo::veo_simple_intersection<compact_ring_iterator,
+                                                      ring::util::trait_intersect<ring_intersection_depth>>>(query)});
     results.push_back(
         {"compact-iring/adaptive",
          run_query<ring::c_ring, compact_ring_iterator,
-                   ring::veo::veo_adaptive_intersection<compact_ring_iterator, ring::util::trait_intersect<3>>>(
-             query)});
+                   ring::veo::veo_adaptive_intersection<compact_ring_iterator,
+                                                        ring::util::trait_intersect<ring_intersection_depth>>>(query)});
     results.push_back({"ring-select/adaptive",
                        run_query<ring::ring_sel, select_ring_iterator,
                                  ltj::veo::veo_adaptive<select_ring_iterator, ring::util::trait_size>>(query)});
     results.push_back(
         {"iring-select/global",
          run_query<ring::ring_sel, select_ring_iterator,
-                   ring::veo::veo_simple_intersection<select_ring_iterator, ring::util::trait_intersect<3>>>(query)});
+                   ring::veo::veo_simple_intersection<select_ring_iterator,
+                                                      ring::util::trait_intersect<ring_intersection_depth>>>(query)});
     results.push_back(
         {"iring-select/adaptive",
          run_query<ring::ring_sel, select_ring_iterator,
-                   ring::veo::veo_adaptive_intersection<select_ring_iterator, ring::util::trait_intersect<3>>>(query)});
+                   ring::veo::veo_adaptive_intersection<select_ring_iterator,
+                                                        ring::util::trait_intersect<ring_intersection_depth>>>(query)});
     results.push_back(
         {"uring/adaptive",
          run_query<ring::uring<>, uring_iterator, ltj::veo::veo_adaptive<uring_iterator, ring::util::trait_size>>(
@@ -206,27 +214,28 @@ inline std::vector<variant_result> run_all_variants(const std::string& query) {
     results.push_back(
         {"iuring/global",
          run_query<ring::uring<>, uring_iterator,
-                   ring::veo::veo_simple_intersection<uring_iterator, ring::util::trait_intersect_unidirectional<3>>>(
-             query)});
+                   ring::veo::veo_simple_intersection<
+                       uring_iterator, ring::util::trait_intersect_unidirectional<ring_intersection_depth>>>(query)});
     results.push_back(
         {"iuring/adaptive",
          run_query<ring::uring<>, uring_iterator,
-                   ring::veo::veo_adaptive_intersection<uring_iterator, ring::util::trait_intersect_unidirectional<3>>>(
-             query)});
+                   ring::veo::veo_adaptive_intersection<
+                       uring_iterator, ring::util::trait_intersect_unidirectional<ring_intersection_depth>>>(query)});
     results.push_back({"compact-uring/adaptive",
                        run_query<ring::c_uring, compact_uring_iterator,
                                  ltj::veo::veo_adaptive<compact_uring_iterator, ring::util::trait_size>>(query)});
     results.push_back(
         {"compact-iuring/global",
-         run_query<
-             ring::c_uring, compact_uring_iterator,
-             ring::veo::veo_simple_intersection<compact_uring_iterator, ring::util::trait_intersect_unidirectional<3>>>(
+         run_query<ring::c_uring, compact_uring_iterator,
+                   ring::veo::veo_simple_intersection<
+                       compact_uring_iterator, ring::util::trait_intersect_unidirectional<ring_intersection_depth>>>(
              query)});
     results.push_back(
         {"compact-iuring/adaptive",
          run_query<ring::c_uring, compact_uring_iterator,
-                   ring::veo::veo_adaptive_intersection<compact_uring_iterator,
-                                                        ring::util::trait_intersect_unidirectional<3>>>(query)});
+                   ring::veo::veo_adaptive_intersection<
+                       compact_uring_iterator, ring::util::trait_intersect_unidirectional<ring_intersection_depth>>>(
+             query)});
     return results;
 }
 

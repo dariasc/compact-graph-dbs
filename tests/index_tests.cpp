@@ -97,16 +97,19 @@ void require_matching_intersection_estimate(const std::string& query, rdf::state
     REQUIRE_FALSE(select_ring_iter.is_empty());
     REQUIRE_FALSE(compact_uring_iter.is_empty());
 
-    const auto ring_weights = ring::util::trait_intersect<3>::get(&ring_index, ring_iter, component);
-    const auto uring_weights = ring::util::trait_intersect_unidirectional<3>::get(&uring_index, uring_iter, component);
-    const auto compact_ring_weights =
-        ring::util::trait_intersect<3>::get(&compact_ring_index, compact_ring_iter, component);
-    const auto select_ring_weights =
-        ring::util::trait_intersect<3>::get(&select_ring_index, select_ring_iter, component);
+    const auto ring_weights =
+        ring::util::trait_intersect<test_support::ring_intersection_depth>::get(&ring_index, ring_iter, component);
+    const auto uring_weights = ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>::get(
+        &uring_index, uring_iter, component);
+    const auto compact_ring_weights = ring::util::trait_intersect<test_support::ring_intersection_depth>::get(
+        &compact_ring_index, compact_ring_iter, component);
+    const auto select_ring_weights = ring::util::trait_intersect<test_support::ring_intersection_depth>::get(
+        &select_ring_index, select_ring_iter, component);
     const auto compact_uring_weights =
-        ring::util::trait_intersect_unidirectional<3>::get(&compact_uring_index, compact_uring_iter, component);
+        ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>::get(
+            &compact_uring_index, compact_uring_iter, component);
 
-    REQUIRE(ring_weights.size() == 8);
+    REQUIRE(ring_weights.size() == (1ULL << test_support::ring_intersection_depth));
     REQUIRE(uring_weights == ring_weights);
     REQUIRE(compact_ring_weights == ring_weights);
     REQUIRE(select_ring_weights == ring_weights);
@@ -225,11 +228,13 @@ TEST_CASE("Ring intersection estimates preserve interval cardinality", "[ring][i
 TEST_CASE("CLTJ and Ring indices handle boundary datasets", "[construction]") {
     using ring_iterator = ring::ltj_iterator<ring::ring<>, uint8_t, uint64_t>;
     using ring_veo = ltj::veo::veo_adaptive<ring_iterator, ring::util::trait_size>;
-    using iring_veo = ring::veo::veo_adaptive_intersection<ring_iterator, ring::util::trait_intersect<3>>;
+    using iring_veo =
+        ring::veo::veo_adaptive_intersection<ring_iterator,
+                                             ring::util::trait_intersect<test_support::ring_intersection_depth>>;
     using uring_iterator = ring::ltj_iterator_unidirectional<ring::uring<>, uint8_t, uint64_t>;
     using uring_veo = ltj::veo::veo_adaptive<uring_iterator, ring::util::trait_size>;
-    using iuring_veo =
-        ring::veo::veo_adaptive_intersection<uring_iterator, ring::util::trait_intersect_unidirectional<3>>;
+    using iuring_veo = ring::veo::veo_adaptive_intersection<
+        uring_iterator, ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>;
 
     auto require_results = [&](const std::vector<rdf::spo_triple>& data, const std::string& query,
                                result_type expected) {
