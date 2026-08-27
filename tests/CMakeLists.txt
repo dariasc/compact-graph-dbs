@@ -1,28 +1,45 @@
-add_executable(compact-graph-dbs-tests
-    index_tests.cpp
-    ring_descent_tests.cpp
-    rpq_automaton_tests.cpp
-    rpq_algorithm_tests.cpp
-    rpq_differential_tests.cpp
-    rpq_query_driver_tests.cpp)
-
-target_include_directories(compact-graph-dbs-tests PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/bench)
-
-target_link_libraries(compact-graph-dbs-tests PRIVATE
-    Catch2::Catch2WithMain
-    sdsl
-    divsufsort
-    divsufsort64
-    adaptive::adaptive
-    compact_graph_dbs_rpq
-    compact_graph_dbs_compile_options)
-
-set_target_properties(compact-graph-dbs-tests PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
-
 list(APPEND CMAKE_MODULE_PATH ${Catch2_SOURCE_DIR}/extras)
 include(Catch)
-catch_discover_tests(compact-graph-dbs-tests
-    DISCOVERY_MODE PRE_TEST
-    ADD_TAGS_AS_LABELS)
+
+add_library(compact-graph-dbs-header-checks OBJECT
+    headers/cltj.cpp
+    headers/ring.cpp
+    headers/rpq.cpp)
+target_link_libraries(compact-graph-dbs-header-checks PRIVATE
+    compact_graph_dbs_cltj
+    compact_graph_dbs_ring
+    compact_graph_dbs_rpq
+    compact_graph_dbs_project_options)
+
+function(add_compact_graph_dbs_test target)
+    add_executable(${target} ${ARGN})
+    target_link_libraries(${target} PRIVATE
+        Catch2::Catch2WithMain
+        compact_graph_dbs_project_options)
+    set_target_properties(${target} PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+    catch_discover_tests(${target}
+        DISCOVERY_MODE PRE_TEST
+        ADD_TAGS_AS_LABELS)
+endfunction()
+
+add_compact_graph_dbs_test(compact-graph-dbs-index-tests
+    index/index_tests.cpp
+    ring/ring_descent_tests.cpp)
+target_include_directories(compact-graph-dbs-index-tests PRIVATE support)
+target_link_libraries(compact-graph-dbs-index-tests PRIVATE
+    compact_graph_dbs_cltj
+    compact_graph_dbs_ring)
+
+add_compact_graph_dbs_test(compact-graph-dbs-rpq-tests
+    rpq/automaton_tests.cpp
+    rpq/algorithm_tests.cpp
+    rpq/differential_tests.cpp)
+target_include_directories(compact-graph-dbs-rpq-tests PRIVATE support)
+target_link_libraries(compact-graph-dbs-rpq-tests PRIVATE compact_graph_dbs_rpq)
+
+add_compact_graph_dbs_test(compact-graph-dbs-benchmark-tests
+    benchmarks/rpq_query_driver_tests.cpp)
+target_include_directories(compact-graph-dbs-benchmark-tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/benchmarks)
+target_link_libraries(compact-graph-dbs-benchmark-tests PRIVATE compact_graph_dbs_core)
