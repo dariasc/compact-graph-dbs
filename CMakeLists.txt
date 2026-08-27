@@ -14,7 +14,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(CheckCXXCompilerFlag)
 
 add_library(compact_graph_dbs_compile_options INTERFACE)
-target_compile_features(compact_graph_dbs_compile_options INTERFACE cxx_std_14)
+target_compile_features(compact_graph_dbs_compile_options INTERFACE cxx_std_17)
 
 function(target_add_cxx_compiler_flag_if_supported target flag)
     string(MAKE_C_IDENTIFIER "${flag}" flag_id)
@@ -89,6 +89,22 @@ target_link_libraries(sdsl PUBLIC divsufsort divsufsort64)
 include_directories(${CMAKE_HOME_DIRECTORY}/include)
 
 add_subdirectory(external/adaptive)
+set(ABSL_BUILD_TESTING OFF CACHE BOOL "Do not build bundled Abseil tests" FORCE)
+set(ABSL_PROPAGATE_CXX_STD ON CACHE BOOL "Use the parent project's C++ standard for Abseil" FORCE)
+add_subdirectory(external/abseil-cpp EXCLUDE_FROM_ALL)
+
+add_library(compact_graph_dbs_rpq STATIC
+    src/query/rpq/automaton.cpp
+    src/query/rpq/detail/nrgrep/bitmasks.cpp
+    src/query/rpq/detail/nrgrep/parser.cpp
+    src/query/rpq/detail/nrgrep/regular.cpp)
+target_compile_features(compact_graph_dbs_rpq PUBLIC cxx_std_17)
+target_include_directories(compact_graph_dbs_rpq
+    PUBLIC include
+    PRIVATE src/query/rpq/detail/nrgrep)
+target_link_libraries(compact_graph_dbs_rpq
+    PUBLIC sdsl absl::flat_hash_map
+    PRIVATE compact_graph_dbs_compile_options)
 
 option(BUILD_TESTING "Build the compact-graph-dbs test suite" OFF)
 if(BUILD_TESTING)
@@ -114,6 +130,8 @@ add_compact_graph_dbs_bench_executable(bench_update src/bench/bench_update.cpp)
 add_compact_graph_dbs_bench_executable(bench_indels src/bench/bench_indels.cpp)
 add_compact_graph_dbs_bench_executable(bench_rdf_build src/bench/bench_rdf_build.cpp)
 add_compact_graph_dbs_bench_executable(bench_rdf_query src/bench/bench_rdf_query.cpp)
+add_compact_graph_dbs_bench_executable(bench_rpq_query src/bench/bench_rpq_query.cpp)
+target_link_libraries(bench_rpq_query compact_graph_dbs_rpq)
 
 # cmd
 add_executable(cmd_cltj src/cmd/cmd_cltj.cpp)

@@ -474,9 +474,9 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
     bwt_interval down_S_P(bwt_interval& s_int, uint64_t s_value, uint64_t p_value) {
         std::pair<uint64_t, uint64_t> q = s_int.get_stored_values();
         uint64_t b = q.first;
-        if (q.first == (uint64_t)-1) {
-            q = m_bwt_s.select_next(p_value, s_value, m_bwt_o.nElems(s_value));
-            b = m_bwt_s.bsearch_C(q.first) - 1;
+        if (q.first != p_value) {
+            const auto interval = init_SP(s_value, p_value);
+            return bwt_interval(interval.first, interval.second);
         }
         uint64_t nE = m_bwt_s.rank(b + 1, s_value) - m_bwt_s.rank(b, s_value);
         uint64_t start = q.second;
@@ -529,9 +529,9 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
     bwt_interval down_P_O(bwt_interval& p_int, uint64_t p_value, uint64_t o_value) {
         std::pair<uint64_t, uint64_t> q = p_int.get_stored_values();
         uint64_t b = q.first;
-        if (q.first == (uint64_t)-1) {
-            q = m_bwt_p.select_next(o_value, p_value, m_bwt_s.nElems(p_value));
-            b = m_bwt_p.bsearch_C(q.first) - 1;
+        if (q.first != o_value) {
+            const auto interval = init_PO(p_value, o_value);
+            return bwt_interval(interval.first, interval.second);
         }
         uint64_t nE = m_bwt_p.rank(b + 1, p_value) - m_bwt_p.rank(b, p_value);
         uint64_t start = q.second;
@@ -588,9 +588,9 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class ring {
     bwt_interval down_O_S(bwt_interval& o_int, uint64_t o_value, uint64_t s_value) {
         std::pair<uint64_t, uint64_t> q = o_int.get_stored_values();
         uint64_t b = q.first;
-        if (q.first == (uint64_t)-1) {
-            q = m_bwt_o.select_next(s_value, o_value, m_bwt_p.nElems(o_value));
-            b = m_bwt_o.bsearch_C(q.first) - 1;
+        if (q.first != s_value) {
+            const auto interval = init_SO(s_value, o_value);
+            return bwt_interval(interval.first, interval.second);
         }
         uint64_t nE = m_bwt_o.rank(b + 1, o_value) - m_bwt_o.rank(b, o_value);
         uint64_t start = q.second;
