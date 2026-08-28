@@ -1,0 +1,89 @@
+#ifndef CGD_CRPQ_DETAIL_TRIPLE_CURSOR_HPP
+#define CGD_CRPQ_DETAIL_TRIPLE_CURSOR_HPP
+
+#include <memory>
+#include <utility>
+
+#include <cgd/ltj/triple_pattern.hpp>
+#include <cgd/query/execution.hpp>
+
+namespace cgd::crpq::detail {
+
+template <class Iterator> class triple_cursor {
+  public:
+    using iterator_type = Iterator;
+    using var_type = typename iterator_type::var_type;
+    using value_type = typename iterator_type::value_type;
+    using size_type = typename iterator_type::size_type;
+    using index_type = typename iterator_type::index_scheme_type;
+
+  private:
+    std::shared_ptr<const cgd::ltj::triple_pattern> m_pattern;
+    iterator_type m_iterator;
+
+  public:
+    triple_cursor(const cgd::ltj::triple_pattern& pattern, index_type& index)
+        : m_pattern(std::make_shared<const cgd::ltj::triple_pattern>(pattern)), m_iterator(m_pattern.get(), &index) {}
+
+    bool is_empty() {
+        return m_iterator.is_empty();
+    }
+
+    bool in_last_level() {
+        return m_iterator.in_last_level();
+    }
+
+    auto seek_all(var_type variable) {
+        return m_iterator.seek_all(variable);
+    }
+
+    value_type leap(var_type variable) {
+        return m_iterator.leap(variable);
+    }
+
+    value_type leap(var_type variable, value_type lower_bound) {
+        return m_iterator.leap(variable, lower_bound);
+    }
+
+    void leap_done() {
+        m_iterator.leap_done();
+    }
+
+    void down(var_type variable, value_type value) {
+        m_iterator.down(variable, value);
+    }
+
+    void up(var_type variable) {
+        m_iterator.up(variable);
+    }
+
+    size_type interval_length(var_type variable) {
+        return m_iterator.interval_length(variable);
+    }
+
+    uint64_t producer_cost(var_type) {
+        return 1;
+    }
+
+    value_type next_candidate(var_type variable, bool first, value_type previous, cgd::query::execution_context&) {
+        return first ? m_iterator.leap(variable) : m_iterator.leap(variable, previous + 1);
+    }
+
+    bool supports(var_type variable, value_type candidate, cgd::query::execution_context&) {
+        const bool supported = m_iterator.leap(variable, candidate) == candidate;
+        m_iterator.leap_done();
+        return supported;
+    }
+
+    void candidate_done(var_type) {
+        m_iterator.leap_done();
+    }
+
+    bool valid(cgd::query::execution_context&) {
+        return !m_iterator.is_empty();
+    }
+};
+
+} // namespace cgd::crpq::detail
+
+#endif // CGD_CRPQ_DETAIL_TRIPLE_CURSOR_HPP

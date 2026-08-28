@@ -1,0 +1,334 @@
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cgd/cltj/index/compact.hpp>
+#include <cgd/cltj/query/iterator.hpp>
+#include <cgd/crpq.hpp>
+#include <cgd/crpq/detail/path_cursor.hpp>
+#include <cgd/ltj/algorithm.hpp>
+#include <cgd/ltj/traits.hpp>
+#include <cgd/ltj/veo/adaptive.hpp>
+#include <cgd/ring/index.hpp>
+#include <cgd/ring/query/iterator.hpp>
+
+namespace {
+
+using index_type = cgd::cltj::index;
+using iterator_type = cgd::cltj::iterator<index_type, uint8_t, uint64_t>;
+using algorithm_type = cgd::crpq::algorithm<index_type, iterator_type>;
+using tuple_type = algorithm_type::tuple_type;
+
+class result_sink {
+  public:
+    std::vector<tuple_type> tuples;
+
+    void add(const tuple_type& tuple) {
+        tuples.push_back(tuple);
+    }
+
+    std::size_t size() const {
+        return tuples.size();
+    }
+};
+
+cgd::ltj::term_pattern variable(uint64_t id) {
+    return {id, true};
+}
+
+cgd::ltj::term_pattern constant(uint64_t id) {
+    return {id, false};
+}
+
+cgd::ltj::triple_pattern triple(cgd::ltj::term_pattern subject, uint64_t predicate, cgd::ltj::term_pattern object) {
+    return {subject, constant(predicate), object};
+}
+
+std::vector<cgd::rdf::triple> graph() {
+    return {
+        {{1, 2, 10}}, {{2, 2, 20}}, {{3, 2, 30}}, {{10, 1, 11}}, {{11, 1, 12}}, {{20, 1, 21}},
+    };
+}
+
+std::vector<tuple_type> normalize(std::vector<tuple_type> tuples) {
+    for (auto& tuple : tuples) {
+        std::sort(tuple.begin(), tuple.end());
+    }
+    std::sort(tuples.begin(), tuples.end());
+    return tuples;
+}
+
+} // namespace
+
+TEST_CASE("compiled CRPQs lower directed single-label paths", "[crpq][compile]") {
+    cgd::crpq::query source{
+        cgd::crpq::path_pattern{variable(0), "<p>", variable(1)},
+        cgd::crpq::path_pattern{variable(2), "^<q>", variable(3)},
+    };
+
+    cgd::crpq::compiled_query plan(source, {{"<p>", 1}, {"<q>", 2}});
+    REQUIRE(plan.patterns().size() == 2);
+
+    const auto& forward = std::get<cgd::ltj::triple_pattern>(plan.patterns()[0]);
+    REQUIRE(forward.term_s.value == 0);
+    REQUIRE(forward.term_p.value == 1);
+    REQUIRE(forward.term_o.value == 1);
+
+    const auto& inverse = std::get<cgd::ltj::triple_pattern>(plan.patterns()[1]);
+    REQUIRE(inverse.term_s.value == 3);
+    REQUIRE(inverse.term_p.value == 2);
+    REQUIRE(inverse.term_o.value == 2);
+}
+
+TEST_CASE("CRPQ joins invoke an RPQ after its shared endpoint is bound", "[crpq][join][path]") {
+    auto data = graph();
+    index_type index(data);
+    cgd::crpq::query source{
+        triple(variable(0), 2, variable(1)),
+        cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+    };
+
+    algorithm_type algorithm(source, index, {{"<p>", 1}, {"<q>", 2}});
+    result_sink results;
+    REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
+
+    const std::vector<tuple_type> expected{
+        {{0, 1}, {1, 10}, {2, 11}},
+        {{0, 1}, {1, 10}, {2, 12}},
+        {{0, 2}, {1, 20}, {2, 21}},
+    };
+    REQUIRE(normalize(std::move(results.tuples)) == expected);
+
+    result_sink sorted_results;
+    algorithm.join_sorted(sorted_results);
+    REQUIRE(normalize(std::move(sorted_results.tuples)) == expected);
+
+    result_sink limited_results;
+    REQUIRE(algorithm.join(limited_results, 1) == cgd::query::completion::result_limit_reached);
+    REQUIRE(limited_results.tuples.size() == 1);
+
+    result_sink results_after_limit;
+    algorithm.join(results_after_limit);
+    REQUIRE(normalize(std::move(results_after_limit.tuples)) == expected);
+}
+
+TEST_CASE("CRPQ path scheduling can be lazy or eager", "[crpq][join][path][scheduling]") {
+    auto data = graph();
+    index_type index(data);
+    cgd::crpq::query source{
+        triple(variable(0), 2, variable(1)),
+        cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+    };
+
+    algorithm_type lazy(source, index, {{"<p>", 1}});
+    algorithm_type eager(source, index, {{"<p>", 1}}, cgd::crpq::path_evaluation::eager);
+    result_sink lazy_results;
+    result_sink eager_results;
+    lazy.join(lazy_results);
+    eager.join(eager_results);
+    REQUIRE(normalize(std::move(lazy_results.tuples)) == normalize(std::move(eager_results.tuples)));
+}
+
+TEST_CASE("lazy path filters defer traversal until the opposite endpoint", "[crpq][path][scheduling]") {
+    auto data = graph();
+    index_type index(data);
+    const cgd::crpq::query source{
+        cgd::crpq::path_pattern{variable(0), "(<p>)+", variable(1)},
+    };
+
+    const auto make_cursor = [&](cgd::crpq::path_evaluation evaluation) {
+        cgd::crpq::compiled_query plan(source, {{"<p>", 1}});
+        auto pattern = std::move(std::get<cgd::crpq::compiled_path_pattern>(plan.patterns().front()));
+        return cgd::crpq::detail::path_cursor<index_type>(std::move(pattern), index, evaluation);
+    };
+    const auto expired_context = [] {
+        cgd::query::execution_options options;
+        options.deadline = cgd::query::execution_options::clock_type::now();
+        return cgd::query::execution_context(options);
+    };
+
+    auto lazy = make_cursor(cgd::crpq::path_evaluation::lazy);
+    auto lazy_context = expired_context();
+    REQUIRE(lazy.supports(0, 1, lazy_context));
+    REQUIRE(lazy_context.status() == cgd::query::completion::complete);
+
+    auto eager = make_cursor(cgd::crpq::path_evaluation::eager);
+    auto eager_context = expired_context();
+    REQUIRE_FALSE(eager.supports(0, 1, eager_context));
+    REQUIRE(eager_context.status() == cgd::query::completion::timed_out);
+}
+
+TEST_CASE("CRPQ deadlines propagate through the complete execution", "[crpq][join][deadline]") {
+    auto data = graph();
+    index_type index(data);
+    cgd::crpq::query source{
+        triple(variable(0), 2, variable(1)),
+        cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+    };
+    algorithm_type algorithm(source, index, {{"<p>", 1}, {"<q>", 2}});
+
+    cgd::query::execution_options options;
+    options.deadline = cgd::query::execution_options::clock_type::now();
+    result_sink results;
+    REQUIRE(algorithm.join(results, options) == cgd::query::completion::timed_out);
+    REQUIRE(results.tuples.empty());
+}
+
+TEST_CASE("initial CRPQ ordering uses the triple VEO before path-only variables", "[crpq][join][ordering]") {
+    auto data = graph();
+    index_type index(data);
+    cgd::crpq::query source{
+        cgd::crpq::path_pattern{variable(2), "(<p>)*", variable(3)},
+        triple(variable(0), 2, variable(1)),
+        triple(variable(1), 1, variable(2)),
+    };
+    algorithm_type algorithm(source, index, {{"<p>", 1}, {"<q>", 2}});
+
+    result_sink results;
+    algorithm.join(results, 1);
+    REQUIRE(results.tuples.size() == 1);
+    REQUIRE(results.tuples.front()[0].first == 1);
+    REQUIRE(results.tuples.front()[3].first == 3);
+}
+
+TEST_CASE("empty triple constraints short-circuit CRPQ execution", "[crpq][join][empty]") {
+    auto data = graph();
+    index_type index(data);
+    cgd::crpq::query source{triple(variable(0), 99, variable(1))};
+    algorithm_type algorithm(source, index, {{"<p>", 1}});
+
+    result_sink results;
+    REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
+    REQUIRE(results.tuples.empty());
+}
+
+TEST_CASE("compiled CRPQs can be consumed directly", "[crpq][compile][join]") {
+    auto data = graph();
+    index_type index(data);
+    cgd::crpq::query source{triple(variable(0), 2, variable(1))};
+    cgd::crpq::compiled_query plan(source, {{"<q>", 2}});
+
+    algorithm_type algorithm(std::move(plan), index);
+    result_sink results;
+    algorithm.join(results);
+
+    const std::vector<tuple_type> expected{
+        {{0, 1}, {1, 10}},
+        {{0, 2}, {1, 20}},
+        {{0, 3}, {1, 30}},
+    };
+    REQUIRE(normalize(std::move(results.tuples)) == expected);
+}
+
+TEST_CASE("triple-only CRPQs agree with LTJ", "[crpq][join][differential]") {
+    auto data = graph();
+    index_type index(data);
+    std::vector<cgd::ltj::triple_pattern> triples{
+        triple(variable(0), 2, variable(1)),
+        triple(variable(1), 1, variable(2)),
+    };
+    cgd::crpq::query source{triples[0], triples[1]};
+
+    algorithm_type crpq_algorithm(source, index, {{"<p>", 1}, {"<q>", 2}});
+    result_sink crpq_results;
+    crpq_algorithm.join(crpq_results);
+
+    using ordering_type = cgd::ltj::veo::adaptive<iterator_type, cgd::ltj::util::trait_size>;
+    cgd::ltj::algorithm<iterator_type, ordering_type> ltj_algorithm(&triples, &index);
+    result_sink ltj_results;
+    ltj_algorithm.join(ltj_results);
+
+    REQUIRE(normalize(std::move(crpq_results.tuples)) == normalize(std::move(ltj_results.tuples)));
+}
+
+TEST_CASE("mixed CRPQs use the same executor with Ring indexes", "[crpq][join][ring]") {
+    auto data = graph();
+    cgd::ring::index<> index(data);
+    using ring_index_type = cgd::ring::index<>;
+    using ring_iterator_type = cgd::ring::iterator<ring_index_type, uint8_t, uint64_t>;
+    using ring_algorithm_type = cgd::crpq::algorithm<ring_index_type, ring_iterator_type>;
+
+    cgd::crpq::query source{
+        triple(variable(0), 2, variable(1)),
+        cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+    };
+    ring_algorithm_type algorithm(source, index, {{"<p>", 1}, {"<q>", 2}});
+
+    class ring_result_sink {
+      public:
+        std::vector<ring_algorithm_type::tuple_type> tuples;
+        void add(const ring_algorithm_type::tuple_type& tuple) {
+            tuples.push_back(tuple);
+        }
+        std::size_t size() const {
+            return tuples.size();
+        }
+    } results;
+    algorithm.join(results);
+
+    const std::vector<ring_algorithm_type::tuple_type> expected{
+        {{0, 1}, {1, 10}, {2, 11}},
+        {{0, 1}, {1, 10}, {2, 12}},
+        {{0, 2}, {1, 20}, {2, 21}},
+    };
+    REQUIRE(normalize(std::move(results.tuples)) == expected);
+}
+
+TEST_CASE("ground path atoms filter the rest of a CRPQ", "[crpq][join][ground]") {
+    auto data = graph();
+    index_type index(data);
+
+    SECTION("matching ground path") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(10), "(<p>)+", constant(12)},
+        };
+        algorithm_type algorithm(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        algorithm.join(results);
+        REQUIRE(results.tuples.size() == 3);
+    }
+
+    SECTION("non-matching ground path") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(10), "(<p>)+", constant(21)},
+        };
+        algorithm_type algorithm(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        algorithm.join(results);
+        REQUIRE(results.tuples.empty());
+    }
+}
+
+TEST_CASE("repeated path endpoints preserve equality", "[crpq][join][path][repeated-variable]") {
+    auto data = graph();
+    index_type index(data);
+    cgd::crpq::query source{
+        cgd::crpq::path_pattern{variable(0), "(<p>)*", variable(0)},
+    };
+
+    algorithm_type algorithm(source, index, {{"<p>", 1}});
+    result_sink results;
+    algorithm.join(results);
+
+    REQUIRE(results.tuples.size() == 9);
+    for (const auto& tuple : results.tuples) {
+        REQUIRE(tuple.size() == 1);
+    }
+}
+
+TEST_CASE("CRPQ compilation rejects triple shapes LTJ cannot evaluate", "[crpq][compile][validation]") {
+    cgd::crpq::query repeated_triple{triple(variable(0), 1, variable(0))};
+    REQUIRE_THROWS_AS(cgd::crpq::compiled_query(repeated_triple, {{"<p>", 1}}), std::invalid_argument);
+
+    cgd::crpq::query repeated_single_label{
+        cgd::crpq::path_pattern{variable(0), "<p>", variable(0)},
+    };
+    REQUIRE_THROWS_AS(cgd::crpq::compiled_query(repeated_single_label, {{"<p>", 1}}), std::invalid_argument);
+}

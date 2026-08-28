@@ -3,11 +3,13 @@ include(Catch)
 
 add_library(compact-graph-dbs-header-checks OBJECT
     headers/cltj.cpp
+    headers/crpq.cpp
     headers/ltj.cpp
     headers/ring.cpp
     headers/rpq.cpp)
 target_link_libraries(compact-graph-dbs-header-checks PRIVATE
     compact_graph_dbs_cltj
+    compact_graph_dbs_crpq
     compact_graph_dbs_ring
     compact_graph_dbs_rpq
     compact_graph_dbs_project_options)
@@ -45,6 +47,7 @@ target_include_directories(compact-graph-dbs-rpq-tests PRIVATE support)
 target_link_libraries(compact-graph-dbs-rpq-tests PRIVATE compact_graph_dbs_rpq)
 
 add_compact_graph_dbs_test(compact-graph-dbs-crpq-tests
+    crpq/algorithm_tests.cpp
     crpq/query_tests.cpp)
 target_link_libraries(compact-graph-dbs-crpq-tests PRIVATE compact_graph_dbs_crpq)
 

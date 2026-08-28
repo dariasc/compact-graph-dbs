@@ -1,0 +1,210 @@
+#ifndef CGD_CRPQ_ALGORITHM_HPP
+#define CGD_CRPQ_ALGORITHM_HPP
+
+#include <algorithm>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+#include <unordered_map>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <cgd/crpq/compiled_query.hpp>
+#include <cgd/crpq/detail/fixed_ordering.hpp>
+#include <cgd/crpq/detail/mixed_cursor.hpp>
+#include <cgd/crpq/detail/triple_veo_trait.hpp>
+#include <cgd/crpq/path_evaluation.hpp>
+#include <cgd/crpq/query.hpp>
+#include <cgd/ltj/join.hpp>
+#include <cgd/ltj/veo/simple.hpp>
+
+namespace cgd::crpq {
+
+template <class Index, class TripleIterator,
+          class VariableOrdering = detail::fixed_ordering<typename TripleIterator::var_type>>
+class algorithm {
+  public:
+    using index_type = Index;
+    using triple_iterator_type = TripleIterator;
+    using cursor_type = detail::mixed_cursor<index_type, triple_iterator_type>;
+    using var_type = typename cursor_type::var_type;
+    using value_type = typename cursor_type::value_type;
+    using size_type = uint64_t;
+    using ordering_type = VariableOrdering;
+    using join_kernel_type = cgd::ltj::join_kernel<cursor_type, ordering_type>;
+    using var_to_cursors_type = typename join_kernel_type::var_to_cursors_type;
+    using tuple_type = typename join_kernel_type::tuple_type;
+    using predicate_map_type = typename compiled_query::predicate_map_type;
+    using execution_options = cgd::query::execution_options;
+    using completion = cgd::query::completion;
+
+  private:
+    std::vector<cursor_type> m_cursors;
+    var_to_cursors_type m_var_to_cursors;
+    ordering_type m_ordering;
+    bool m_is_empty = false;
+
+    static var_type checked_variable(uint64_t variable) {
+        if (variable > static_cast<uint64_t>(std::numeric_limits<var_type>::max())) {
+            throw std::invalid_argument("CRPQ variable identifier does not fit the triple iterator variable type");
+        }
+        return static_cast<var_type>(variable);
+    }
+
+    void register_variable(const cgd::ltj::term_pattern& term, std::size_t cursor_id) {
+        if (term.is_variable) {
+            m_var_to_cursors[checked_variable(term.value)].push_back(cursor_id);
+        }
+    }
+
+    join_kernel_type make_join_kernel() {
+        return join_kernel_type(m_cursors, m_var_to_cursors, m_ordering, m_is_empty);
+    }
+
+    template <class Results> completion execute(Results& results, execution_options options) {
+        cgd::query::execution_context context(std::move(options));
+        auto kernel = make_join_kernel();
+        kernel.join_filtered(results, context);
+        return context.status();
+    }
+
+    static std::vector<var_type> initial_variable_order(const compiled_query& plan, index_type& index) {
+        std::vector<cgd::ltj::triple_pattern> triples;
+        for (const auto& pattern : plan.patterns()) {
+            if (const auto* triple = std::get_if<cgd::ltj::triple_pattern>(&pattern)) {
+                triples.push_back(*triple);
+            }
+        }
+
+        std::vector<triple_iterator_type> iterators;
+        iterators.reserve(triples.size());
+        bool has_empty_triple = false;
+        for (const auto& triple : triples) {
+            iterators.emplace_back(&triple, &index);
+            has_empty_triple = has_empty_triple || iterators.back().is_empty();
+        }
+
+        using initial_veo_type =
+            cgd::ltj::veo::simple<triple_iterator_type, detail::triple_veo_trait<triple_iterator_type>>;
+        typename initial_veo_type::var_to_iterators_type var_iterators;
+        for (std::size_t i = 0; i < triples.size(); ++i) {
+            const auto register_variable = [&](const cgd::ltj::term_pattern& term) {
+                if (term.is_variable) {
+                    var_iterators[checked_variable(term.value)].push_back(&iterators[i]);
+                }
+            };
+            register_variable(triples[i].term_s);
+            register_variable(triples[i].term_p);
+            register_variable(triples[i].term_o);
+        }
+
+        std::vector<var_type> variables;
+        variables.reserve(plan.variables().size());
+        if (has_empty_triple) {
+            for (const auto& triple : triples) {
+                const auto add_triple_variable = [&](const cgd::ltj::term_pattern& term) {
+                    if (!term.is_variable) {
+                        return;
+                    }
+                    const auto variable = checked_variable(term.value);
+                    if (std::find(variables.begin(), variables.end(), variable) == variables.end()) {
+                        variables.push_back(variable);
+                    }
+                };
+                add_triple_variable(triple.term_s);
+                add_triple_variable(triple.term_p);
+                add_triple_variable(triple.term_o);
+            }
+        } else {
+            initial_veo_type triple_ordering(&triples, &iterators, &var_iterators, &index);
+            for (std::size_t i = 0; i < triple_ordering.size(); ++i) {
+                variables.push_back(triple_ordering.next());
+            }
+        }
+
+        const auto add_path_variable = [&](const cgd::ltj::term_pattern& term) {
+            if (!term.is_variable) {
+                return;
+            }
+            const auto variable = checked_variable(term.value);
+            if (std::find(variables.begin(), variables.end(), variable) == variables.end()) {
+                variables.push_back(variable);
+            }
+        };
+        for (const auto& pattern : plan.patterns()) {
+            if (const auto* path = std::get_if<compiled_path_pattern>(&pattern)) {
+                add_path_variable(path->term_s);
+                add_path_variable(path->term_o);
+            }
+        }
+        return variables;
+    }
+
+    void build(compiled_query&& plan, index_type& index, path_evaluation evaluation) {
+        static_assert(std::is_same_v<index_type, typename triple_iterator_type::index_scheme_type>,
+                      "CRPQ index and triple iterator index types must match");
+
+        // Reuse the established LTJ VEO for triple-constrained variables.
+        // RPQ-only variables are deliberately left out of estimation for the
+        // initial implementation and follow the triple order.
+        m_ordering = ordering_type(initial_variable_order(plan, index));
+
+        m_cursors.reserve(plan.patterns().size());
+        for (auto& pattern : plan.patterns()) {
+            const auto cursor_id = m_cursors.size();
+            if (auto* triple = std::get_if<cgd::ltj::triple_pattern>(&pattern)) {
+                m_cursors.emplace_back(*triple, index);
+                register_variable(triple->term_s, cursor_id);
+                register_variable(triple->term_p, cursor_id);
+                register_variable(triple->term_o, cursor_id);
+            } else {
+                auto& path = std::get<compiled_path_pattern>(pattern);
+                const auto subject = path.term_s;
+                const auto object = path.term_o;
+                m_cursors.emplace_back(std::move(path), index, evaluation);
+                register_variable(subject, cursor_id);
+                if (!subject.is_variable || !object.is_variable || subject.value != object.value) {
+                    register_variable(object, cursor_id);
+                }
+            }
+
+            if (m_cursors.back().is_empty()) {
+                m_is_empty = true;
+                return;
+            }
+        }
+    }
+
+  public:
+    algorithm(const query& source, index_type& index, const predicate_map_type& predicates,
+              path_evaluation evaluation = path_evaluation::lazy)
+        : algorithm(compiled_query(source, predicates), index, evaluation) {}
+
+    algorithm(compiled_query&& plan, index_type& index, path_evaluation evaluation = path_evaluation::lazy) {
+        build(std::move(plan), index, evaluation);
+    }
+
+    algorithm(const algorithm&) = delete;
+    algorithm& operator=(const algorithm&) = delete;
+    algorithm(algorithm&&) noexcept = default;
+    algorithm& operator=(algorithm&&) noexcept = default;
+
+    template <class Results>
+    completion join(Results& results, size_type limit_results = 0, size_type timeout_seconds = 0) {
+        return execute(results, execution_options::with_timeout(limit_results, timeout_seconds));
+    }
+
+    template <class Results> completion join(Results& results, execution_options options) {
+        return execute(results, std::move(options));
+    }
+
+    template <class Results>
+    completion join_sorted(Results& results, size_type limit_results = 0, size_type timeout_seconds = 0) {
+        return join(results, limit_results, timeout_seconds);
+    }
+};
+
+} // namespace cgd::crpq
+
+#endif // CGD_CRPQ_ALGORITHM_HPP
