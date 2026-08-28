@@ -13,6 +13,7 @@
 #include <cgd/rpq/automaton.hpp>
 #include <cgd/rpq/detail/algorithm_state.hpp>
 #include <cgd/rpq/backends/index.hpp>
+#include <cgd/query/execution.hpp>
 
 namespace cgd::rpq {
 
@@ -50,6 +51,7 @@ struct options {
     uint64_t result_limit = std::numeric_limits<uint64_t>::max();
     uint64_t timeout_seconds = 600;
     evaluation strategy = evaluation::nodewise;
+    cgd::query::execution_context* context = nullptr;
 };
 
 struct result {
@@ -70,7 +72,7 @@ template <class Index> class algorithm {
     detail::index_view<index_type> m_view;
     cgd::rpq::automaton m_automaton;
 
-    static bool expired(clock_type::time_point start, uint64_t timeout_seconds);
+    static bool expired(clock_type::time_point start, const options& options);
 
     bool append_result(uint64_t left, uint64_t right, const options& options, result& result) const;
     bool add_result(uint64_t left, uint64_t right, const options& options, result& result,
@@ -117,10 +119,19 @@ template <class Index> class algorithm {
   public:
     // Predicate IDs must be nonzero and present in index.
     algorithm(index_type& index, const std::string& expression, const predicate_map_type& predicates);
+    algorithm(index_type& index, cgd::rpq::automaton automaton);
+
+    index_type& index() {
+        return *m_index;
+    }
+
+    const cgd::rpq::automaton& machine() const {
+        return m_automaton;
+    }
 
     result query(const term& left, const term& right, const options& options = {});
 };
 
-} // namespace rpq
+} // namespace cgd::rpq
 
 #endif // CGD_RPQ_DETAIL_ALGORITHM_DECLARATION_HPP

@@ -70,9 +70,9 @@ bool algorithm<Index>::try_expand_selective_ring_outgoing(uint64_t node, Transit
 
 template <class Index>
 template <class Frontier, detail::selective_ring_expansion RingExpansion, detail::traversal_direction Direction>
-bool algorithm<Index>::evaluate_wavelet(uint64_t anchor, const term& target_constraint,
-                                            const options& options, clock_type::time_point start,
-                                            result& result, detail::wavelet_workspace& workspace) {
+bool algorithm<Index>::evaluate_wavelet(uint64_t anchor, const term& target_constraint, const options& options,
+                                        clock_type::time_point start, result& result,
+                                        detail::wavelet_workspace& workspace) {
     constexpr bool backward = Direction == detail::traversal_direction::backward;
     workspace.reset();
     using state_type = typename Frontier::state_type;
@@ -88,7 +88,7 @@ bool algorithm<Index>::evaluate_wavelet(uint64_t anchor, const term& target_cons
 
     using access_type = detail::ring_wavelet_access<index_type>;
     while (!frontier.empty()) {
-        if (expired(start, options.timeout_seconds)) {
+        if (expired(start, options)) {
             result.status = completion::timed_out;
             return false;
         }
@@ -154,9 +154,8 @@ bool algorithm<Index>::evaluate_wavelet(uint64_t anchor, const term& target_cons
 }
 
 template <class Index>
-void algorithm<Index>::evaluate_wavelet_query(const term& left, const term& right,
-                                                  const options& options, clock_type::time_point start,
-                                                  bool repeated_variable, result& result) {
+void algorithm<Index>::evaluate_wavelet_query(const term& left, const term& right, const options& options,
+                                              clock_type::time_point start, bool repeated_variable, result& result) {
     using access_type = detail::ring_wavelet_access<index_type>;
     using direction = detail::traversal_direction;
     using ring_expansion = detail::selective_ring_expansion;
@@ -200,6 +199,6 @@ void algorithm<Index>::evaluate_wavelet_query(const term& left, const term& righ
     throw std::logic_error("invalid wavelet RPQ evaluation mode");
 }
 
-} // namespace rpq
+} // namespace cgd::rpq
 
 #endif // CGD_RPQ_DETAIL_ALGORITHM_WAVELET_HPP

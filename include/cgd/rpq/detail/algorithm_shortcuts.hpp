@@ -8,8 +8,7 @@
 
 namespace cgd::rpq {
 
-template <class Index>
-uint64_t algorithm<Index>::estimate_boundary_cost(detail::traversal_direction direction) const {
+template <class Index> uint64_t algorithm<Index>::estimate_boundary_cost(detail::traversal_direction direction) const {
     const bool forward = direction == detail::traversal_direction::forward;
     using access_type = detail::ring_wavelet_access<index_type>;
     std::vector<uint64_t> predicates;
@@ -35,7 +34,7 @@ uint64_t algorithm<Index>::estimate_boundary_cost(detail::traversal_direction di
 template <class Index>
 template <class Callback>
 bool algorithm<Index>::for_each_labeled_neighbor(uint64_t node, const cgd::rpq::automaton::label_type& label,
-                                                     detail::traversal_direction direction, Callback&& callback) {
+                                                 detail::traversal_direction direction, Callback&& callback) {
     const bool reverse = direction == detail::traversal_direction::backward;
     const bool incoming = label.inverse != reverse;
     if (incoming) {
@@ -46,14 +45,14 @@ bool algorithm<Index>::for_each_labeled_neighbor(uint64_t node, const cgd::rpq::
 
 template <class Index>
 bool algorithm<Index>::evaluate_alternatives(
-    const term& left, const term& right, const options& options, clock_type::time_point start,
-    result& result, std::unordered_set<std::pair<uint64_t, uint64_t>, detail::pair_hash>& seen_results) {
+    const term& left, const term& right, const options& options, clock_type::time_point start, result& result,
+    std::unordered_set<std::pair<uint64_t, uint64_t>, detail::pair_hash>& seen_results) {
     const auto& labels = m_automaton.simple_labels();
     const bool repeated_variable = left.is_variable && right.is_variable && left.value == right.value;
     using direction = detail::traversal_direction;
 
     auto visit_from = [&](uint64_t node, const auto& label, direction traversal) {
-        if (expired(start, options.timeout_seconds)) {
+        if (expired(start, options)) {
             result.status = completion::timed_out;
             return false;
         }
@@ -99,14 +98,14 @@ bool algorithm<Index>::evaluate_alternatives(
 
 template <class Index>
 bool algorithm<Index>::evaluate_two_step_path(
-    const term& left, const term& right, const options& options, clock_type::time_point start,
-    result& result, std::unordered_set<std::pair<uint64_t, uint64_t>, detail::pair_hash>& seen_results) {
+    const term& left, const term& right, const options& options, clock_type::time_point start, result& result,
+    std::unordered_set<std::pair<uint64_t, uint64_t>, detail::pair_hash>& seen_results) {
     const auto& labels = m_automaton.simple_labels();
     const bool repeated_variable = left.is_variable && right.is_variable && left.value == right.value;
     using direction = detail::traversal_direction;
 
     auto evaluate_step = [&](uint64_t origin, direction traversal) {
-        if (expired(start, options.timeout_seconds)) {
+        if (expired(start, options)) {
             result.status = completion::timed_out;
             return false;
         }
@@ -143,6 +142,6 @@ bool algorithm<Index>::evaluate_two_step_path(
                                              : detail::for_each_subject(*m_index, visit_origin);
 }
 
-} // namespace rpq
+} // namespace cgd::rpq
 
 #endif // CGD_RPQ_DETAIL_ALGORITHM_SHORTCUTS_HPP

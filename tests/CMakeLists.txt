@@ -39,7 +39,8 @@ target_link_libraries(compact-graph-dbs-ltj-tests PRIVATE compact_graph_dbs_cltj
 add_compact_graph_dbs_test(compact-graph-dbs-rpq-tests
     rpq/automaton_tests.cpp
     rpq/algorithm_tests.cpp
-    rpq/differential_tests.cpp)
+    rpq/differential_tests.cpp
+    rpq/session_tests.cpp)
 target_include_directories(compact-graph-dbs-rpq-tests PRIVATE support)
 target_link_libraries(compact-graph-dbs-rpq-tests PRIVATE compact_graph_dbs_rpq)
 

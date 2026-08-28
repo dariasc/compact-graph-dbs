@@ -9,5 +9,6 @@
 #include <cgd/rpq/detail/algorithm_shortcuts.hpp>
 #include <cgd/rpq/detail/algorithm_wavelet.hpp>
 #include <cgd/rpq/detail/algorithm_query.hpp>
+#include <cgd/rpq/nodewise_session.hpp>
 
 #endif // CGD_RPQ_ALGORITHM_HPP
