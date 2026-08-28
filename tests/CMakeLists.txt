@@ -43,6 +43,10 @@ add_compact_graph_dbs_test(compact-graph-dbs-rpq-tests
 target_include_directories(compact-graph-dbs-rpq-tests PRIVATE support)
 target_link_libraries(compact-graph-dbs-rpq-tests PRIVATE compact_graph_dbs_rpq)
 
+add_compact_graph_dbs_test(compact-graph-dbs-crpq-tests
+    crpq/query_tests.cpp)
+target_link_libraries(compact-graph-dbs-crpq-tests PRIVATE compact_graph_dbs_crpq)
+
 add_compact_graph_dbs_test(compact-graph-dbs-benchmark-tests
     benchmarks/rpq_query_driver_tests.cpp)
 target_include_directories(compact-graph-dbs-benchmark-tests PRIVATE

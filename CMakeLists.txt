@@ -140,6 +140,12 @@ target_link_libraries(compact_graph_dbs_rpq
         absl::flat_hash_map
     PRIVATE compact_graph_dbs_project_options)
 
+add_library(compact_graph_dbs_crpq INTERFACE)
+add_library(compact_graph_dbs::crpq ALIAS compact_graph_dbs_crpq)
+target_link_libraries(compact_graph_dbs_crpq INTERFACE
+    compact_graph_dbs_ltj
+    compact_graph_dbs_rpq)
+
 if(BUILD_TESTING)
     enable_testing()
     add_subdirectory(tests)
