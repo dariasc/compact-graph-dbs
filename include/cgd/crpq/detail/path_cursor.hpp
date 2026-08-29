@@ -14,6 +14,7 @@
 #include <cgd/crpq/path_evaluation.hpp>
 #include <cgd/query/execution.hpp>
 #include <cgd/rpq/algorithm.hpp>
+#include <cgd/rpq/session.hpp>
 
 namespace cgd::crpq::detail {
 
@@ -23,7 +24,7 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     using var_type = Var;
     using value_type = Value;
     using size_type = uint64_t;
-    using session_type = cgd::rpq::nodewise_session<index_type>;
+    using session_type = cgd::rpq::session<index_type>;
 
   private:
     struct saved_state {
@@ -34,9 +35,9 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
 
     cgd::ltj::term_pattern m_subject;
     cgd::ltj::term_pattern m_object;
-    index_type* m_index;
     cgd::rpq::algorithm<index_type> m_algorithm;
     path_evaluation m_evaluation;
+    cgd::rpq::evaluation m_strategy;
     std::unordered_map<var_type, value_type> m_bindings;
     std::unordered_map<var_type, std::vector<value_type>> m_candidates;
     std::unordered_map<var_type, std::size_t> m_positions;
@@ -68,8 +69,8 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         return cgd::rpq::term::variable(static_cast<var_type>(endpoint.value));
     }
 
-    std::unique_ptr<session_type> make_session(cgd::rpq::detail::traversal_direction direction, value_type anchor) {
-        return std::make_unique<session_type>(*m_index, m_algorithm.machine(), direction, anchor);
+    std::unique_ptr<session_type> make_session(cgd::rpq::direction direction, value_type anchor) {
+        return std::make_unique<session_type>(m_algorithm, direction, anchor, m_strategy);
     }
 
     session_type* bound_session() {
@@ -79,8 +80,7 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
             return nullptr;
         }
         if (!m_session) {
-            const auto direction = subject_bound ? cgd::rpq::detail::traversal_direction::forward
-                                                 : cgd::rpq::detail::traversal_direction::backward;
+            const auto direction = subject_bound ? cgd::rpq::direction::forward : cgd::rpq::direction::backward;
             m_session = make_session(direction, subject_bound ? bound_value(m_subject) : bound_value(m_object));
         }
         return m_session.get();
@@ -89,6 +89,7 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     std::vector<value_type> evaluate(var_type variable, cgd::query::execution_context& context) {
         cgd::rpq::options options;
         options.context = &context;
+        options.strategy = m_strategy;
         const auto result = m_algorithm.query(term_for(m_subject), term_for(m_object), options);
         if (result.status == cgd::rpq::completion::timed_out) {
             context.mark_timed_out();
@@ -118,12 +119,11 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         const bool subject_candidate = matches(m_subject, variable);
         const bool object_candidate = matches(m_object, variable);
         if (subject_candidate && object_candidate) {
-            auto session = make_session(cgd::rpq::detail::traversal_direction::forward, candidate);
+            auto session = make_session(cgd::rpq::direction::forward, candidate);
             return session->contains(candidate, context);
         }
 
-        const auto direction = subject_candidate ? cgd::rpq::detail::traversal_direction::forward
-                                                 : cgd::rpq::detail::traversal_direction::backward;
+        const auto direction = subject_candidate ? cgd::rpq::direction::forward : cgd::rpq::direction::backward;
         auto session = make_session(direction, candidate);
         const bool supported = session->has_any(context);
         if (supported) {
@@ -135,9 +135,10 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
   public:
-    path_cursor(compiled_path_pattern&& pattern, index_type& index, path_evaluation evaluation)
-        : m_subject(pattern.term_s), m_object(pattern.term_o), m_index(&index),
-          m_algorithm(index, std::move(pattern.automaton)), m_evaluation(evaluation) {}
+    path_cursor(compiled_path_pattern&& pattern, index_type& index, path_evaluation evaluation,
+                cgd::rpq::evaluation strategy)
+        : m_subject(pattern.term_s), m_object(pattern.term_o), m_algorithm(index, std::move(pattern.automaton)),
+          m_evaluation(evaluation), m_strategy(strategy) {}
 
     bool is_empty() {
         return false;
@@ -150,6 +151,7 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         cgd::rpq::options options;
         options.result_limit = 1;
         options.context = &context;
+        options.strategy = m_strategy;
         const auto result = m_algorithm.query(term_for(m_subject), term_for(m_object), options);
         if (result.status == cgd::rpq::completion::timed_out) {
             context.mark_timed_out();

@@ -44,9 +44,9 @@ bool algorithm<Index>::for_each_labeled_neighbor(uint64_t node, const cgd::rpq::
 }
 
 template <class Index>
-bool algorithm<Index>::evaluate_alternatives(
-    const term& left, const term& right, const options& options, clock_type::time_point start, result& result,
-    std::unordered_set<std::pair<uint64_t, uint64_t>, detail::pair_hash>& seen_results) {
+bool algorithm<Index>::evaluate_alternatives(const term& left, const term& right, const options& options,
+                                             clock_type::time_point start, result& result,
+                                             result_set_type& seen_results) {
     const auto& labels = m_automaton.simple_labels();
     const bool repeated_variable = left.is_variable && right.is_variable && left.value == right.value;
     using direction = detail::traversal_direction;
@@ -97,9 +97,9 @@ bool algorithm<Index>::evaluate_alternatives(
 }
 
 template <class Index>
-bool algorithm<Index>::evaluate_two_step_path(
-    const term& left, const term& right, const options& options, clock_type::time_point start, result& result,
-    std::unordered_set<std::pair<uint64_t, uint64_t>, detail::pair_hash>& seen_results) {
+bool algorithm<Index>::evaluate_two_step_path(const term& left, const term& right, const options& options,
+                                              clock_type::time_point start, result& result,
+                                              result_set_type& seen_results) {
     const auto& labels = m_automaton.simple_labels();
     const bool repeated_variable = left.is_variable && right.is_variable && left.value == right.value;
     using direction = detail::traversal_direction;

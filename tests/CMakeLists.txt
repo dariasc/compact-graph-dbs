@@ -6,7 +6,8 @@ add_library(compact-graph-dbs-header-checks OBJECT
     headers/crpq.cpp
     headers/ltj.cpp
     headers/ring.cpp
-    headers/rpq.cpp)
+    headers/rpq.cpp
+    headers/rpq_session.cpp)
 target_link_libraries(compact-graph-dbs-header-checks PRIVATE
     compact_graph_dbs_cltj
     compact_graph_dbs_crpq

@@ -34,30 +34,6 @@ bool algorithm<Index>::add_result(uint64_t left, uint64_t right, const options& 
 }
 
 template <class Index>
-template <detail::traversal_direction Direction>
-bool algorithm<Index>::append_directional_result(uint64_t anchor, uint64_t node, const term& target_constraint,
-                                                 const options& options, result& result) const {
-    if constexpr (Direction == detail::traversal_direction::forward) {
-        if (!target_constraint.is_variable && target_constraint.value != node) {
-            return true;
-        }
-        return append_result(anchor, node, options, result);
-    } else {
-        return append_result(node, anchor, options, result);
-    }
-}
-
-template <class Index>
-template <detail::traversal_direction Direction>
-bool algorithm<Index>::accepts(uint64_t states) const {
-    if constexpr (Direction == detail::traversal_direction::backward) {
-        return m_automaton.accepts_backward(states);
-    } else {
-        return m_automaton.accepts_forward(states);
-    }
-}
-
-template <class Index>
 template <class ForwardEvaluation, class BackwardEvaluation>
 void algorithm<Index>::run_endpoint_traversal(const term& left, const term& right, bool repeated_variable,
                                               ForwardEvaluation&& evaluate_forward,

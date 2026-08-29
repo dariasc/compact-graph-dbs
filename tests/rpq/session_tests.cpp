@@ -7,7 +7,10 @@
 
 #include <cgd/cltj/index/compact.hpp>
 #include <cgd/query/execution.hpp>
+#include <cgd/ring/index.hpp>
+#include <cgd/ring/unidirectional_index.hpp>
 #include <cgd/rpq/algorithm.hpp>
+#include <cgd/rpq/session.hpp>
 
 namespace {
 
@@ -15,8 +18,7 @@ std::vector<cgd::rdf::triple> cycle_graph() {
     return {{{1, 1, 2}}, {{2, 1, 3}}, {{3, 1, 1}}, {{1, 2, 4}}};
 }
 
-std::vector<uint64_t> drain(cgd::rpq::nodewise_session<cgd::cltj::index>& session,
-                            cgd::query::execution_context& context) {
+template <class Session> std::vector<uint64_t> drain(Session& session, cgd::query::execution_context& context) {
     std::vector<uint64_t> values;
     for (auto value = session.next(context); value != 0; value = session.next(context)) {
         values.push_back(value);
@@ -25,14 +27,31 @@ std::vector<uint64_t> drain(cgd::rpq::nodewise_session<cgd::cltj::index>& sessio
     return values;
 }
 
+template <class Index>
+void require_session(Index& index, cgd::rpq::evaluation strategy,
+                     cgd::rpq::direction direction = cgd::rpq::direction::forward) {
+    cgd::rpq::algorithm<Index> algorithm(index, "(<p>)+", {{"<p>", 1}});
+    const auto anchor = direction == cgd::rpq::direction::forward ? 1 : 3;
+    cgd::rpq::session<Index> session(algorithm, direction, anchor, strategy);
+    cgd::query::execution_context context;
+
+    REQUIRE(session.strategy() == strategy);
+    REQUIRE(session.contains(2, context));
+    REQUIRE_FALSE(session.complete());
+    REQUIRE(drain(session, context) == std::vector<uint64_t>{1, 2, 3});
+    REQUIRE(session.complete());
+
+    session.rewind();
+    REQUIRE(drain(session, context) == std::vector<uint64_t>{1, 2, 3});
+}
+
 } // namespace
 
 TEST_CASE("nodewise RPQ sessions preserve traversal and discovered results", "[rpq][session][incremental]") {
     auto data = cycle_graph();
     cgd::cltj::index index(data);
     cgd::rpq::automaton machine("(<p>)+", {{"<p>", 1}});
-    cgd::rpq::nodewise_session<cgd::cltj::index> session(index, machine, cgd::rpq::detail::traversal_direction::forward,
-                                                         1);
+    cgd::rpq::session<cgd::cltj::index> session(index, machine, cgd::rpq::direction::forward, 1);
     cgd::query::execution_context context;
 
     REQUIRE(session.contains(3, context));
@@ -40,6 +59,37 @@ TEST_CASE("nodewise RPQ sessions preserve traversal and discovered results", "[r
 
     session.rewind();
     REQUIRE(drain(session, context) == std::vector<uint64_t>{1, 2, 3});
+}
+
+TEST_CASE("RPQ sessions share an API across nodewise and wavelet evaluators", "[rpq][session][incremental][wavelet]") {
+    auto data = cycle_graph();
+
+    cgd::cltj::index cltj(data);
+    require_session(cltj, cgd::rpq::evaluation::nodewise);
+
+    cgd::ring::index<> ring(data);
+    require_session(ring, cgd::rpq::evaluation::selective);
+    require_session(ring, cgd::rpq::evaluation::selective, cgd::rpq::direction::backward);
+
+    cgd::ring::unidirectional_index<> uring(data);
+    require_session(uring, cgd::rpq::evaluation::batched);
+    require_session(uring, cgd::rpq::evaluation::batched, cgd::rpq::direction::backward);
+}
+
+TEST_CASE("RPQ sessions reject evaluators unsupported by their index", "[rpq][session][validation]") {
+    auto data = cycle_graph();
+
+    cgd::cltj::index cltj(data);
+    cgd::rpq::algorithm<cgd::cltj::index> cltj_algorithm(cltj, "(<p>)+", {{"<p>", 1}});
+    REQUIRE_THROWS_AS(cgd::rpq::session<cgd::cltj::index>(cltj_algorithm, cgd::rpq::direction::forward, 1,
+                                                          cgd::rpq::evaluation::selective),
+                      std::invalid_argument);
+
+    cgd::ring::index<> ring(data);
+    cgd::rpq::algorithm<cgd::ring::index<>> ring_algorithm(ring, "(<p>)+", {{"<p>", 1}});
+    REQUIRE_THROWS_AS(cgd::rpq::session<cgd::ring::index<>>(ring_algorithm, cgd::rpq::direction::forward, 1,
+                                                            cgd::rpq::evaluation::batched),
+                      std::invalid_argument);
 }
 
 TEST_CASE("RPQ sessions and algorithms share an external deadline", "[rpq][session][deadline]") {
@@ -50,8 +100,7 @@ TEST_CASE("RPQ sessions and algorithms share an external deadline", "[rpq][sessi
     cgd::query::execution_options execution_options;
     execution_options.deadline = cgd::query::execution_options::clock_type::now();
     cgd::query::execution_context context(execution_options);
-    cgd::rpq::nodewise_session<cgd::cltj::index> session(index, machine, cgd::rpq::detail::traversal_direction::forward,
-                                                         1);
+    cgd::rpq::session<cgd::cltj::index> session(index, machine, cgd::rpq::direction::forward, 1);
     REQUIRE(session.next(context) == 0);
     REQUIRE(context.status() == cgd::query::completion::timed_out);
 

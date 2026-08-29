@@ -16,6 +16,8 @@
 #include <cgd/ltj/veo/adaptive.hpp>
 #include <cgd/ring/index.hpp>
 #include <cgd/ring/query/iterator.hpp>
+#include <cgd/ring/query/unidirectional_iterator.hpp>
+#include <cgd/ring/unidirectional_index.hpp>
 
 namespace {
 
@@ -144,7 +146,8 @@ TEST_CASE("lazy path filters defer traversal until the opposite endpoint", "[crp
     const auto make_cursor = [&](cgd::crpq::path_evaluation evaluation) {
         cgd::crpq::compiled_query plan(source, {{"<p>", 1}});
         auto pattern = std::move(std::get<cgd::crpq::compiled_path_pattern>(plan.patterns().front()));
-        return cgd::crpq::detail::path_cursor<index_type>(std::move(pattern), index, evaluation);
+        return cgd::crpq::detail::path_cursor<index_type>(std::move(pattern), index, evaluation,
+                                                          cgd::rpq::evaluation::nodewise);
     };
     const auto expired_context = [] {
         cgd::query::execution_options options;
@@ -277,6 +280,47 @@ TEST_CASE("mixed CRPQs use the same executor with Ring indexes", "[crpq][join][r
         {{0, 2}, {1, 20}, {2, 21}},
     };
     REQUIRE(normalize(std::move(results.tuples)) == expected);
+}
+
+TEST_CASE("mixed CRPQs support incremental wavelet RPQ sessions", "[crpq][join][ring][wavelet]") {
+    auto data = graph();
+    const cgd::crpq::query source{
+        triple(variable(0), 2, variable(1)),
+        cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+    };
+    const std::vector<tuple_type> expected{
+        {{0, 1}, {1, 10}, {2, 11}},
+        {{0, 1}, {1, 10}, {2, 12}},
+        {{0, 2}, {1, 20}, {2, 21}},
+    };
+
+    SECTION("selective Ring traversal") {
+        using wavelet_index_type = cgd::ring::index<>;
+        using wavelet_iterator_type = cgd::ring::iterator<wavelet_index_type, uint8_t, uint64_t>;
+        using wavelet_algorithm_type = cgd::crpq::algorithm<wavelet_index_type, wavelet_iterator_type>;
+        wavelet_index_type index(data);
+        for (const auto path_evaluation : {cgd::crpq::path_evaluation::lazy, cgd::crpq::path_evaluation::eager}) {
+            wavelet_algorithm_type algorithm(source, index, {{"<p>", 1}}, path_evaluation,
+                                             cgd::rpq::evaluation::selective);
+            result_sink results;
+            algorithm.join(results);
+            REQUIRE(normalize(std::move(results.tuples)) == expected);
+        }
+    }
+
+    SECTION("batched uRing traversal") {
+        using wavelet_index_type = cgd::ring::unidirectional_index<>;
+        using wavelet_iterator_type = cgd::ring::unidirectional_iterator<wavelet_index_type, uint8_t, uint64_t>;
+        using wavelet_algorithm_type = cgd::crpq::algorithm<wavelet_index_type, wavelet_iterator_type>;
+        wavelet_index_type index(data);
+        for (const auto path_evaluation : {cgd::crpq::path_evaluation::lazy, cgd::crpq::path_evaluation::eager}) {
+            wavelet_algorithm_type algorithm(source, index, {{"<p>", 1}}, path_evaluation,
+                                             cgd::rpq::evaluation::batched);
+            result_sink results;
+            algorithm.join(results);
+            REQUIRE(normalize(std::move(results.tuples)) == expected);
+        }
+    }
 }
 
 TEST_CASE("ground path atoms filter the rest of a CRPQ", "[crpq][join][ground]") {

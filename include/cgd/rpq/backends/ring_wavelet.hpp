@@ -82,7 +82,6 @@ template <class Index> struct ring_wavelet_access;
 
 template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::index<bwt_so_t, bwt_p_t>> {
     using index_type = cgd::ring::index<bwt_so_t, bwt_p_t>;
-    static constexpr bool supports_node_batches = false;
     static constexpr bool outgoing_is_target_first = true;
 
     template <class PredicateAllow, class TargetAllow, class Transition, class Emit>
@@ -115,7 +114,6 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
 
 template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_index<bwt_t>> {
     using index_type = cgd::ring::unidirectional_index<bwt_t>;
-    static constexpr bool supports_node_batches = true;
     static constexpr bool outgoing_is_target_first = false;
 
     template <class PredicateAllow, class TargetAllow, class Transition, class Emit>
@@ -174,6 +172,6 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
 };
 
 } // namespace detail
-} // namespace rpq
+} // namespace cgd::rpq
 
 #endif // CGD_RPQ_BACKENDS_RING_WAVELET_HPP

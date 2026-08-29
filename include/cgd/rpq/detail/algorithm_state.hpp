@@ -5,8 +5,15 @@
 #include <functional>
 #include <utility>
 
+#include <cgd/rpq/evaluation.hpp>
+
 namespace cgd::rpq {
 namespace detail {
+
+using traversal_direction = cgd::rpq::direction;
+enum class predicate_direction { forward, inverse };
+enum class edge_direction { outgoing, incoming };
+enum class selective_ring_expansion { disabled, enabled };
 
 struct product_state {
     uint64_t node;
@@ -26,6 +33,6 @@ struct pair_hash {
 };
 
 } // namespace detail
-} // namespace rpq
+} // namespace cgd::rpq
 
 #endif // CGD_RPQ_DETAIL_ALGORITHM_STATE_HPP

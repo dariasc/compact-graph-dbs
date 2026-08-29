@@ -2,13 +2,12 @@
 #define CGD_RPQ_DETAIL_ALGORITHM_NODEWISE_HPP
 
 #include <array>
-#include <deque>
 #include <limits>
 
-#include <absl/container/flat_hash_map.h>
-
-#include <cgd/rpq/detail/algorithm_common.hpp>
+#include <cgd/rpq/automaton.hpp>
+#include <cgd/rpq/backends/index.hpp>
 #include <cgd/rpq/backends/ring_wavelet.hpp>
+#include <cgd/rpq/detail/algorithm_state.hpp>
 
 namespace cgd::rpq {
 
@@ -17,12 +16,6 @@ namespace detail {
 struct active_predicate {
     uint64_t predicate = 0;
     uint64_t states = 0;
-};
-
-struct nodewise_workspace {
-    std::deque<product_state> frontier;
-    absl::flat_hash_map<uint64_t, uint64_t> seen;
-    bool target_found = false;
 };
 
 template <edge_direction Direction, class Index>
@@ -163,83 +156,6 @@ bool expand_nodewise_direction(Index& index, View& view, const automaton& machin
 }
 
 } // namespace detail
-
-template <class Index>
-template <detail::traversal_direction Direction, detail::predicate_direction PredicateDirection, class Enqueue>
-bool algorithm<Index>::expand_nodewise_direction(const detail::product_state& current, Enqueue& enqueue) {
-    return detail::expand_nodewise_direction<Direction, PredicateDirection>(*m_index, m_view, m_automaton, current,
-                                                                            enqueue);
-}
-
-template <class Index>
-template <detail::traversal_direction Direction, class Workspace>
-bool algorithm<Index>::enqueue_nodewise_state(uint64_t anchor, uint64_t node, uint64_t states,
-                                              const term& target_constraint, const options& options, result& result,
-                                              Workspace& workspace) {
-    if (states == 0) {
-        return true;
-    }
-
-    auto entry = workspace.seen.emplace(node, 0).first;
-    const auto already_accepted = accepts<Direction>(entry->second);
-    states &= ~entry->second;
-    if (states == 0) {
-        return true;
-    }
-    entry->second |= states;
-    if (!already_accepted && accepts<Direction>(states)) {
-        if constexpr (Direction == detail::traversal_direction::forward) {
-            if (target_constraint.is_variable || target_constraint.value == node) {
-                if (!append_directional_result<Direction>(anchor, node, target_constraint, options, result)) {
-                    return false;
-                }
-                workspace.target_found = !target_constraint.is_variable;
-            }
-        } else if (!append_directional_result<Direction>(anchor, node, target_constraint, options, result)) {
-            return false;
-        }
-    }
-    if (workspace.target_found) {
-        return false;
-    }
-    workspace.frontier.push_back(detail::product_state{node, states});
-    return true;
-}
-
-template <class Index>
-template <detail::traversal_direction Direction>
-bool algorithm<Index>::evaluate_nodewise(uint64_t anchor, const term& target_constraint, const options& options,
-                                         clock_type::time_point start, result& result) {
-    constexpr bool backward = Direction == detail::traversal_direction::backward;
-    detail::nodewise_workspace workspace;
-    const auto initial_states = backward ? m_automaton.final_states() : m_automaton.initial_states();
-    if (!enqueue_nodewise_state<Direction>(anchor, anchor, initial_states, target_constraint, options, result,
-                                           workspace)) {
-        return workspace.target_found;
-    }
-
-    while (!workspace.frontier.empty()) {
-        if (expired(start, options)) {
-            result.status = completion::timed_out;
-            return false;
-        }
-
-        const auto current = workspace.frontier.front();
-        workspace.frontier.pop_front();
-        auto enqueue_unseen_states = [&](uint64_t node, uint64_t states) {
-            return enqueue_nodewise_state<Direction>(anchor, node, states, target_constraint, options, result,
-                                                     workspace);
-        };
-
-        if (!expand_nodewise_direction<Direction, detail::predicate_direction::forward>(current,
-                                                                                        enqueue_unseen_states) ||
-            !expand_nodewise_direction<Direction, detail::predicate_direction::inverse>(current,
-                                                                                        enqueue_unseen_states)) {
-            return workspace.target_found;
-        }
-    }
-    return true;
-}
 
 } // namespace cgd::rpq
 

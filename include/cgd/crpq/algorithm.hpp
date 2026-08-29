@@ -141,7 +141,8 @@ class algorithm {
         return variables;
     }
 
-    void build(compiled_query&& plan, index_type& index, path_evaluation evaluation) {
+    void build(compiled_query&& plan, index_type& index, path_evaluation evaluation,
+               cgd::rpq::evaluation rpq_evaluation) {
         static_assert(std::is_same_v<index_type, typename triple_iterator_type::index_scheme_type>,
                       "CRPQ index and triple iterator index types must match");
 
@@ -162,7 +163,7 @@ class algorithm {
                 auto& path = std::get<compiled_path_pattern>(pattern);
                 const auto subject = path.term_s;
                 const auto object = path.term_o;
-                m_cursors.emplace_back(std::move(path), index, evaluation);
+                m_cursors.emplace_back(std::move(path), index, evaluation, rpq_evaluation);
                 register_variable(subject, cursor_id);
                 if (!subject.is_variable || !object.is_variable || subject.value != object.value) {
                     register_variable(object, cursor_id);
@@ -178,11 +179,13 @@ class algorithm {
 
   public:
     algorithm(const query& source, index_type& index, const predicate_map_type& predicates,
-              path_evaluation evaluation = path_evaluation::lazy)
-        : algorithm(compiled_query(source, predicates), index, evaluation) {}
+              path_evaluation evaluation = path_evaluation::lazy,
+              cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise)
+        : algorithm(compiled_query(source, predicates), index, evaluation, rpq_evaluation) {}
 
-    algorithm(compiled_query&& plan, index_type& index, path_evaluation evaluation = path_evaluation::lazy) {
-        build(std::move(plan), index, evaluation);
+    algorithm(compiled_query&& plan, index_type& index, path_evaluation evaluation = path_evaluation::lazy,
+              cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise) {
+        build(std::move(plan), index, evaluation, rpq_evaluation);
     }
 
     algorithm(const algorithm&) = delete;

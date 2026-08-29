@@ -138,6 +138,7 @@ target_link_libraries(compact_graph_dbs_rpq
         compact_graph_dbs_cltj
         compact_graph_dbs_ring
         absl::flat_hash_map
+        absl::flat_hash_set
     PRIVATE compact_graph_dbs_project_options)
 
 add_library(compact_graph_dbs_crpq INTERFACE)

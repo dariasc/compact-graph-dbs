@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <cgd/rpq/algorithm.hpp>
+#include <cgd/rpq/session.hpp>
 
 namespace {
 
@@ -35,6 +36,34 @@ result_type normalize(result_type result) {
     std::sort(result.begin(), result.end());
     result.erase(std::unique(result.begin(), result.end()), result.end());
     return result;
+}
+
+template <class Index>
+void compare_session_with_result(cgd::rpq::algorithm<Index>& algorithm, const cgd::rpq::term& left,
+                                 const cgd::rpq::term& right, cgd::rpq::evaluation strategy,
+                                 const result_type& expected_pairs) {
+    if (left.is_variable == right.is_variable) {
+        return;
+    }
+
+    const auto direction = left.is_variable ? cgd::rpq::direction::backward : cgd::rpq::direction::forward;
+    const auto anchor = left.is_variable ? right.value : left.value;
+    cgd::rpq::session<Index> session(algorithm, direction, anchor, strategy);
+    cgd::query::execution_context context;
+    std::vector<uint64_t> actual;
+    for (auto value = session.next(context); value != 0; value = session.next(context)) {
+        actual.push_back(value);
+    }
+    std::sort(actual.begin(), actual.end());
+
+    std::vector<uint64_t> expected;
+    expected.reserve(expected_pairs.size());
+    for (const auto& pair : expected_pairs) {
+        expected.push_back(left.is_variable ? pair.first : pair.second);
+    }
+    std::sort(expected.begin(), expected.end());
+    expected.erase(std::unique(expected.begin(), expected.end()), expected.end());
+    REQUIRE(actual == expected);
 }
 
 std::vector<cgd::rdf::triple> generated_graph() {
@@ -63,7 +92,7 @@ std::vector<cgd::rdf::triple> pseudo_random_graph(uint64_t seed) {
     };
     for (uint32_t edge = 0; edge < 96; ++edge) {
         data.push_back(cgd::rdf::triple{{static_cast<uint32_t>(next() % 24 + 1), static_cast<uint32_t>(next() % 3 + 1),
-                                        static_cast<uint32_t>(next() % 24 + 1)}});
+                                         static_cast<uint32_t>(next() % 24 + 1)}});
     }
     data.insert(data.end(), data.begin(), data.begin() + 4);
     return data;
@@ -170,6 +199,8 @@ void compare_layout_with_oracle(
             const auto nodewise = algorithm.query(binding.first, binding.second);
             REQUIRE(nodewise.status == cgd::rpq::completion::complete);
             REQUIRE(normalize(nodewise.pairs) == expected);
+            compare_session_with_result(algorithm, binding.first, binding.second, cgd::rpq::evaluation::nodewise,
+                                        expected);
 
             if constexpr (cgd::rpq::detail::supports_wavelet_evaluation_v<Index>) {
                 cgd::rpq::options selective_options;
@@ -177,13 +208,17 @@ void compare_layout_with_oracle(
                 const auto selective = algorithm.query(binding.first, binding.second, selective_options);
                 REQUIRE(selective.status == cgd::rpq::completion::complete);
                 REQUIRE(normalize(selective.pairs) == expected);
+                compare_session_with_result(algorithm, binding.first, binding.second, cgd::rpq::evaluation::selective,
+                                            expected);
 
-                if constexpr (cgd::rpq::detail::ring_wavelet_access<Index>::supports_node_batches) {
+                if constexpr (cgd::rpq::detail::supports_batched_evaluation_v<Index>) {
                     cgd::rpq::options batched_options;
                     batched_options.strategy = cgd::rpq::evaluation::batched;
                     const auto batched = algorithm.query(binding.first, binding.second, batched_options);
                     REQUIRE(batched.status == cgd::rpq::completion::complete);
                     REQUIRE(normalize(batched.pairs) == expected);
+                    compare_session_with_result(algorithm, binding.first, binding.second, cgd::rpq::evaluation::batched,
+                                                expected);
                 }
             }
         }
