@@ -153,6 +153,7 @@ if(BUILD_TESTING)
 endif()
 
 option(BUILD_BENCHMARKS "Build benchmark executables" ON)
+option(BUILD_TOOLS "Build data conversion tools" ON)
 
 function(add_compact_graph_dbs_bench_executable target source)
     add_executable(${target} ${source})
@@ -172,4 +173,13 @@ if(BUILD_BENCHMARKS)
     add_compact_graph_dbs_bench_executable(bench_rdf_query benchmarks/bench_rdf_query.cpp)
     add_compact_graph_dbs_bench_executable(bench_rpq_query benchmarks/bench_rpq_query.cpp)
     target_link_libraries(bench_rpq_query PRIVATE compact_graph_dbs_rpq)
+endif()
+
+if(BUILD_TOOLS)
+    add_executable(nt_to_ids tools/nt_to_ids.cpp)
+    target_link_libraries(nt_to_ids PRIVATE
+        compact_graph_dbs_core
+        compact_graph_dbs_project_options
+        absl::flat_hash_map)
+    set_target_properties(nt_to_ids PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 endif()

@@ -57,3 +57,7 @@ add_compact_graph_dbs_test(compact-graph-dbs-benchmark-tests
 target_include_directories(compact-graph-dbs-benchmark-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/benchmarks)
 target_link_libraries(compact-graph-dbs-benchmark-tests PRIVATE compact_graph_dbs_core)
+
+add_compact_graph_dbs_test(compact-graph-dbs-rdf-tests
+    rdf/ntriples_tests.cpp)
+target_link_libraries(compact-graph-dbs-rdf-tests PRIVATE compact_graph_dbs_core)
