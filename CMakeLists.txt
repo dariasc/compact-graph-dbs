@@ -173,6 +173,8 @@ if(BUILD_BENCHMARKS)
     add_compact_graph_dbs_bench_executable(bench_rdf_query benchmarks/bench_rdf_query.cpp)
     add_compact_graph_dbs_bench_executable(bench_rpq_query benchmarks/bench_rpq_query.cpp)
     target_link_libraries(bench_rpq_query PRIVATE compact_graph_dbs_rpq)
+    add_compact_graph_dbs_bench_executable(bench_crpq_query benchmarks/bench_crpq_query.cpp)
+    target_link_libraries(bench_crpq_query PRIVATE compact_graph_dbs_crpq)
 endif()
 
 if(BUILD_TOOLS)

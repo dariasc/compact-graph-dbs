@@ -88,6 +88,8 @@ inline void compiled_query::append_triple(cgd::ltj::triple_pattern triple) {
     const auto same_variable = [](const cgd::ltj::term_pattern& left, const cgd::ltj::term_pattern& right) {
         return left.is_variable && right.is_variable && left.value == right.value;
     };
+    // TODO: Support equality constraints between positions in LTJ cursors and
+    // remove this rejection.
     if (same_variable(triple.term_s, triple.term_p) || same_variable(triple.term_s, triple.term_o) ||
         same_variable(triple.term_p, triple.term_o)) {
         throw std::invalid_argument("Repeated variables within a triple pattern are not supported");

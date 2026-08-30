@@ -53,10 +53,13 @@ add_compact_graph_dbs_test(compact-graph-dbs-crpq-tests
 target_link_libraries(compact-graph-dbs-crpq-tests PRIVATE compact_graph_dbs_crpq)
 
 add_compact_graph_dbs_test(compact-graph-dbs-benchmark-tests
+    benchmarks/crpq_query_driver_tests.cpp
     benchmarks/rpq_query_driver_tests.cpp)
 target_include_directories(compact-graph-dbs-benchmark-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/benchmarks)
-target_link_libraries(compact-graph-dbs-benchmark-tests PRIVATE compact_graph_dbs_core)
+target_link_libraries(compact-graph-dbs-benchmark-tests PRIVATE
+    compact_graph_dbs_core
+    compact_graph_dbs_crpq)
 
 add_compact_graph_dbs_test(compact-graph-dbs-rdf-tests
     rdf/ntriples_tests.cpp)
