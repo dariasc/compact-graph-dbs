@@ -143,7 +143,7 @@ class algorithm {
 
         std::vector<var_type> constant_triple_vars;
         for (const auto& triple : triples) {
-            if (!triple.term_s.is_variable || !triple.term_p.is_variable || !triple.term_o.is_variable) {
+            if (!triple.term_s.is_variable || !triple.term_o.is_variable) {
                 const auto record_const = [&](const cgd::ltj::term_pattern& term) {
                     if (term.is_variable) {
                         const auto v = checked_variable(term.value);
@@ -154,7 +154,6 @@ class algorithm {
                     }
                 };
                 record_const(triple.term_s);
-                record_const(triple.term_p);
                 record_const(triple.term_o);
             }
         }
