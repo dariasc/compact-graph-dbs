@@ -101,41 +101,53 @@ class algorithm {
 
         std::vector<var_type> variables;
         variables.reserve(plan.variables().size());
+
+        auto add_var = [&](var_type v) {
+            if (std::find(variables.begin(), variables.end(), v) == variables.end()) {
+                variables.push_back(v);
+            }
+        };
+
+        // 1. Anchored path variables first (variables directly connected to a constant path endpoint)
+        for (const auto& pattern : plan.patterns()) {
+            if (const auto* path = std::get_if<compiled_path_pattern>(&pattern)) {
+                if (!path->term_s.is_variable && path->term_o.is_variable) {
+                    add_var(checked_variable(path->term_o.value));
+                } else if (path->term_s.is_variable && !path->term_o.is_variable) {
+                    add_var(checked_variable(path->term_s.value));
+                }
+            }
+        }
+
+        // 2. Triple-constrained variables in VEO order
         if (has_empty_triple) {
             for (const auto& triple : triples) {
-                const auto add_triple_variable = [&](const cgd::ltj::term_pattern& term) {
-                    if (!term.is_variable) {
-                        return;
-                    }
-                    const auto variable = checked_variable(term.value);
-                    if (std::find(variables.begin(), variables.end(), variable) == variables.end()) {
-                        variables.push_back(variable);
-                    }
-                };
-                add_triple_variable(triple.term_s);
-                add_triple_variable(triple.term_p);
-                add_triple_variable(triple.term_o);
+                if (triple.term_s.is_variable) {
+                    add_var(checked_variable(triple.term_s.value));
+                }
+                if (triple.term_p.is_variable) {
+                    add_var(checked_variable(triple.term_p.value));
+                }
+                if (triple.term_o.is_variable) {
+                    add_var(checked_variable(triple.term_o.value));
+                }
             }
         } else {
             initial_veo_type triple_ordering(&triples, &iterators, &var_iterators, &index);
             for (std::size_t i = 0; i < triple_ordering.size(); ++i) {
-                variables.push_back(triple_ordering.next());
+                add_var(triple_ordering.next());
             }
         }
 
-        const auto add_path_variable = [&](const cgd::ltj::term_pattern& term) {
-            if (!term.is_variable) {
-                return;
-            }
-            const auto variable = checked_variable(term.value);
-            if (std::find(variables.begin(), variables.end(), variable) == variables.end()) {
-                variables.push_back(variable);
-            }
-        };
+        // 3. Remaining unanchored path variables
         for (const auto& pattern : plan.patterns()) {
             if (const auto* path = std::get_if<compiled_path_pattern>(&pattern)) {
-                add_path_variable(path->term_s);
-                add_path_variable(path->term_o);
+                if (path->term_s.is_variable) {
+                    add_var(checked_variable(path->term_s.value));
+                }
+                if (path->term_o.is_variable) {
+                    add_var(checked_variable(path->term_o.value));
+                }
             }
         }
         return variables;

@@ -61,8 +61,8 @@ template <class Iterator> class triple_cursor {
         return m_iterator.interval_length(variable);
     }
 
-    uint64_t producer_cost(var_type) {
-        return 1;
+    uint64_t producer_cost(var_type variable) {
+        return std::max<uint64_t>(1, m_iterator.interval_length(variable));
     }
 
     value_type next_candidate(var_type variable, bool first, value_type previous, cgd::query::execution_context&) {
