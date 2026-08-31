@@ -259,7 +259,17 @@ template <class Cursor, class VariableOrdering> class join_kernel {
             }
         }
 
-        if (leap_cursors.size() >= 2) {
+        uint64_t min_leap_cost = std::numeric_limits<uint64_t>::max();
+        for (const auto id : leap_cursors) {
+            min_leap_cost = std::min(min_leap_cost, cursor_traits_type::producer_cost(cursor(id), variable));
+        }
+
+        uint64_t min_filter_cost = std::numeric_limits<uint64_t>::max();
+        for (const auto id : filter_cursors) {
+            min_filter_cost = std::min(min_filter_cost, cursor_traits_type::producer_cost(cursor(id), variable));
+        }
+
+        if (leap_cursors.size() >= 2 && min_leap_cost <= min_filter_cost) {
             std::sort(leap_cursors.begin(), leap_cursors.end(), [&](cursor_id left, cursor_id right) {
                 return cursor_traits_type::estimate(cursor(left), variable) <
                        cursor_traits_type::estimate(cursor(right), variable);

@@ -141,6 +141,24 @@ class algorithm {
             }
         }
 
+        std::vector<var_type> constant_triple_vars;
+        for (const auto& triple : triples) {
+            if (!triple.term_s.is_variable || !triple.term_p.is_variable || !triple.term_o.is_variable) {
+                const auto record_const = [&](const cgd::ltj::term_pattern& term) {
+                    if (term.is_variable) {
+                        const auto v = checked_variable(term.value);
+                        if (std::find(constant_triple_vars.begin(), constant_triple_vars.end(), v) ==
+                            constant_triple_vars.end()) {
+                            constant_triple_vars.push_back(v);
+                        }
+                    }
+                };
+                record_const(triple.term_s);
+                record_const(triple.term_p);
+                record_const(triple.term_o);
+            }
+        }
+
         std::vector<var_type> variables;
         variables.reserve(plan.variables().size());
 
@@ -153,8 +171,16 @@ class algorithm {
         const auto is_anchored = [&](var_type v) {
             return std::find(anchored_path_vars.begin(), anchored_path_vars.end(), v) != anchored_path_vars.end();
         };
+        const auto has_constant = [&](var_type v) {
+            return std::find(constant_triple_vars.begin(), constant_triple_vars.end(), v) != constant_triple_vars.end();
+        };
 
-        // Tier 1: Core join variables (n_triples > 1), prioritizing anchored paths among them
+        // Tier 1: Core join variables (n_triples > 1)
+        for (const auto v : triple_order) {
+            if (var_iterators[v].size() > 1 && has_constant(v)) {
+                add_var(v);
+            }
+        }
         for (const auto v : triple_order) {
             if (var_iterators[v].size() > 1 && is_anchored(v)) {
                 add_var(v);
@@ -166,7 +192,12 @@ class algorithm {
             }
         }
 
-        // Tier 2: Lonely leaf variables (n_triples == 1), prioritizing anchored paths among them
+        // Tier 2: Lonely leaf variables (n_triples == 1)
+        for (const auto v : triple_order) {
+            if (var_iterators[v].size() == 1 && has_constant(v)) {
+                add_var(v);
+            }
+        }
         for (const auto v : triple_order) {
             if (var_iterators[v].size() == 1 && is_anchored(v)) {
                 add_var(v);
