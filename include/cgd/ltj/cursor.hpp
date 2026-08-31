@@ -74,6 +74,13 @@ template <class Cursor> struct cursor_traits {
     static bool valid(cursor_type& cursor, cgd::query::execution_context& context) {
         return cursor.valid(context);
     }
+
+    static bool is_leap_preferred(cursor_type& cursor, var_type variable) {
+        if constexpr (requires { cursor.is_leap_preferred(variable); }) {
+            return cursor.is_leap_preferred(variable);
+        }
+        return true;
+    }
 };
 
 } // namespace cgd::ltj

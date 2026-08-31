@@ -89,6 +89,10 @@ template <class Index, class TripleIterator> class mixed_cursor {
     bool valid(cgd::query::execution_context& context) {
         return visit([&](auto& cursor) { return cursor.valid(context); });
     }
+
+    bool is_leap_preferred(var_type variable) {
+        return visit([&](auto& cursor) { return cursor.is_leap_preferred(variable); });
+    }
 };
 
 } // namespace cgd::crpq::detail

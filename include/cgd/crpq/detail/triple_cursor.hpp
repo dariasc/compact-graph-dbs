@@ -82,6 +82,10 @@ template <class Iterator> class triple_cursor {
     bool valid(cgd::query::execution_context&) {
         return !m_iterator.is_empty();
     }
+
+    bool is_leap_preferred(var_type) const {
+        return true;
+    }
 };
 
 } // namespace cgd::crpq::detail

@@ -261,6 +261,10 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         }
         m_prepared_session.reset();
     }
+
+    bool is_leap_preferred(var_type) const {
+        return false;
+    }
 };
 
 } // namespace cgd::crpq::detail
