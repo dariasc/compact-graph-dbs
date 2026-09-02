@@ -174,34 +174,44 @@ class algorithm {
             return std::find(constant_triple_vars.begin(), constant_triple_vars.end(), v) != constant_triple_vars.end();
         };
 
-        // Tier 1: Core join variables (n_triples > 1)
+        // Step 1: Selectively prioritize the primary grounded anchor (constant triple or anchored path)
         for (const auto v : triple_order) {
             if (var_iterators[v].size() > 1 && has_constant(v)) {
                 add_var(v);
+                break;
             }
         }
-        for (const auto v : triple_order) {
-            if (var_iterators[v].size() > 1 && is_anchored(v)) {
+        if (variables.empty()) {
+            for (const auto v : triple_order) {
+                if (has_constant(v)) {
+                    add_var(v);
+                    break;
+                }
+            }
+        }
+        if (variables.empty()) {
+            for (const auto v : triple_order) {
+                if (var_iterators[v].size() > 1 && is_anchored(v)) {
+                    add_var(v);
+                    break;
+                }
+            }
+        }
+        if (variables.empty()) {
+            for (const auto v : anchored_path_vars) {
                 add_var(v);
+                break;
             }
         }
+
+        // Step 2: Core join variables (n_triples > 1) in topological triple_order
         for (const auto v : triple_order) {
             if (var_iterators[v].size() > 1) {
                 add_var(v);
             }
         }
 
-        // Tier 2: Lonely leaf variables (n_triples == 1)
-        for (const auto v : triple_order) {
-            if (var_iterators[v].size() == 1 && has_constant(v)) {
-                add_var(v);
-            }
-        }
-        for (const auto v : triple_order) {
-            if (var_iterators[v].size() == 1 && is_anchored(v)) {
-                add_var(v);
-            }
-        }
+        // Step 3: Lonely leaf variables (n_triples == 1) in topological triple_order
         for (const auto v : triple_order) {
             if (var_iterators[v].size() == 1) {
                 add_var(v);
