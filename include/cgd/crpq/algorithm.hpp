@@ -174,7 +174,11 @@ class algorithm {
             return std::find(constant_triple_vars.begin(), constant_triple_vars.end(), v) != constant_triple_vars.end();
         };
 
-        // Step 1: Selectively prioritize the primary grounded anchor (constant triple or anchored path)
+        // Step 1: Selectively prioritize the primary grounded anchor (constant
+        // triple or anchored path).  Constant triples are detected by checking
+        // whether subject or object are constants — predicates are excluded
+        // because they are always bound as constants in the index lookup and do
+        // not provide the same selectivity signal for the anchor heuristic.
         for (const auto v : triple_order) {
             if (var_iterators[v].size() > 1 && has_constant(v)) {
                 add_var(v);
@@ -198,10 +202,15 @@ class algorithm {
             }
         }
         if (variables.empty()) {
-            for (const auto v : anchored_path_vars) {
-                add_var(v);
-                break;
+            for (const auto v : triple_order) {
+                if (is_anchored(v)) {
+                    add_var(v);
+                    break;
+                }
             }
+        }
+        if (variables.empty() && triple_order.empty() && !anchored_path_vars.empty()) {
+            add_var(anchored_path_vars.front());
         }
 
         // Step 2: Core join variables (n_triples > 1) in topological triple_order
@@ -218,7 +227,7 @@ class algorithm {
             }
         }
 
-        // Tier 3: Cartesian / Path-only variables (n_triples == 0)
+        // Step 4: Cartesian / Path-only variables (n_triples == 0)
         for (const auto& pattern : plan.patterns()) {
             if (const auto* path = std::get_if<compiled_path_pattern>(&pattern)) {
                 if (path->term_s.is_variable) {
