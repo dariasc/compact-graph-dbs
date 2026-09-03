@@ -376,3 +376,67 @@ TEST_CASE("CRPQ compilation rejects triple shapes LTJ cannot evaluate", "[crpq][
     };
     REQUIRE_THROWS_AS(cgd::crpq::compiled_query(repeated_single_label, {{"<p>", 1}}), std::invalid_argument);
 }
+
+TEST_CASE("bidirectional reachability agrees with unidirectional reachability", "[crpq][join][bidirectional]") {
+    auto data = graph();
+    index_type index(data);
+
+    SECTION("constant target path filter") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", constant(12)},
+        };
+
+        algorithm_type uni_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
+                                cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
+                                cgd::rpq::reachability_mode::unidirectional);
+        result_sink uni_results;
+        uni_algo.join(uni_results);
+
+        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
+                                 cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
+                                 cgd::rpq::reachability_mode::bidirectional);
+        result_sink bidi_results;
+        bidi_algo.join(bidi_results);
+
+        REQUIRE_FALSE(uni_results.tuples.empty());
+        REQUIRE(normalize(std::move(bidi_results.tuples)) == normalize(std::move(uni_results.tuples)));
+    }
+
+    SECTION("two-variable bound path filter") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            triple(variable(0), 2, variable(2)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+        };
+
+        algorithm_type uni_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
+                                cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
+                                cgd::rpq::reachability_mode::unidirectional);
+        result_sink uni_results;
+        uni_algo.join(uni_results);
+
+        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
+                                 cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
+                                 cgd::rpq::reachability_mode::bidirectional);
+        result_sink bidi_results;
+        bidi_algo.join(bidi_results);
+
+        REQUIRE(normalize(std::move(bidi_results.tuples)) == normalize(std::move(uni_results.tuples)));
+    }
+
+    SECTION("unreachable target in bidirectional mode") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", constant(999)},
+        };
+
+        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
+                                 cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
+                                 cgd::rpq::reachability_mode::bidirectional);
+        result_sink bidi_results;
+        bidi_algo.join(bidi_results);
+
+        REQUIRE(bidi_results.tuples.empty());
+    }
+}

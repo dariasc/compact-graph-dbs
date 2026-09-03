@@ -45,6 +45,16 @@ cgd::rpq::evaluation parse_rpq_evaluation(const std::string& value) {
     throw std::invalid_argument("RPQ evaluation must be nodewise, selective, or batched");
 }
 
+cgd::rpq::reachability_mode parse_reachability_mode(const std::string& value) {
+    if (value == "uni" || value == "unidirectional") {
+        return cgd::rpq::reachability_mode::unidirectional;
+    }
+    if (value == "bidi" || value == "bidirectional") {
+        return cgd::rpq::reachability_mode::bidirectional;
+    }
+    throw std::invalid_argument("reachability mode must be uni (unidirectional) or bidi (bidirectional)");
+}
+
 std::string dictionary_path(const std::string& index_path, const std::string& dictionary_suffix) {
     const auto adjacent = index_path + dictionary_suffix;
     if (std::ifstream(adjacent)) {
@@ -103,7 +113,8 @@ class result_counter {
 
 template <class Index, template <class, class, class> class TripleIterator>
 int run_queries(const std::string& index_path, const std::string& query_path, uint64_t limit, uint64_t timeout,
-                cgd::crpq::path_evaluation path_evaluation, cgd::rpq::evaluation rpq_evaluation) {
+                cgd::crpq::path_evaluation path_evaluation, cgd::rpq::evaluation rpq_evaluation,
+                cgd::rpq::reachability_mode reachability_mode) {
     Index index;
     if (!sdsl::load_from_file(index, index_path)) {
         std::cerr << "Unable to load index: " << index_path << '\n';
@@ -138,7 +149,8 @@ int run_queries(const std::string& index_path, const std::string& query_path, ui
         try {
             result_counter results;
             const auto start = std::chrono::high_resolution_clock::now();
-            algorithm_type algorithm(parsed.query, index, parsed.predicates, path_evaluation, rpq_evaluation);
+            algorithm_type algorithm(parsed.query, index, parsed.predicates, path_evaluation, rpq_evaluation,
+                                     reachability_mode);
             algorithm.join(results, limit, timeout);
             const auto stop = std::chrono::high_resolution_clock::now();
             const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
@@ -153,38 +165,38 @@ int run_queries(const std::string& index_path, const std::string& query_path, ui
 
 int dispatch(const std::string& index_path, const std::string& query_path, const std::string& index_kind,
              uint64_t limit, uint64_t timeout, cgd::crpq::path_evaluation path_evaluation,
-             cgd::rpq::evaluation rpq_evaluation) {
+             cgd::rpq::evaluation rpq_evaluation, cgd::rpq::reachability_mode reachability_mode) {
     if (index_kind == "cltj") {
         return run_queries<cgd::cltj::index, cgd::cltj::iterator>(index_path, query_path, limit, timeout,
-                                                                  path_evaluation, rpq_evaluation);
+                                                                  path_evaluation, rpq_evaluation, reachability_mode);
     }
     if (index_kind == "xcltj") {
         return run_queries<cgd::cltj::metatrie_index, cgd::cltj::metatrie_iterator>(
-            index_path, query_path, limit, timeout, path_evaluation, rpq_evaluation);
+            index_path, query_path, limit, timeout, path_evaluation, rpq_evaluation, reachability_mode);
     }
     if (index_kind == "uncltj") {
         return run_queries<cgd::cltj::uncompressed_index, cgd::cltj::iterator>(index_path, query_path, limit, timeout,
-                                                                               path_evaluation, rpq_evaluation);
+                                                                               path_evaluation, rpq_evaluation, reachability_mode);
     }
     if (index_kind == "ring") {
         return run_queries<cgd::ring::index<>, cgd::ring::iterator>(index_path, query_path, limit, timeout,
-                                                                    path_evaluation, rpq_evaluation);
+                                                                    path_evaluation, rpq_evaluation, reachability_mode);
     }
     if (index_kind == "c-ring") {
         return run_queries<cgd::ring::compressed_index, cgd::ring::iterator>(index_path, query_path, limit, timeout,
-                                                                             path_evaluation, rpq_evaluation);
+                                                                             path_evaluation, rpq_evaluation, reachability_mode);
     }
     if (index_kind == "ring-sel") {
         return run_queries<cgd::ring::plain_index, cgd::ring::iterator>(index_path, query_path, limit, timeout,
-                                                                        path_evaluation, rpq_evaluation);
+                                                                        path_evaluation, rpq_evaluation, reachability_mode);
     }
     if (index_kind == "uring") {
         return run_queries<cgd::ring::unidirectional_index<>, cgd::ring::unidirectional_iterator>(
-            index_path, query_path, limit, timeout, path_evaluation, rpq_evaluation);
+            index_path, query_path, limit, timeout, path_evaluation, rpq_evaluation, reachability_mode);
     }
     if (index_kind == "c-uring") {
         return run_queries<cgd::ring::compressed_unidirectional_index, cgd::ring::unidirectional_iterator>(
-            index_path, query_path, limit, timeout, path_evaluation, rpq_evaluation);
+            index_path, query_path, limit, timeout, path_evaluation, rpq_evaluation, reachability_mode);
     }
     std::cerr << "Unsupported CRPQ index kind: " << index_kind << '\n';
     return 1;
@@ -193,10 +205,10 @@ int dispatch(const std::string& index_path, const std::string& query_path, const
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 4 || argc > 8) {
+    if (argc < 4 || argc > 9) {
         std::cout << "Usage: " << argv[0]
                   << " <index> <queries> <index-kind> [limit] [timeout] [lazy|eager] "
-                     "[nodewise|selective|batched]\n";
+                     "[nodewise|selective|batched] [uni|bidi]\n";
         return 1;
     }
 
@@ -208,7 +220,9 @@ int main(int argc, char** argv) {
     try {
         const auto path_evaluation = parse_path_evaluation(argc > 6 ? argv[6] : "lazy");
         const auto rpq_evaluation = parse_rpq_evaluation(argc > 7 ? argv[7] : "nodewise");
-        return dispatch(index_path, query_path, index_kind, limit, timeout, path_evaluation, rpq_evaluation);
+        const auto reachability_mode = parse_reachability_mode(argc > 8 ? argv[8] : "uni");
+        return dispatch(index_path, query_path, index_kind, limit, timeout, path_evaluation, rpq_evaluation,
+                        reachability_mode);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

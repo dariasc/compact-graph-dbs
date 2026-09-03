@@ -14,6 +14,7 @@
 #include <cgd/crpq/path_evaluation.hpp>
 #include <cgd/query/execution.hpp>
 #include <cgd/rpq/algorithm.hpp>
+#include <cgd/rpq/detail/bidirectional_session.hpp>
 #include <cgd/rpq/session.hpp>
 
 namespace cgd::crpq::detail {
@@ -38,6 +39,8 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     cgd::rpq::algorithm<index_type> m_algorithm;
     path_evaluation m_evaluation;
     cgd::rpq::evaluation m_strategy;
+    cgd::rpq::reachability_mode m_reachability;
+    std::unique_ptr<cgd::rpq::detail::bidirectional_session<index_type>> m_bidi_session;
     std::unordered_map<var_type, value_type> m_bindings;
     std::unordered_map<var_type, std::vector<value_type>> m_candidates;
     std::unordered_map<var_type, std::size_t> m_positions;
@@ -136,9 +139,10 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
 
   public:
     path_cursor(compiled_path_pattern&& pattern, index_type& index, path_evaluation evaluation,
-                cgd::rpq::evaluation strategy)
+                cgd::rpq::evaluation strategy,
+                cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
         : m_subject(pattern.term_s), m_object(pattern.term_o), m_algorithm(index, std::move(pattern.automaton)),
-          m_evaluation(evaluation), m_strategy(strategy) {}
+          m_evaluation(evaluation), m_strategy(strategy), m_reachability(reachability) {}
 
     bool is_empty() {
         return false;
@@ -237,6 +241,23 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         m_prepared_session.reset();
         const bool subject_bound = is_bound(m_subject);
         const bool object_bound = is_bound(m_object);
+
+        if (m_reachability == cgd::rpq::reachability_mode::bidirectional) {
+            if (subject_bound && matches(m_object, variable)) {
+                if (!m_bidi_session) {
+                    m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
+                        m_algorithm.index(), m_algorithm.machine());
+                }
+                return m_bidi_session->contains(bound_value(m_subject), candidate, context);
+            }
+            if (object_bound && matches(m_subject, variable)) {
+                if (!m_bidi_session) {
+                    m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
+                        m_algorithm.index(), m_algorithm.machine());
+                }
+                return m_bidi_session->contains(candidate, bound_value(m_object), context);
+            }
+        }
 
         if (subject_bound && matches(m_object, variable)) {
             return bound_session()->contains(candidate, context);

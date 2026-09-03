@@ -30,8 +30,10 @@ template <class Index, class TripleIterator> class mixed_cursor {
         : m_cursor(std::in_place_type<triple_cursor_type>, pattern, index) {}
 
     mixed_cursor(compiled_path_pattern&& pattern, Index& index, path_evaluation evaluation,
-                 cgd::rpq::evaluation strategy)
-        : m_cursor(std::in_place_type<path_cursor_type>, std::move(pattern), index, evaluation, strategy) {}
+                 cgd::rpq::evaluation strategy,
+                 cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
+        : m_cursor(std::in_place_type<path_cursor_type>, std::move(pattern), index, evaluation, strategy,
+                   reachability) {}
 
     bool is_empty() {
         return visit([](auto& cursor) { return cursor.is_empty(); });
