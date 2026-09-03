@@ -185,18 +185,12 @@ template <class Index> class bidirectional_session {
             return true;
         }
 
-        while (!m_matched && (!m_forward_frontier.empty() || !m_backward_frontier.empty())) {
+        while (!m_matched && !m_forward_frontier.empty() && !m_backward_frontier.empty()) {
             if (context.expired()) {
                 return false;
             }
 
-            if (!m_forward_frontier.empty() && !m_backward_frontier.empty()) {
-                if (m_forward_frontier.size() <= m_backward_frontier.size()) {
-                    expand_one_forward();
-                } else {
-                    expand_one_backward();
-                }
-            } else if (!m_forward_frontier.empty()) {
+            if (m_forward_frontier.size() <= m_backward_frontier.size()) {
                 expand_one_forward();
             } else {
                 expand_one_backward();
