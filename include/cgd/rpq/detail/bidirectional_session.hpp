@@ -184,16 +184,18 @@ template <class Index> class bidirectional_session {
             return true;
         }
 
+        bool forward_turn = true;
         while (!m_matched && !m_forward_frontier.empty() && !m_backward_frontier.empty()) {
             if (context.expired()) {
                 return false;
             }
 
-            if (m_forward_frontier.size() <= m_backward_frontier.size()) {
+            if (forward_turn) {
                 expand_one_forward();
             } else {
                 expand_one_backward();
             }
+            forward_turn = !forward_turn;
 
             if (m_matched) {
                 return true;
@@ -202,6 +204,7 @@ template <class Index> class bidirectional_session {
 
         return m_matched;
     }
+
 };
 
 } // namespace cgd::rpq::detail
