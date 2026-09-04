@@ -439,4 +439,62 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
 
         REQUIRE(bidi_results.tuples.empty());
     }
+
+    SECTION("q120 reproduction test") {
+        std::vector<cgd::rdf::triple> data;
+        data.push_back({{201, 2, 200}});
+        data.push_back({{202, 2, 201}});
+        data.push_back({{300, 2, 301}});
+
+        data.push_back({{200, 3, 2000}});
+        data.push_back({{201, 3, 2001}});
+        data.push_back({{202, 3, 2002}});
+        data.push_back({{300, 3, 3000}});
+
+        int id = 10;
+        for (uint64_t x3 : {200ULL, 201ULL, 202ULL, 300ULL}) {
+            for (int i = 0; i < 3; ++i) {
+                uint64_t x2 = id++;
+                data.push_back({{x2, 2, x3}});
+                data.push_back({{x2, 3, x2 * 10}});
+                for (int j = 0; j < 3; ++j) {
+                    uint64_t x1 = id++;
+                    data.push_back({{x1, 1, 100}});
+                    data.push_back({{x1, 2, x2}});
+                    data.push_back({{x1, 3, x1 * 10}});
+                }
+            }
+        }
+
+        index_type custom_index(data);
+
+        cgd::ltj::term_pattern v0{0, true}, v1{1, true}, v2{2, true}, v3{3, true}, v4{4, true}, v5{5, true};
+        cgd::ltj::term_pattern c100{100, false}, c200{200, false};
+        cgd::ltj::term_pattern p1{1, false}, p2{2, false}, p3{3, false};
+
+        cgd::crpq::query query_def{
+            cgd::ltj::triple_pattern{v0, p1, c100},
+            cgd::ltj::triple_pattern{v0, p2, v1},
+            cgd::ltj::triple_pattern{v1, p2, v2},
+            cgd::ltj::triple_pattern{v0, p3, v3},
+            cgd::ltj::triple_pattern{v1, p3, v4},
+            cgd::ltj::triple_pattern{v2, p3, v5},
+            cgd::crpq::path_pattern{v2, "(<p>)*", c200}
+        };
+
+        algorithm_type uni_algo(query_def, custom_index, {{"<p>", 2}},
+                                cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
+                                cgd::rpq::reachability_mode::unidirectional);
+        result_sink uni_results;
+        uni_algo.join(uni_results);
+
+        algorithm_type bidi_algo(query_def, custom_index, {{"<p>", 2}},
+                                 cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
+                                 cgd::rpq::reachability_mode::bidirectional);
+        result_sink bidi_results;
+        bidi_algo.join(bidi_results);
+
+        REQUIRE(uni_results.tuples.size() == 27);
+        REQUIRE(bidi_results.tuples.size() == uni_results.tuples.size());
+    }
 }

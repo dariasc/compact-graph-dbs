@@ -132,13 +132,12 @@ template <class Index> class bidirectional_session {
         }
 
         m_forward_seen.emplace(source, states);
+        m_forward_frontier.push_back(product_state{source, states});
         auto bwd_it = m_backward_seen.find(source);
         if (bwd_it != m_backward_seen.end() && (states & bwd_it->second) != 0) {
             m_matched = true;
             return;
         }
-
-        m_forward_frontier.push_back(product_state{source, states});
     }
 
     void reset_target(value_type target) {
@@ -157,17 +156,17 @@ template <class Index> class bidirectional_session {
         }
 
         m_backward_seen.emplace(target, states);
+        m_backward_frontier.push_back(product_state{target, states});
         auto fwd_it = m_forward_seen.find(target);
         if (fwd_it != m_forward_seen.end() && (states & fwd_it->second) != 0) {
             m_matched = true;
             return;
         }
-
-        m_backward_frontier.push_back(product_state{target, states});
     }
 
     bool contains(value_type source, value_type target, cgd::query::execution_context& context) {
         if (source == 0 || target == 0) {
+
             return false;
         }
 
