@@ -160,29 +160,18 @@ bool expand_nodewise_direction(Index& index, View& view, const automaton& machin
                                                           });
     }
 
-    const auto edge_count =
-        nodewise_degree_up_to<edge_direction>(index, current.node, static_cast<uint64_t>(active_count) + 1);
-    if (edge_count == 0) {
-        return true;
-    }
-    if (active_count >= edge_count) {
-        return for_each_matching_nodewise_edge<edge_direction>(
-            view, current.node,
-            [&](uint64_t predicate) -> uint64_t {
-                for (std::size_t i = 0; i < active_count; ++i) {
-                    if (active[i].predicate == predicate) {
-                        return active[i].states;
-                    }
-                }
-                return 0;
-            },
-            enqueue);
-    }
-
     if constexpr (View::use_predicate_intersection) {
         return intersect_active_nodewise_predicates<edge_direction>(view, current.node, active, active_count,
                                                                     enqueue);
     } else {
+        const auto edge_count =
+            nodewise_degree_up_to<edge_direction>(index, current.node, static_cast<uint64_t>(active_count) + 1);
+        if (edge_count == 0) {
+            return true;
+        }
+        if (active_count >= edge_count) {
+            return scan_nodewise_edges<Direction, PredicateDirection>(view, machine, current, enqueue);
+        }
         return probe_active_nodewise_predicates<edge_direction>(view, current.node, active, active_count,
                                                                 enqueue);
     }
