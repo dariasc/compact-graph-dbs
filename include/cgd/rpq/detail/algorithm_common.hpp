@@ -33,23 +33,140 @@ bool algorithm<Index>::add_result(uint64_t left, uint64_t right, const options& 
     return true;
 }
 
+#include <algorithm>
+#include <vector>
+
+namespace detail {
+
+struct boundary_predicate {
+    uint64_t predicate = 0;
+    bool is_subject = true;
+};
+
+template <class Machine>
+std::vector<boundary_predicate> get_boundary_predicates(const Machine& machine, traversal_direction direction) {
+    std::vector<boundary_predicate> result;
+    if (direction == traversal_direction::forward) {
+        const auto states = machine.initial_states();
+        const auto& fwd = machine.active_predicates_forward(states);
+        for (std::size_t i = 0; i < fwd.size(); ++i) {
+            result.push_back(boundary_predicate{fwd[i].predicate, true});
+        }
+        const auto& fwd_inv = machine.active_predicates_forward_inverse(states);
+        for (std::size_t i = 0; i < fwd_inv.size(); ++i) {
+            result.push_back(boundary_predicate{fwd_inv[i].predicate, false});
+        }
+    } else {
+        const auto states = machine.final_states();
+        const auto& bwd = machine.active_predicates_backward(states);
+        for (std::size_t i = 0; i < bwd.size(); ++i) {
+            result.push_back(boundary_predicate{bwd[i].predicate, false});
+        }
+        const auto& bwd_inv = machine.active_predicates_backward_inverse(states);
+        for (std::size_t i = 0; i < bwd_inv.size(); ++i) {
+            result.push_back(boundary_predicate{bwd_inv[i].predicate, true});
+        }
+    }
+    return result;
+}
+
+template <class Index>
+uint64_t estimate_boundary_cost(Index& index, const std::vector<boundary_predicate>& predicates) {
+    uint64_t cost = 0;
+    for (const auto& bp : predicates) {
+        const auto card = predicate_endpoint_cardinality(index, bp.predicate, bp.is_subject);
+        cost = card > std::numeric_limits<uint64_t>::max() - cost ? std::numeric_limits<uint64_t>::max() : cost + card;
+    }
+    return cost;
+}
+
+} // namespace detail
+
 template <class Index>
 template <class ForwardEvaluation, class BackwardEvaluation>
 void algorithm<Index>::run_endpoint_traversal(const term& left, const term& right, bool repeated_variable,
                                               ForwardEvaluation&& evaluate_forward,
                                               BackwardEvaluation&& evaluate_backward) {
     if (left.is_variable && !right.is_variable) {
-        evaluate_backward(right.value);
+        evaluate_backward(right.value, left);
         return;
     }
     if (!left.is_variable) {
         evaluate_forward(left.value, right);
         return;
     }
-    detail::for_each_node(*m_index, [&](uint64_t source) {
-        const auto target_constraint = repeated_variable ? term::constant(source) : right;
-        return evaluate_forward(source, target_constraint);
-    });
+
+    if (m_automaton.accepts_forward(m_automaton.initial_states())) {
+        detail::for_each_node(*m_index, [&](uint64_t source) {
+            const auto target_constraint = repeated_variable ? term::constant(source) : right;
+            return evaluate_forward(source, target_constraint);
+        });
+        return;
+    }
+
+    const auto fwd_predicates = detail::get_boundary_predicates(m_automaton, detail::traversal_direction::forward);
+    const auto bwd_predicates = detail::get_boundary_predicates(m_automaton, detail::traversal_direction::backward);
+    const auto fwd_cost = detail::estimate_boundary_cost(*m_index, fwd_predicates);
+    const auto bwd_cost = detail::estimate_boundary_cost(*m_index, bwd_predicates);
+
+    if (fwd_predicates.empty() || fwd_cost == 0 || bwd_predicates.empty() || bwd_cost == 0) {
+        return;
+    }
+
+    const bool use_forward = fwd_cost <= bwd_cost;
+    const auto& active_predicates = use_forward ? fwd_predicates : bwd_predicates;
+
+    if constexpr (requires { m_index->get_trie(0); m_index->max_predicate(); }) {
+        if (active_predicates.size() == 1) {
+            const auto& bp = active_predicates.front();
+            detail::for_each_predicate_endpoint(*m_index, bp.predicate, bp.is_subject, [&](uint64_t candidate) {
+                if (use_forward) {
+                    const auto target_constraint = repeated_variable ? term::constant(candidate) : right;
+                    return evaluate_forward(candidate, target_constraint);
+                } else {
+                    const auto target_constraint = repeated_variable ? term::constant(candidate) : left;
+                    return evaluate_backward(candidate, target_constraint);
+                }
+            });
+            return;
+        }
+
+        std::vector<uint64_t> candidates;
+        candidates.reserve(use_forward ? fwd_cost : bwd_cost);
+        for (const auto& bp : active_predicates) {
+            detail::for_each_predicate_endpoint(*m_index, bp.predicate, bp.is_subject, [&](uint64_t candidate) {
+                candidates.push_back(candidate);
+                return true;
+            });
+        }
+        std::sort(candidates.begin(), candidates.end());
+        candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+        for (const auto candidate : candidates) {
+            if (use_forward) {
+                const auto target_constraint = repeated_variable ? term::constant(candidate) : right;
+                if (!evaluate_forward(candidate, target_constraint)) {
+                    return;
+                }
+            } else {
+                const auto target_constraint = repeated_variable ? term::constant(candidate) : left;
+                if (!evaluate_backward(candidate, target_constraint)) {
+                    return;
+                }
+            }
+        }
+    } else {
+        if (use_forward) {
+            detail::for_each_node(*m_index, [&](uint64_t source) {
+                const auto target_constraint = repeated_variable ? term::constant(source) : right;
+                return evaluate_forward(source, target_constraint);
+            });
+        } else {
+            detail::for_each_node(*m_index, [&](uint64_t target) {
+                const auto target_constraint = repeated_variable ? term::constant(target) : left;
+                return evaluate_backward(target, target_constraint);
+            });
+        }
+    }
 }
 
 namespace detail {

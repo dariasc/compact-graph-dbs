@@ -76,7 +76,9 @@ template <class Index> result algorithm<Index>::query(const term& left, const te
         [&](uint64_t source, const term& target_constraint) {
             return evaluate(cgd::rpq::direction::forward, source, target_constraint);
         },
-        [&](uint64_t target) { return evaluate(cgd::rpq::direction::backward, target, term::variable()); });
+        [&](uint64_t target, const term& target_constraint) {
+            return evaluate(cgd::rpq::direction::backward, target, target_constraint);
+        });
     return result;
 }
 

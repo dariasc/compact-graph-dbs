@@ -11,6 +11,8 @@
 #include <cgd/ring/unidirectional_index.hpp>
 #include <cgd/cltj/query/iterator.hpp>
 #include <cgd/cltj/query/metatrie_iterator.hpp>
+#include <cgd/rpq/backends/capabilities.hpp>
+#include <cgd/rpq/backends/ring_wavelet.hpp>
 
 namespace cgd::rpq {
 namespace detail {
@@ -172,6 +174,43 @@ auto contains_object(Index& index, uint64_t node)
 
 template <class Index> bool contains_node(Index& index, uint64_t node) {
     return contains_subject(index, node) || contains_object(index, node);
+}
+
+template <class Index>
+uint64_t predicate_endpoint_cardinality(Index& index, uint64_t predicate, bool is_subject) {
+    if constexpr (requires { index.get_trie(0); index.max_predicate(); }) {
+        if (predicate == 0 || predicate > index.max_predicate()) {
+            return 0;
+        }
+        const auto* trie = index.get_trie(is_subject ? 3 : 2);
+        return trie->children(trie->nodeselect(predicate - 1, 0));
+    } else if constexpr (supports_wavelet_evaluation_v<Index>) {
+        return ring_wavelet_access<Index>::predicate_cardinality(index, predicate);
+    } else {
+        return 0;
+    }
+}
+
+template <class Index, class Callback>
+bool for_each_predicate_endpoint(Index& index, uint64_t predicate, bool is_subject, Callback&& callback) {
+    if constexpr (requires { index.get_trie(0); index.max_predicate(); }) {
+        if (predicate == 0 || predicate > index.max_predicate()) {
+            return true;
+        }
+        const auto* trie = index.get_trie(is_subject ? 3 : 2);
+        const auto parent = trie->nodeselect(predicate - 1, 0);
+        const auto cnt = trie->children(parent);
+        const auto beg = trie->first_child(parent);
+        for (std::size_t i = 0; i < cnt; ++i) {
+            if (!callback(static_cast<uint64_t>(trie->seq[beg + i]))) {
+                return false;
+            }
+        }
+        return true;
+    } else {
+        return is_subject ? for_each_subject(index, std::forward<Callback>(callback))
+                          : for_each_object(index, std::forward<Callback>(callback));
+    }
 }
 
 template <class Index>

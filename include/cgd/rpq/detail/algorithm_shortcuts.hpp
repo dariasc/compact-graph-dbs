@@ -9,26 +9,8 @@
 namespace cgd::rpq {
 
 template <class Index> uint64_t algorithm<Index>::estimate_boundary_cost(detail::traversal_direction direction) const {
-    const bool forward = direction == detail::traversal_direction::forward;
-    using access_type = detail::ring_wavelet_access<index_type>;
-    std::vector<uint64_t> predicates;
-    const auto states = forward ? m_automaton.initial_states() : m_automaton.final_states();
-    for (const auto& label : m_automaton.labels()) {
-        const auto next = forward ? m_automaton.next_forward_graph(states, label.graph_predicate, label.inverse)
-                                  : m_automaton.next_backward_graph(states, label.graph_predicate, label.inverse);
-        if (next != 0) {
-            predicates.push_back(label.graph_predicate);
-        }
-    }
-    std::sort(predicates.begin(), predicates.end());
-    predicates.erase(std::unique(predicates.begin(), predicates.end()), predicates.end());
-    uint64_t cost = 0;
-    for (const auto predicate : predicates) {
-        const auto cardinality = access_type::predicate_cardinality(*m_index, predicate);
-        cost = cardinality > std::numeric_limits<uint64_t>::max() - cost ? std::numeric_limits<uint64_t>::max()
-                                                                         : cost + cardinality;
-    }
-    return cost;
+    const auto predicates = detail::get_boundary_predicates(m_automaton, direction);
+    return detail::estimate_boundary_cost(*m_index, predicates);
 }
 
 template <class Index>
