@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include <absl/container/flat_hash_map.h>
+
 #include "parser.hpp"
 #include "regular.hpp"
 
@@ -242,6 +244,17 @@ class automaton::impl {
     std::vector<uint8_t> normal_predicate_table;
     std::vector<uint8_t> inverse_predicate_table;
 
+    struct state_dispatch_table {
+        absl::flat_hash_map<state_type, active_predicates_entry> cache;
+        mutable state_type last_state = std::numeric_limits<state_type>::max();
+        mutable const active_predicates_entry* last_entry = nullptr;
+    };
+
+    mutable state_dispatch_table forward_normal_dispatch;
+    mutable state_dispatch_table forward_inverse_dispatch;
+    mutable state_dispatch_table backward_normal_dispatch;
+    mutable state_dispatch_table backward_inverse_dispatch;
+
     impl(const std::string& expression, const predicate_map_type& predicates, std::size_t predicate_count = 0) {
         const auto normalized = normalize_inverse_syntax(expression);
         std::unordered_map<label_key, predicate_type, label_key_hash> assigned;
@@ -334,6 +347,44 @@ class automaton::impl {
             predicate_masks[label.automaton_predicate] = *(built->B[label.automaton_predicate]);
         }
         machine = std::move(built);
+        if (machine) {
+            get_active_predicates(forward_normal_dispatch, *(machine->initial), false, direction::forward);
+            get_active_predicates(forward_inverse_dispatch, *(machine->initial), true, direction::forward);
+            get_active_predicates(backward_normal_dispatch, *(machine->final), false, direction::backward);
+            get_active_predicates(backward_inverse_dispatch, *(machine->final), true, direction::backward);
+        }
+    }
+
+    const active_predicates_entry& get_active_predicates(state_dispatch_table& table, state_type states,
+                                                         bool inverse, direction traversal) const {
+        static const active_predicates_entry empty_entry;
+        if (states == 0) {
+            return empty_entry;
+        }
+        if (states == table.last_state && table.last_entry != nullptr) {
+            return *table.last_entry;
+        }
+        auto it = table.cache.find(states);
+        if (it != table.cache.end()) {
+            table.last_state = states;
+            table.last_entry = &it->second;
+            return it->second;
+        }
+
+        initialize_machine();
+        auto& entry = table.cache[states];
+        for (const auto& label : labels) {
+            if (label.inverse != inverse) {
+                continue;
+            }
+            const auto next_states = next(states, label.automaton_predicate, traversal);
+            if (next_states != 0) {
+                entry.predicates.push_back(active_predicate{label.graph_predicate, next_states});
+            }
+        }
+        table.last_state = states;
+        table.last_entry = &entry;
+        return entry;
     }
 
     bool valid() const {
@@ -440,6 +491,22 @@ bool automaton::accepts_forward(state_type states) const {
 
 bool automaton::accepts_backward(state_type states) const {
     return m_impl->accepts(states, impl::direction::backward);
+}
+
+const automaton::active_predicates_entry& automaton::active_predicates_forward(state_type states) const {
+    return m_impl->get_active_predicates(m_impl->forward_normal_dispatch, states, false, impl::direction::forward);
+}
+
+const automaton::active_predicates_entry& automaton::active_predicates_forward_inverse(state_type states) const {
+    return m_impl->get_active_predicates(m_impl->forward_inverse_dispatch, states, true, impl::direction::forward);
+}
+
+const automaton::active_predicates_entry& automaton::active_predicates_backward(state_type states) const {
+    return m_impl->get_active_predicates(m_impl->backward_normal_dispatch, states, false, impl::direction::backward);
+}
+
+const automaton::active_predicates_entry& automaton::active_predicates_backward_inverse(state_type states) const {
+    return m_impl->get_active_predicates(m_impl->backward_inverse_dispatch, states, true, impl::direction::backward);
 }
 
 const std::vector<automaton::label_type>& automaton::labels() const {

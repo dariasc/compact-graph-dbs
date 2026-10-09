@@ -67,15 +67,38 @@ uint64_t nodewise_transition(const automaton& machine, const product_state& curr
     }
 }
 
+template <traversal_direction Direction, predicate_direction PredicateDirection>
+const active_predicates_entry& nodewise_active_predicates(const automaton& machine, uint64_t states) {
+    if constexpr (Direction == traversal_direction::forward) {
+        if constexpr (PredicateDirection == predicate_direction::forward) {
+            return machine.active_predicates_forward(states);
+        } else {
+            return machine.active_predicates_forward_inverse(states);
+        }
+    } else {
+        if constexpr (PredicateDirection == predicate_direction::forward) {
+            return machine.active_predicates_backward(states);
+        } else {
+            return machine.active_predicates_backward_inverse(states);
+        }
+    }
+}
+
 template <traversal_direction Direction, predicate_direction PredicateDirection, class View, class Enqueue>
 bool scan_nodewise_edges(View& view, const automaton& machine, const product_state& current, Enqueue& enqueue) {
     constexpr bool backward = Direction == traversal_direction::backward;
     constexpr bool inverse = PredicateDirection == predicate_direction::inverse;
     constexpr auto direction = backward != inverse ? edge_direction::incoming : edge_direction::outgoing;
+    const auto& active = nodewise_active_predicates<Direction, PredicateDirection>(machine, current.automaton_states);
     return for_each_matching_nodewise_edge<direction>(
         view, current.node,
-        [&](uint64_t predicate) {
-            return nodewise_transition<Direction, PredicateDirection>(machine, current, predicate);
+        [&](uint64_t predicate) -> uint64_t {
+            for (std::size_t i = 0; i < active.size(); ++i) {
+                if (active[i].predicate == predicate) {
+                    return active[i].states;
+                }
+            }
+            return 0;
         },
         enqueue);
 }
@@ -83,18 +106,11 @@ bool scan_nodewise_edges(View& view, const automaton& machine, const product_sta
 template <traversal_direction Direction, predicate_direction PredicateDirection, class Predicates>
 std::size_t collect_active_nodewise_predicates(const automaton& machine, const product_state& current,
                                                Predicates& predicates) {
-    constexpr bool inverse = PredicateDirection == predicate_direction::inverse;
-    std::size_t count = 0;
-    for (const auto& label : machine.labels()) {
-        if (label.inverse != inverse) {
-            continue;
-        }
-        const auto states = nodewise_transition<Direction, PredicateDirection>(machine, current, label.graph_predicate);
-        if (states != 0) {
-            predicates[count++] = active_predicate{label.graph_predicate, states};
-        }
+    const auto& active = nodewise_active_predicates<Direction, PredicateDirection>(machine, current.automaton_states);
+    for (std::size_t i = 0; i < active.size(); ++i) {
+        predicates[i] = active[i];
     }
-    return count;
+    return active.size();
 }
 
 template <edge_direction Direction, class View, class Predicates, class Enqueue>
@@ -129,15 +145,15 @@ bool expand_nodewise_direction(Index& index, View& view, const automaton& machin
     constexpr bool backward = Direction == traversal_direction::backward;
     constexpr bool inverse = PredicateDirection == predicate_direction::inverse;
     constexpr auto edge_direction = backward != inverse ? edge_direction::incoming : edge_direction::outgoing;
-    std::array<active_predicate, std::numeric_limits<uint64_t>::digits> active_predicates;
-    const auto active_count =
-        collect_active_nodewise_predicates<Direction, PredicateDirection>(machine, current, active_predicates);
+
+    const auto& active = nodewise_active_predicates<Direction, PredicateDirection>(machine, current.automaton_states);
+    const auto active_count = active.size();
     if (active_count == 0) {
         return true;
     }
 
     if (active_count == 1) {
-        const auto& predicate = active_predicates.front();
+        const auto& predicate = active.front();
         return for_each_nodewise_neighbor<edge_direction>(view, current.node, predicate.predicate,
                                                           [&](uint64_t neighbor) {
                                                               return enqueue(neighbor, predicate.states);
@@ -150,14 +166,24 @@ bool expand_nodewise_direction(Index& index, View& view, const automaton& machin
         return true;
     }
     if (active_count >= edge_count) {
-        return scan_nodewise_edges<Direction, PredicateDirection>(view, machine, current, enqueue);
+        return for_each_matching_nodewise_edge<edge_direction>(
+            view, current.node,
+            [&](uint64_t predicate) -> uint64_t {
+                for (std::size_t i = 0; i < active_count; ++i) {
+                    if (active[i].predicate == predicate) {
+                        return active[i].states;
+                    }
+                }
+                return 0;
+            },
+            enqueue);
     }
 
     if constexpr (View::use_predicate_intersection) {
-        return intersect_active_nodewise_predicates<edge_direction>(view, current.node, active_predicates, active_count,
+        return intersect_active_nodewise_predicates<edge_direction>(view, current.node, active, active_count,
                                                                     enqueue);
     } else {
-        return probe_active_nodewise_predicates<edge_direction>(view, current.node, active_predicates, active_count,
+        return probe_active_nodewise_predicates<edge_direction>(view, current.node, active, active_count,
                                                                 enqueue);
     }
 }
