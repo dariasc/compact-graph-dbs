@@ -469,6 +469,19 @@ template <class index_scheme_t, class var_t, class cons_t> class iterator {
         }
         return results;
     }
+
+    template <class Callback>
+    bool for_each_target(Callback&& callback) const {
+        const auto* trie = m_ptr_index->get_trie(m_trie_i);
+        uint32_t cnt = trie->children(parent());
+        size_type beg = trie->first_child(parent());
+        for (auto i = beg; i < beg + cnt; ++i) {
+            if (!callback(trie->seq[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
 };
 
 template <class index_scheme_t, class var_t, class cons_t>

@@ -518,19 +518,19 @@ template <class Index, class Iterator> class cltj_index_view {
             pattern.var_o(1);
         }
         constexpr uint8_t p_var = Incoming ? 1 : 0;
-        constexpr uint8_t target_var = Incoming ? 0 : 1;
         iterator_type iterator(&pattern, m_index);
         if (iterator.is_empty()) {
             return true;
         }
         for (auto predicate = iterator.leap(p_var); predicate != 0; predicate = iterator.leap(p_var, predicate + 1)) {
             iterator.down(p_var, predicate);
-            for (const auto target : iterator.seek_all(target_var)) {
-                if (!callback(predicate, target)) {
-                    return false;
-                }
-            }
+            const auto ok = iterator.for_each_target([&](uint64_t target) {
+                return callback(predicate, target);
+            });
             iterator.up(p_var);
+            if (!ok) {
+                return false;
+            }
         }
         return true;
     }
@@ -548,7 +548,6 @@ template <class Index, class Iterator> class cltj_index_view {
             pattern.var_o(1);
         }
         constexpr uint8_t p_var = Incoming ? 1 : 0;
-        constexpr uint8_t target_var = Incoming ? 0 : 1;
         iterator_type iterator(&pattern, m_index);
         if (iterator.is_empty()) {
             return true;
@@ -559,12 +558,13 @@ template <class Index, class Iterator> class cltj_index_view {
                 continue;
             }
             iterator.down(p_var, predicate);
-            for (const auto target : iterator.seek_all(target_var)) {
-                if (!enqueue(target, states)) {
-                    return false;
-                }
-            }
+            const auto ok = iterator.for_each_target([&](uint64_t target) {
+                return enqueue(target, states);
+            });
             iterator.up(p_var);
+            if (!ok) {
+                return false;
+            }
         }
         return true;
     }
@@ -585,12 +585,7 @@ template <class Index, class Iterator> class cltj_index_view {
         if (iterator.is_empty()) {
             return true;
         }
-        for (const auto target : iterator.seek_all(0)) {
-            if (!callback(target)) {
-                return false;
-            }
-        }
-        return true;
+        return iterator.for_each_target(std::forward<Callback>(callback));
     }
 
     template <bool Incoming, class Predicates, class Callback>
@@ -607,7 +602,6 @@ template <class Index, class Iterator> class cltj_index_view {
             pattern.var_o(1);
         }
         constexpr uint8_t p_var = Incoming ? 1 : 0;
-        constexpr uint8_t target_var = Incoming ? 0 : 1;
         iterator_type iterator(&pattern, m_index);
         if (iterator.is_empty()) {
             return true;
@@ -615,13 +609,11 @@ template <class Index, class Iterator> class cltj_index_view {
         auto leap = [&](uint64_t predicate) { return iterator.leap(p_var, predicate); };
         auto visit = [&](const auto& predicate) {
             iterator.down(p_var, predicate.predicate);
-            for (const auto target : iterator.seek_all(target_var)) {
-                if (!callback(target, predicate.states)) {
-                    return false;
-                }
-            }
+            const auto ok = iterator.for_each_target([&](uint64_t target) {
+                return callback(target, predicate.states);
+            });
             iterator.up(p_var);
-            return true;
+            return ok;
         };
         return detail::for_each_matching_predicate(predicates, count, leap, visit);
     }
