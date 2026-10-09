@@ -2,8 +2,9 @@
 #define CGD_RPQ_SESSION_HPP
 
 #include <cstdint>
-#include <memory>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 #include <cgd/query/execution.hpp>
 #include <cgd/rpq/automaton.hpp>
@@ -15,6 +16,56 @@
 
 namespace cgd::rpq {
 
+namespace detail {
+
+struct session_empty {
+    using value_type = uint64_t;
+
+    value_type next(cgd::query::execution_context&) {
+        return 0;
+    }
+
+    bool contains(value_type, cgd::query::execution_context&) {
+        return false;
+    }
+
+    bool has_any(cgd::query::execution_context&) {
+        return false;
+    }
+
+    bool complete() const {
+        return true;
+    }
+
+    void rewind() {}
+};
+
+template <class Index, class = void>
+struct session_variant_type;
+
+template <class Index>
+struct session_variant_type<Index, std::enable_if_t<!supports_wavelet_evaluation_v<Index>>> {
+    using type = std::variant<session_empty, nodewise_session<Index>>;
+};
+
+template <class Index>
+struct session_variant_type<Index, std::enable_if_t<supports_wavelet_evaluation_v<Index> && !supports_batched_evaluation_v<Index>>> {
+    using selective_type = wavelet_session<Index, wavelet_node_frontier, selective_ring_expansion::enabled>;
+    using type = std::variant<session_empty, nodewise_session<Index>, selective_type>;
+};
+
+template <class Index>
+struct session_variant_type<Index, std::enable_if_t<supports_wavelet_evaluation_v<Index> && supports_batched_evaluation_v<Index>>> {
+    using selective_type = wavelet_session<Index, wavelet_node_frontier, selective_ring_expansion::enabled>;
+    using batched_type = wavelet_session<Index, batched_wavelet_frontier, selective_ring_expansion::disabled>;
+    using type = std::variant<session_empty, nodewise_session<Index>, selective_type, batched_type>;
+};
+
+template <class Index>
+using session_variant = typename session_variant_type<Index>::type;
+
+} // namespace detail
+
 // Evaluator-neutral, resumable traversal anchored at one RPQ endpoint.
 template <class Index> class session {
   public:
@@ -22,66 +73,14 @@ template <class Index> class session {
     using value_type = uint64_t;
 
   private:
-    struct empty_session {
-        value_type next(cgd::query::execution_context&) {
-            return 0;
-        }
+    using empty_session = detail::session_empty;
+    using storage_type = detail::session_variant<index_type>;
 
-        bool contains(value_type, cgd::query::execution_context&) {
-            return false;
-        }
-
-        bool has_any(cgd::query::execution_context&) {
-            return false;
-        }
-
-        bool complete() const {
-            return true;
-        }
-
-        void rewind() {}
-    };
-
-    struct implementation {
-        virtual ~implementation() = default;
-        virtual value_type next(cgd::query::execution_context& context) = 0;
-        virtual bool contains(value_type value, cgd::query::execution_context& context) = 0;
-        virtual bool has_any(cgd::query::execution_context& context) = 0;
-        virtual bool complete() const = 0;
-        virtual void rewind() = 0;
-    };
-
-    template <class Session> struct implementation_model final : implementation {
-        Session value;
-
-        template <class... Args> explicit implementation_model(Args&&... args) : value(std::forward<Args>(args)...) {}
-
-        value_type next(cgd::query::execution_context& context) override {
-            return value.next(context);
-        }
-
-        bool contains(value_type candidate, cgd::query::execution_context& context) override {
-            return value.contains(candidate, context);
-        }
-
-        bool has_any(cgd::query::execution_context& context) override {
-            return value.has_any(context);
-        }
-
-        bool complete() const override {
-            return value.complete();
-        }
-
-        void rewind() override {
-            value.rewind();
-        }
-    };
-
-    std::unique_ptr<implementation> m_implementation;
+    storage_type m_storage;
     evaluation m_strategy;
 
     template <class Session, class... Args> void emplace(Args&&... args) {
-        m_implementation = std::make_unique<implementation_model<Session>>(std::forward<Args>(args)...);
+        m_storage.template emplace<Session>(std::forward<Args>(args)...);
     }
 
   public:
@@ -129,23 +128,23 @@ template <class Index> class session {
     session& operator=(session&&) noexcept = default;
 
     value_type next(cgd::query::execution_context& context) {
-        return m_implementation->next(context);
+        return std::visit([&context](auto& s) { return s.next(context); }, m_storage);
     }
 
     bool contains(value_type value, cgd::query::execution_context& context) {
-        return m_implementation->contains(value, context);
+        return std::visit([value, &context](auto& s) { return s.contains(value, context); }, m_storage);
     }
 
     bool has_any(cgd::query::execution_context& context) {
-        return m_implementation->has_any(context);
+        return std::visit([&context](auto& s) { return s.has_any(context); }, m_storage);
     }
 
     bool complete() const {
-        return m_implementation->complete();
+        return std::visit([](const auto& s) { return s.complete(); }, m_storage);
     }
 
     void rewind() {
-        m_implementation->rewind();
+        std::visit([](auto& s) { s.rewind(); }, m_storage);
     }
 
     evaluation strategy() const {

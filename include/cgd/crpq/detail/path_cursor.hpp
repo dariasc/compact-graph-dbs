@@ -169,8 +169,8 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         const bool subject_candidate = matches(m_subject, variable);
         const bool object_candidate = matches(m_object, variable);
         if (subject_candidate && object_candidate) {
-            auto session = make_session(cgd::rpq::direction::forward, candidate);
-            return session->contains(candidate, context);
+            session_type check_session(m_algorithm, cgd::rpq::direction::forward, candidate, m_strategy);
+            return check_session.contains(candidate, context);
         }
 
         const auto direction = subject_candidate ? cgd::rpq::direction::forward : cgd::rpq::direction::backward;
