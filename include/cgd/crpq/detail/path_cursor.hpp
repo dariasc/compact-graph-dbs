@@ -2,11 +2,11 @@
 #define CGD_CRPQ_DETAIL_PATH_CURSOR_HPP
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -28,22 +28,34 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     using session_type = cgd::rpq::session<index_type>;
 
   private:
+    struct endpoint_state {
+        std::vector<value_type> candidates;
+        std::size_t position = 0;
+        bool has_candidates = false;
+
+        void clear() {
+            candidates.clear();
+            position = 0;
+            has_candidates = false;
+        }
+    };
+
     struct saved_state {
-        std::unordered_map<var_type, std::vector<value_type>> candidates;
-        std::unordered_map<var_type, std::size_t> positions;
+        std::array<endpoint_state, 2> endpoints;
         std::unique_ptr<session_type> session;
     };
 
     cgd::ltj::term_pattern m_subject;
     cgd::ltj::term_pattern m_object;
+    bool m_repeated_var = false;
     cgd::rpq::algorithm<index_type> m_algorithm;
     path_evaluation m_evaluation;
     cgd::rpq::evaluation m_strategy;
     cgd::rpq::reachability_mode m_reachability;
     std::unique_ptr<cgd::rpq::detail::bidirectional_session<index_type>> m_bidi_session;
-    std::unordered_map<var_type, value_type> m_bindings;
-    std::unordered_map<var_type, std::vector<value_type>> m_candidates;
-    std::unordered_map<var_type, std::size_t> m_positions;
+    std::array<value_type, 2> m_bound_values{0, 0};
+    std::array<bool, 2> m_is_bound{false, false};
+    std::array<endpoint_state, 2> m_endpoints;
     std::unique_ptr<session_type> m_session;
     std::vector<saved_state> m_stack;
     std::unique_ptr<session_type> m_prepared_session;
@@ -54,15 +66,43 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         return endpoint.is_variable && static_cast<var_type>(endpoint.value) == variable;
     }
 
+    int var_slot(var_type variable) const {
+        if (matches(m_subject, variable)) {
+            return 0;
+        }
+        if (matches(m_object, variable)) {
+            return 1;
+        }
+        return -1;
+    }
+
     bool is_bound(const cgd::ltj::term_pattern& endpoint) const {
-        return !endpoint.is_variable || m_bindings.count(static_cast<var_type>(endpoint.value)) != 0;
+        if (!endpoint.is_variable) {
+            return true;
+        }
+        if (&endpoint == &m_subject) {
+            return m_is_bound[0];
+        }
+        if (&endpoint == &m_object) {
+            return m_repeated_var ? m_is_bound[0] : m_is_bound[1];
+        }
+        if (matches(m_subject, static_cast<var_type>(endpoint.value))) {
+            return m_is_bound[0];
+        }
+        if (matches(m_object, static_cast<var_type>(endpoint.value))) {
+            return m_repeated_var ? m_is_bound[0] : m_is_bound[1];
+        }
+        return false;
     }
 
     value_type bound_value(const cgd::ltj::term_pattern& endpoint) const {
         if (!endpoint.is_variable) {
             return static_cast<value_type>(endpoint.value);
         }
-        return m_bindings.at(static_cast<var_type>(endpoint.value));
+        if (&endpoint == &m_subject || matches(m_subject, static_cast<var_type>(endpoint.value))) {
+            return m_bound_values[0];
+        }
+        return m_repeated_var ? m_bound_values[0] : m_bound_values[1];
     }
 
     cgd::rpq::term term_for(const cgd::ltj::term_pattern& endpoint) const {
@@ -111,11 +151,18 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
     const std::vector<value_type>& candidates(var_type variable, cgd::query::execution_context& context) {
-        const auto found = m_candidates.find(variable);
-        if (found != m_candidates.end()) {
-            return found->second;
+        const int slot = var_slot(variable);
+        if (slot < 0) {
+            static const std::vector<value_type> empty;
+            return empty;
         }
-        return m_candidates.emplace(variable, evaluate(variable, context)).first->second;
+        auto& ep = m_endpoints[slot];
+        if (ep.has_candidates) {
+            return ep.candidates;
+        }
+        ep.candidates = evaluate(variable, context);
+        ep.has_candidates = true;
+        return ep.candidates;
     }
 
     bool supports_with_new_anchor(var_type variable, value_type candidate, cgd::query::execution_context& context) {
@@ -141,8 +188,12 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     path_cursor(compiled_path_pattern&& pattern, index_type& index, path_evaluation evaluation,
                 cgd::rpq::evaluation strategy,
                 cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
-        : m_subject(pattern.term_s), m_object(pattern.term_o), m_algorithm(index, std::move(pattern.automaton)),
-          m_evaluation(evaluation), m_strategy(strategy), m_reachability(reachability) {}
+        : m_subject(pattern.term_s), m_object(pattern.term_o),
+          m_repeated_var(m_subject.is_variable && m_object.is_variable && m_subject.value == m_object.value),
+          m_algorithm(index, std::move(pattern.automaton)),
+          m_evaluation(evaluation), m_strategy(strategy), m_reachability(reachability) {
+        m_stack.reserve(8);
+    }
 
     bool is_empty() {
         return false;
@@ -195,10 +246,25 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     void leap_done() {}
 
     void down(var_type variable, value_type value) {
-        m_stack.push_back(saved_state{std::move(m_candidates), std::move(m_positions), std::move(m_session)});
-        m_candidates.clear();
-        m_positions.clear();
-        m_bindings[variable] = value;
+        saved_state state;
+        state.endpoints[0] = std::move(m_endpoints[0]);
+        state.endpoints[1] = std::move(m_endpoints[1]);
+        state.session = std::move(m_session);
+        m_stack.push_back(std::move(state));
+
+        m_endpoints[0].clear();
+        m_endpoints[1].clear();
+
+        const int slot = var_slot(variable);
+        if (slot >= 0) {
+            m_is_bound[slot] = true;
+            m_bound_values[slot] = value;
+            if (m_repeated_var) {
+                m_is_bound[1] = true;
+                m_bound_values[1] = value;
+            }
+        }
+
         if (m_prepared_session && m_prepared_variable == variable && m_prepared_value == value) {
             m_session = std::move(m_prepared_session);
         } else {
@@ -208,11 +274,18 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
     void up(var_type variable) {
-        m_bindings.erase(variable);
+        const int slot = var_slot(variable);
+        if (slot >= 0) {
+            m_is_bound[slot] = false;
+            if (m_repeated_var) {
+                m_is_bound[1] = false;
+            }
+        }
+
         auto state = std::move(m_stack.back());
         m_stack.pop_back();
-        m_candidates = std::move(state.candidates);
-        m_positions = std::move(state.positions);
+        m_endpoints[0] = std::move(state.endpoints[0]);
+        m_endpoints[1] = std::move(state.endpoints[1]);
         m_session = std::move(state.session);
         m_prepared_session.reset();
     }
@@ -226,14 +299,18 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
     value_type next_candidate(var_type variable, bool first, value_type, cgd::query::execution_context& context) {
-        if (first) {
-            m_positions[variable] = 0;
+        const int slot = var_slot(variable);
+        if (first && slot >= 0) {
+            m_endpoints[slot].position = 0;
         }
         if (auto* session = bound_session()) {
             return session->next(context);
         }
+        if (slot < 0) {
+            return 0;
+        }
         const auto& values = candidates(variable, context);
-        auto& position = m_positions[variable];
+        auto& position = m_endpoints[slot].position;
         return position == values.size() ? 0 : values[position++];
     }
 
@@ -276,7 +353,10 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
     void candidate_done(var_type variable) {
-        m_positions[variable] = 0;
+        const int slot = var_slot(variable);
+        if (slot >= 0) {
+            m_endpoints[slot].position = 0;
+        }
         if (m_session) {
             m_session->rewind();
         }
