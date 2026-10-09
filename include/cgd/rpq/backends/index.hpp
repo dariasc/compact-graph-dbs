@@ -291,6 +291,25 @@ bool for_each_incoming(Index& index, Interval& object_interval, Callback&& callb
     return true;
 }
 
+template <class Index, class Interval, class Transition, class Enqueue>
+bool for_each_incoming_matching(Index& index, Interval& object_interval, Transition&& transition, Enqueue&& enqueue) {
+    for (auto predicate = index.min_P_in_O(object_interval); predicate != 0;
+         predicate = index.next_P_in_O(object_interval, predicate + 1)) {
+        const auto states = transition(predicate);
+        if (states == 0) {
+            continue;
+        }
+        auto object_predicate_interval = index.down_O_P(object_interval, predicate);
+        for (auto subject = index.min_S_in_OP(object_predicate_interval); subject != 0;
+             subject = index.next_S_in_OP(object_predicate_interval, subject + 1)) {
+            if (!enqueue(subject, states)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 template <class Index> class index_view;
 
 template <class bwt_so_t, class bwt_p_t> class index_view<cgd::ring::index<bwt_so_t, bwt_p_t>> {
@@ -320,9 +339,36 @@ template <class bwt_so_t, class bwt_p_t> class index_view<cgd::ring::index<bwt_s
         return true;
     }
 
+    template <class Transition, class Enqueue>
+    bool for_each_outgoing_matching(value_type subject, Transition&& transition, Enqueue&& enqueue) {
+        auto subject_interval = m_index->down_S(subject);
+        for (auto predicate = m_index->min_P_in_S(subject_interval, subject); predicate != 0;
+             predicate = m_index->next_P_in_S(subject_interval, subject, predicate + 1)) {
+            const auto states = transition(predicate);
+            if (states == 0) {
+                continue;
+            }
+            auto subject_predicate_interval = m_index->down_S_P(subject_interval, subject, predicate);
+            for (auto object = m_index->min_O_in_SP(subject_predicate_interval); object != 0;
+                 object = m_index->next_O_in_SP(subject_predicate_interval, object + 1)) {
+                if (!enqueue(object, states)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     template <class Callback> bool for_each_incoming(value_type object, Callback&& callback) {
         auto object_interval = m_index->down_O(object);
         return detail::for_each_incoming(*m_index, object_interval, std::forward<Callback>(callback));
+    }
+
+    template <class Transition, class Enqueue>
+    bool for_each_incoming_matching(value_type object, Transition&& transition, Enqueue&& enqueue) {
+        auto object_interval = m_index->down_O(object);
+        return detail::for_each_incoming_matching(*m_index, object_interval, std::forward<Transition>(transition),
+                                                  std::forward<Enqueue>(enqueue));
     }
 
     template <class Callback>
@@ -385,9 +431,36 @@ template <class bwt_t> class index_view<cgd::ring::unidirectional_index<bwt_t>> 
         return true;
     }
 
+    template <class Transition, class Enqueue>
+    bool for_each_outgoing_matching(value_type subject, Transition&& transition, Enqueue&& enqueue) {
+        auto subject_interval = m_index->down_S(subject);
+        for (auto predicate = m_index->min_P_in_S(subject_interval); predicate != 0;
+             predicate = m_index->next_P_in_S(subject_interval, predicate + 1)) {
+            const auto states = transition(predicate);
+            if (states == 0) {
+                continue;
+            }
+            auto subject_predicate_interval = m_index->down_S_P(subject_interval, predicate);
+            for (auto object = m_index->min_O_in_SP(subject_predicate_interval); object != 0;
+                 object = m_index->next_O_in_SP(subject_predicate_interval, object + 1)) {
+                if (!enqueue(object, states)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     template <class Callback> bool for_each_incoming(value_type object, Callback&& callback) {
         auto object_interval = m_index->down_O(object);
         return detail::for_each_incoming(*m_index, object_interval, std::forward<Callback>(callback));
+    }
+
+    template <class Transition, class Enqueue>
+    bool for_each_incoming_matching(value_type object, Transition&& transition, Enqueue&& enqueue) {
+        auto object_interval = m_index->down_O(object);
+        return detail::for_each_incoming_matching(*m_index, object_interval, std::forward<Transition>(transition),
+                                                  std::forward<Enqueue>(enqueue));
     }
 
     template <class Callback>
@@ -462,6 +535,40 @@ template <class Index, class Iterator> class cltj_index_view {
         return true;
     }
 
+    template <bool Incoming, class Transition, class Enqueue>
+    bool for_each_incident_matching(value_type node, Transition&& transition, Enqueue&& enqueue) {
+        cgd::ltj::triple_pattern pattern;
+        if constexpr (Incoming) {
+            pattern.var_s(0);
+            pattern.var_p(1);
+            pattern.const_o(node);
+        } else {
+            pattern.const_s(node);
+            pattern.var_p(0);
+            pattern.var_o(1);
+        }
+        constexpr uint8_t p_var = Incoming ? 1 : 0;
+        constexpr uint8_t target_var = Incoming ? 0 : 1;
+        iterator_type iterator(&pattern, m_index);
+        if (iterator.is_empty()) {
+            return true;
+        }
+        for (auto predicate = iterator.leap(p_var); predicate != 0; predicate = iterator.leap(p_var, predicate + 1)) {
+            const auto states = transition(predicate);
+            if (states == 0) {
+                continue;
+            }
+            iterator.down(p_var, predicate);
+            for (const auto target : iterator.seek_all(target_var)) {
+                if (!enqueue(target, states)) {
+                    return false;
+                }
+            }
+            iterator.up(p_var);
+        }
+        return true;
+    }
+
     template <bool Incoming, class Callback>
     bool for_each_incident_exact(value_type node, value_type predicate, Callback&& callback) {
         cgd::ltj::triple_pattern pattern;
@@ -526,8 +633,20 @@ template <class Index, class Iterator> class cltj_index_view {
         return for_each_incident<false>(subject, std::forward<Callback>(callback));
     }
 
+    template <class Transition, class Enqueue>
+    bool for_each_outgoing_matching(value_type subject, Transition&& transition, Enqueue&& enqueue) {
+        return for_each_incident_matching<false>(subject, std::forward<Transition>(transition),
+                                                 std::forward<Enqueue>(enqueue));
+    }
+
     template <class Callback> bool for_each_incoming(value_type object, Callback&& callback) {
         return for_each_incident<true>(object, std::forward<Callback>(callback));
+    }
+
+    template <class Transition, class Enqueue>
+    bool for_each_incoming_matching(value_type object, Transition&& transition, Enqueue&& enqueue) {
+        return for_each_incident_matching<true>(object, std::forward<Transition>(transition),
+                                                std::forward<Enqueue>(enqueue));
     }
 
     template <class Callback> bool for_each_outgoing(value_type subject, value_type predicate, Callback&& callback) {
