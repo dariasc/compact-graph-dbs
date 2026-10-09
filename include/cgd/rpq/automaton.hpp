@@ -28,7 +28,7 @@ class automaton {
     std::unique_ptr<impl> m_impl;
 
   public:
-    automaton(const std::string& expression, const predicate_map_type& predicates);
+    automaton(const std::string& expression, const predicate_map_type& predicates, std::size_t predicate_count = 0);
     ~automaton();
 
     automaton(automaton&&) noexcept;

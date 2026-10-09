@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
@@ -238,8 +239,10 @@ class automaton::impl {
     expression_kind expression_shape = expression_kind::generic;
     std::vector<label_type> simple_expression_labels;
     std::string encoded_pattern;
+    std::vector<uint8_t> normal_predicate_table;
+    std::vector<uint8_t> inverse_predicate_table;
 
-    impl(const std::string& expression, const predicate_map_type& predicates) {
+    impl(const std::string& expression, const predicate_map_type& predicates, std::size_t predicate_count = 0) {
         const auto normalized = normalize_inverse_syntax(expression);
         std::unordered_map<label_key, predicate_type, label_key_hash> assigned;
         predicate_type next_id = 1;
@@ -287,6 +290,30 @@ class automaton::impl {
             return left.graph_predicate < right.graph_predicate ||
                    (left.graph_predicate == right.graph_predicate && left.inverse < right.inverse);
         });
+
+        std::size_t max_pred = predicate_count > 0 ? predicate_count - 1 : 0;
+        for (const auto& [name, id] : predicates) {
+            if (id > max_pred) {
+                max_pred = id;
+            }
+        }
+        for (const auto& label : labels) {
+            if (label.graph_predicate > max_pred) {
+                max_pred = label.graph_predicate;
+            }
+        }
+
+        const std::size_t table_size = max_pred + 1;
+        normal_predicate_table.assign(table_size, 0);
+        inverse_predicate_table.assign(table_size, 0);
+        for (const auto& label : labels) {
+            if (label.inverse) {
+                inverse_predicate_table[label.graph_predicate] = static_cast<uint8_t>(label.automaton_predicate);
+            } else {
+                normal_predicate_table[label.graph_predicate] = static_cast<uint8_t>(label.automaton_predicate);
+            }
+        }
+
         if (expression_shape == expression_kind::generic) {
             initialize_machine();
         }
@@ -314,16 +341,12 @@ class automaton::impl {
     }
 
     state_type next_graph(state_type states, predicate_type graph_predicate, bool inverse, direction traversal) const {
-        const auto key = label_key{graph_predicate, inverse};
-        const auto label = std::lower_bound(
-            labels.begin(), labels.end(), key, [](const label_type& candidate, const label_key& value) {
-                return candidate.graph_predicate < value.predicate ||
-                       (candidate.graph_predicate == value.predicate && candidate.inverse < value.inverse);
-            });
-        if (label == labels.end() || label->graph_predicate != graph_predicate || label->inverse != inverse) {
+        assert(graph_predicate < (inverse ? inverse_predicate_table.size() : normal_predicate_table.size()));
+        const auto automaton_predicate = (inverse ? inverse_predicate_table : normal_predicate_table)[graph_predicate];
+        if (automaton_predicate == 0) {
             return 0;
         }
-        return next(states, label->automaton_predicate, traversal);
+        return next(states, automaton_predicate, traversal);
     }
 
     state_type next(state_type states, predicate_type predicate, direction traversal) const {
@@ -341,16 +364,12 @@ class automaton::impl {
     }
 
     state_type graph_label_mask(predicate_type graph_predicate, bool inverse) const {
-        const auto key = label_key{graph_predicate, inverse};
-        const auto label = std::lower_bound(
-            labels.begin(), labels.end(), key, [](const label_type& candidate, const label_key& value) {
-                return candidate.graph_predicate < value.predicate ||
-                       (candidate.graph_predicate == value.predicate && candidate.inverse < value.inverse);
-            });
-        if (label == labels.end() || label->graph_predicate != graph_predicate || label->inverse != inverse) {
+        assert(graph_predicate < (inverse ? inverse_predicate_table.size() : normal_predicate_table.size()));
+        const auto automaton_predicate = (inverse ? inverse_predicate_table : normal_predicate_table)[graph_predicate];
+        if (automaton_predicate == 0) {
             return 0;
         }
-        return predicate_masks[label->automaton_predicate];
+        return predicate_masks[automaton_predicate];
     }
 
     bool accepts(state_type states, direction traversal) const {
@@ -358,8 +377,8 @@ class automaton::impl {
     }
 };
 
-automaton::automaton(const std::string& expression, const predicate_map_type& predicates)
-    : m_impl(new impl(expression, predicates)) {
+automaton::automaton(const std::string& expression, const predicate_map_type& predicates, std::size_t predicate_count)
+    : m_impl(new impl(expression, predicates, predicate_count)) {
     if (!m_impl->valid()) {
         throw std::invalid_argument("invalid RPQ expression");
     }

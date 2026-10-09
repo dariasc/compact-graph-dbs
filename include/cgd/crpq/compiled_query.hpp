@@ -48,10 +48,10 @@ class compiled_query {
 
     void register_variable(const cgd::ltj::term_pattern& term);
     void append_triple(cgd::ltj::triple_pattern triple);
-    void append_path(const path_pattern& path, const predicate_map_type& predicates);
+    void append_path(const path_pattern& path, const predicate_map_type& predicates, std::size_t predicate_count = 0);
 
   public:
-    compiled_query(const query& source, const predicate_map_type& predicates);
+    compiled_query(const query& source, const predicate_map_type& predicates, std::size_t predicate_count = 0);
 
     compiled_query(compiled_query&&) noexcept = default;
     compiled_query& operator=(compiled_query&&) noexcept = default;
@@ -100,8 +100,9 @@ inline void compiled_query::append_triple(cgd::ltj::triple_pattern triple) {
     m_patterns.emplace_back(std::move(triple));
 }
 
-inline void compiled_query::append_path(const path_pattern& path, const predicate_map_type& predicates) {
-    cgd::rpq::automaton automaton(path.expression, predicates);
+inline void compiled_query::append_path(const path_pattern& path, const predicate_map_type& predicates,
+                                        std::size_t predicate_count) {
+    cgd::rpq::automaton automaton(path.expression, predicates, predicate_count);
     if (automaton.kind() == cgd::rpq::automaton::expression_kind::single_label) {
         const auto& label = automaton.simple_labels().front();
         cgd::ltj::triple_pattern triple;
@@ -122,13 +123,14 @@ inline void compiled_query::append_path(const path_pattern& path, const predicat
     m_patterns.emplace_back(std::in_place_type<compiled_path_pattern>, path.term_s, path.term_o, std::move(automaton));
 }
 
-inline compiled_query::compiled_query(const query& source, const predicate_map_type& predicates) {
+inline compiled_query::compiled_query(const query& source, const predicate_map_type& predicates,
+                                      std::size_t predicate_count) {
     m_patterns.reserve(source.size());
     for (const auto& source_pattern : source) {
         if (const auto* triple = std::get_if<cgd::ltj::triple_pattern>(&source_pattern)) {
             append_triple(*triple);
         } else {
-            append_path(std::get<path_pattern>(source_pattern), predicates);
+            append_path(std::get<path_pattern>(source_pattern), predicates, predicate_count);
         }
     }
 }

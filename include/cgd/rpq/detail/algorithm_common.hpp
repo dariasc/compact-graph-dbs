@@ -52,9 +52,24 @@ void algorithm<Index>::run_endpoint_traversal(const term& left, const term& righ
     });
 }
 
+namespace detail {
+
+template <class Index>
+std::size_t index_predicate_count(const Index& index) {
+    if constexpr (requires { index.max_predicate(); }) {
+        return static_cast<std::size_t>(index.max_predicate()) + 1;
+    } else if constexpr (requires { index.max_p(); }) {
+        return static_cast<std::size_t>(index.max_p()) + 1;
+    } else {
+        return 0;
+    }
+}
+
+} // namespace detail
+
 template <class Index>
 algorithm<Index>::algorithm(index_type& index, const std::string& expression, const predicate_map_type& predicates)
-    : m_index(&index), m_view(index), m_automaton(expression, predicates) {}
+    : m_index(&index), m_view(index), m_automaton(expression, predicates, detail::index_predicate_count(index)) {}
 
 template <class Index>
 algorithm<Index>::algorithm(index_type& index, cgd::rpq::automaton automaton)

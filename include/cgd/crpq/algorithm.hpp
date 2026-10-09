@@ -18,6 +18,7 @@
 #include <cgd/crpq/query.hpp>
 #include <cgd/ltj/join.hpp>
 #include <cgd/ltj/veo/simple.hpp>
+#include <cgd/rpq/detail/algorithm_common.hpp>
 
 namespace cgd::crpq {
 
@@ -283,7 +284,8 @@ class algorithm {
               path_evaluation evaluation = path_evaluation::lazy,
               cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
               cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
-        : algorithm(compiled_query(source, predicates), index, evaluation, rpq_evaluation, reachability) {}
+        : algorithm(compiled_query(source, predicates, cgd::rpq::detail::index_predicate_count(index)), index,
+                    evaluation, rpq_evaluation, reachability) {}
 
     algorithm(compiled_query&& plan, index_type& index, path_evaluation evaluation = path_evaluation::lazy,
               cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
