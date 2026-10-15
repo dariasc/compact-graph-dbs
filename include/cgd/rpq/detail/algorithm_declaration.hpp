@@ -58,7 +58,7 @@ template <class Index> class algorithm {
 
   private:
     using clock_type = std::chrono::steady_clock;
-    using result_set_type = absl::flat_hash_set<std::pair<uint64_t, uint64_t>, detail::pair_hash>;
+    using result_set_type = absl::flat_hash_set<std::pair<uint64_t, uint64_t>>;
 
     index_type* m_index;
     detail::index_view<index_type> m_view;

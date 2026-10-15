@@ -26,11 +26,6 @@ struct node_batch {
     uint64_t automaton_states;
 };
 
-struct pair_hash {
-    std::size_t operator()(const std::pair<uint64_t, uint64_t>& value) const {
-        return std::hash<uint64_t>{}(value.first) ^ (std::hash<uint64_t>{}(value.second) << 1U);
-    }
-};
 
 } // namespace detail
 } // namespace cgd::rpq
