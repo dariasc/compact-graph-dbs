@@ -100,6 +100,18 @@ class uncompact_trie {
         return i + gap - 1;
     }
 
+    template <class Callback>
+    inline bool for_each_child(size_type beg, size_type cnt, Callback&& cb) const {
+        for (size_type i = 0; i < cnt; ++i) {
+            if constexpr (std::is_void_v<std::invoke_result_t<Callback, uint32_t>>) {
+                cb(m_seq[beg + i]);
+            } else {
+                if (!cb(m_seq[beg + i])) return false;
+            }
+        }
+        return true;
+    }
+
     std::pair<uint32_t, uint64_t> binary_search_seek(uint32_t val, uint32_t i, uint32_t f) const {
         if (m_seq[f] < val)
             return std::make_pair(0, f + 1);

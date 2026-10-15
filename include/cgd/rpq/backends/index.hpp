@@ -563,11 +563,11 @@ template <class Index, class Iterator> class cltj_index_view {
         }
         for (auto predicate = iterator.leap(p_var); predicate != 0; predicate = iterator.leap(p_var, predicate + 1)) {
             iterator.down(p_var, predicate);
-            const auto ok = iterator.for_each_target([&](uint64_t target) {
+            const bool keep_going = iterator.for_each_child([&](uint32_t target) {
                 return callback(predicate, target);
             });
             iterator.up(p_var);
-            if (!ok) {
+            if (!keep_going) {
                 return false;
             }
         }
@@ -597,11 +597,11 @@ template <class Index, class Iterator> class cltj_index_view {
                 continue;
             }
             iterator.down(p_var, predicate);
-            const auto ok = iterator.for_each_target([&](uint64_t target) {
+            const bool keep_going = iterator.for_each_child([&](uint32_t target) {
                 return enqueue(target, states);
             });
             iterator.up(p_var);
-            if (!ok) {
+            if (!keep_going) {
                 return false;
             }
         }
@@ -624,7 +624,9 @@ template <class Index, class Iterator> class cltj_index_view {
         if (iterator.is_empty()) {
             return true;
         }
-        return iterator.for_each_target(std::forward<Callback>(callback));
+        return iterator.for_each_child([&](uint32_t target) {
+            return callback(target);
+        });
     }
 
     template <bool Incoming, class Predicates, class Callback>
@@ -648,11 +650,11 @@ template <class Index, class Iterator> class cltj_index_view {
         auto leap = [&](uint64_t predicate) { return iterator.leap(p_var, predicate); };
         auto visit = [&](const auto& predicate) {
             iterator.down(p_var, predicate.predicate);
-            const auto ok = iterator.for_each_target([&](uint64_t target) {
+            const bool keep_going = iterator.for_each_child([&](uint32_t target) {
                 return callback(target, predicate.states);
             });
             iterator.up(p_var);
-            return ok;
+            return keep_going;
         };
         return detail::for_each_matching_predicate(predicates, count, leap, visit);
     }

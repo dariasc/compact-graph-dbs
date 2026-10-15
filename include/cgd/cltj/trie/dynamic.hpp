@@ -137,6 +137,18 @@ template <uint default_width = 32> class compact_trie_dyn {
         return m_seq.next(i, f, val);
     }
 
+    template <class Callback>
+    inline bool for_each_child(size_type beg, size_type cnt, Callback&& cb) const {
+        for (size_type i = 0; i < cnt; ++i) {
+            if constexpr (std::is_void_v<std::invoke_result_t<Callback, uint32_t>>) {
+                cb(m_seq[beg + i]);
+            } else {
+                if (!cb(m_seq[beg + i])) return false;
+            }
+        }
+        return true;
+    }
+
     // Returns (position, equal) where equal indicates whether position contains val
     std::pair<uint64_t, bool> binary_search(uint32_t val, uint32_t i, uint32_t f) {
         if (m_seq[f] < val)

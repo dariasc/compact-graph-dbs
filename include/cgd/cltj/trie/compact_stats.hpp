@@ -7,6 +7,7 @@
 #include <sdsl/vectors.hpp>
 #include <sdsl/select_support_mcl.hpp>
 #include <cgd/cltj/detail/successor.hpp>
+#include <cgd/cltj/detail/compact_unpack.hpp>
 
 namespace cgd::cltj {
 
@@ -113,19 +114,40 @@ class compact_trie_stats {
         return i;
     }
 
+    template <class Callback>
+    inline bool for_each_child(size_type beg, size_type cnt, Callback&& cb) const {
+        return detail::for_each_child(m_seq, beg, cnt, std::forward<Callback>(cb));
+    }
+
     std::pair<uint32_t, uint64_t> binary_search_seek(uint32_t val, uint32_t i, uint32_t f) const {
-        if (m_seq[f] < val)
+        if (i > f) {
             return std::make_pair(0, f + 1);
+        }
+        const uint8_t* byte_ptr = reinterpret_cast<const uint8_t*>(m_seq.data());
+        const uint8_t width = m_seq.width();
+        const uint64_t mask = (1ULL << width) - 1ULL;
+
+        uint32_t last_elem = detail::get_int_unaligned(byte_ptr, width, mask, f);
+        if (last_elem < val) {
+            return std::make_pair(0, f + 1);
+        }
+
+        uint32_t first_elem = detail::get_int_unaligned(byte_ptr, width, mask, i);
+        if (first_elem >= val) {
+            return std::make_pair(first_elem, i);
+        }
+
         uint32_t mid;
         while (i < f) {
             mid = (i + f) / 2;
-            if (m_seq[mid] < val) {
+            uint32_t mid_elem = detail::get_int_unaligned(byte_ptr, width, mask, mid);
+            if (mid_elem < val) {
                 i = mid + 1;
             } else {
                 f = mid;
             }
         }
-        return std::make_pair(m_seq[i], i);
+        return std::make_pair(detail::get_int_unaligned(byte_ptr, width, mask, i), i);
     }
 
     void print() const {
