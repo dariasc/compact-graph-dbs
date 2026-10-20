@@ -102,7 +102,7 @@ template <class Index, class Frontier, selective_ring_expansion RingExpansion> c
             constexpr auto predicate_direction =
                 backward ? detail::predicate_direction::inverse : detail::predicate_direction::forward;
             outgoing_handled = detail::try_expand_selective_ring_outgoing<predicate_direction>(
-                *m_index, *m_machine, current.node, outgoing_transition, emit);
+                *m_index, *m_machine, current.node, current.automaton_states, emit);
         }
         if (!outgoing_handled) {
             Frontier::template outgoing<access_type>(*m_index, current, candidate_states, outgoing_predicate_allowed,

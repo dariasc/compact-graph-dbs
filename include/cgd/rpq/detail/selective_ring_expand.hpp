@@ -1,10 +1,8 @@
 #ifndef CGD_RPQ_DETAIL_SELECTIVE_RING_EXPAND_HPP
 #define CGD_RPQ_DETAIL_SELECTIVE_RING_EXPAND_HPP
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 
 #include <cgd/rpq/automaton.hpp>
 #include <cgd/rpq/backends/index.hpp>
@@ -12,29 +10,20 @@
 
 namespace cgd::rpq::detail {
 
-template <predicate_direction PredicateDirection, class Index, class Transition, class Emit>
-bool try_expand_selective_ring_outgoing(Index& index, const automaton& machine, uint64_t node, Transition& transition,
-                                        Emit& emit) {
-    constexpr bool inverse = PredicateDirection == predicate_direction::inverse;
-    using interval_type = decltype(index.down_S(node));
-    struct active_predicate {
-        uint64_t predicate = 0;
-        uint64_t states = 0;
-        interval_type interval;
-    };
-    std::array<active_predicate, std::numeric_limits<uint64_t>::digits> active_predicates;
-    std::size_t active_count = 0;
-    for (const auto& label : machine.labels()) {
-        if (label.inverse != inverse) {
-            continue;
-        }
-        const auto states = transition(label.graph_predicate);
-        if (states != 0) {
-            auto& active = active_predicates[active_count++];
-            active.predicate = label.graph_predicate;
-            active.states = states;
-        }
+template <predicate_direction PredicateDirection>
+const active_predicates_entry& selective_active_predicates(const automaton& machine, uint64_t states) {
+    if constexpr (PredicateDirection == predicate_direction::forward) {
+        return machine.active_predicates_forward(states);
+    } else {
+        return machine.active_predicates_backward_inverse(states);
     }
+}
+
+template <predicate_direction PredicateDirection, class Index, class Emit>
+bool try_expand_selective_ring_outgoing(Index& index, const automaton& machine, uint64_t node, uint64_t states,
+                                        Emit& emit) {
+    const auto& active = selective_active_predicates<PredicateDirection>(machine, states);
+    const auto active_count = active.size();
     if (active_count == 0) {
         return true;
     }
@@ -42,25 +31,21 @@ bool try_expand_selective_ring_outgoing(Index& index, const automaton& machine, 
     if (!contains_subject(index, node)) {
         return true;
     }
-    const auto subject_interval = index.down_S(node);
-    const auto edge_count = subject_interval.size();
-    if (active_count >= edge_count) {
+
+    auto subject_interval = index.down_S(node);
+    if (active_count > 1 && active_count >= subject_interval.size()) {
         return false;
     }
 
-    auto reusable_subject_interval = subject_interval;
     for (std::size_t i = 0; i < active_count; ++i) {
-        active_predicates[i].interval = index.down_S_P(reusable_subject_interval, node, active_predicates[i].predicate);
-    }
-
-    for (std::size_t i = 0; i < active_count; ++i) {
-        auto& interval = active_predicates[i].interval;
+        auto reusable_subject_interval = subject_interval;
+        auto interval = index.down_S_P(reusable_subject_interval, node, active[i].predicate);
         if (interval.empty()) {
             continue;
         }
         for (auto target = index.min_O_in_SP(interval); target != 0;
              target = index.next_O_in_SP(interval, target + 1)) {
-            emit(target, active_predicates[i].states);
+            emit(target, active[i].states);
         }
     }
     return true;
