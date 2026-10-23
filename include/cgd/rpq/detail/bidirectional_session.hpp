@@ -8,8 +8,12 @@
 
 #include <cgd/query/execution.hpp>
 #include <cgd/rpq/automaton.hpp>
+#include <cgd/rpq/backends/capabilities.hpp>
 #include <cgd/rpq/backends/index.hpp>
+#include <cgd/rpq/backends/ring_wavelet.hpp>
 #include <cgd/rpq/detail/algorithm_nodewise.hpp>
+#include <cgd/rpq/detail/wavelet_frontier.hpp>
+#include <cgd/rpq/evaluation.hpp>
 
 namespace cgd::rpq::detail {
 
@@ -22,6 +26,7 @@ template <class Index> class bidirectional_session {
     index_type* m_index;
     index_view<index_type> m_view;
     const cgd::rpq::automaton* m_machine;
+    evaluation m_strategy;
 
     value_type m_source = 0;
     value_type m_target = 0;
@@ -62,6 +67,21 @@ template <class Index> class bidirectional_session {
             return true;
         };
 
+        if constexpr (supports_wavelet_evaluation_v<index_type>) {
+            if (m_strategy == evaluation::selective || m_strategy == evaluation::batched) {
+                auto target_allow = [this](uint32_t, uint64_t, uint64_t) {
+                    return !m_matched;
+                };
+                auto emit = [&](uint64_t node, uint64_t states) {
+                    enqueue_state(node, states);
+                };
+                wavelet_node_frontier::expand<ring_wavelet_access<index_type>, index_type,
+                                              traversal_direction::forward>(
+                    *m_index, *m_machine, current, target_allow, emit);
+                return true;
+            }
+        }
+
         if (!expand_nodewise_direction<traversal_direction::forward, predicate_direction::forward>(
                 *m_index, m_view, *m_machine, current, enqueue_state)) {
             return false;
@@ -101,6 +121,21 @@ template <class Index> class bidirectional_session {
             return true;
         };
 
+        if constexpr (supports_wavelet_evaluation_v<index_type>) {
+            if (m_strategy == evaluation::selective || m_strategy == evaluation::batched) {
+                auto target_allow = [this](uint32_t, uint64_t, uint64_t) {
+                    return !m_matched;
+                };
+                auto emit = [&](uint64_t node, uint64_t states) {
+                    enqueue_state(node, states);
+                };
+                wavelet_node_frontier::expand<ring_wavelet_access<index_type>, index_type,
+                                              traversal_direction::backward>(
+                    *m_index, *m_machine, current, target_allow, emit);
+                return true;
+            }
+        }
+
         if (!expand_nodewise_direction<traversal_direction::backward, predicate_direction::forward>(
                 *m_index, m_view, *m_machine, current, enqueue_state)) {
             return false;
@@ -113,8 +148,15 @@ template <class Index> class bidirectional_session {
     }
 
   public:
-    bidirectional_session(index_type& index, const cgd::rpq::automaton& machine)
-        : m_index(&index), m_view(index), m_machine(&machine) {}
+    bidirectional_session(index_type& index, const cgd::rpq::automaton& machine,
+                          evaluation strategy = evaluation::nodewise)
+        : m_index(&index), m_view(index), m_machine(&machine), m_strategy(strategy) {
+        validate_evaluation<index_type>(strategy);
+    }
+
+    evaluation strategy() const noexcept {
+        return m_strategy;
+    }
 
     void reset_source(value_type source) {
         m_source = source;

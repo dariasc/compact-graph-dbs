@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include <absl/container/inlined_vector.h>
+
 #include <cgd/ltj/cursor.hpp>
 #include <cgd/ltj/ordering.hpp>
 
@@ -29,7 +31,7 @@ template <class Cursor, class VariableOrdering> class join_kernel {
     using value_type = typename cursor_traits_type::value_type;
     using size_type = uint64_t;
     using cursor_id = std::size_t;
-    using cursor_ids_type = std::vector<cursor_id>;
+    using cursor_ids_type = absl::InlinedVector<cursor_id, 4>;
     using var_to_cursors_type = std::unordered_map<var_type, cursor_ids_type>;
     using tuple_type = std::vector<std::pair<var_type, value_type>>;
     using clock_type = std::chrono::high_resolution_clock;

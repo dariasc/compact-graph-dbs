@@ -57,50 +57,63 @@ void predicate_first_range(const FirstBwt& predicates, const SecondBwt& targets,
     visit_bwt_range(predicates, left, right, predicate_allow, visit_predicate);
 }
 
-template <class FirstBwt, class SecondBwt, class PredicateAllow, class TargetAllow, class Transition, class Emit>
-void target_first_range(const FirstBwt& targets, const SecondBwt& predicates, uint64_t left, uint64_t right,
-                        uint64_t target_states_upper_bound, PredicateAllow&& predicate_allow,
-                        TargetAllow&& target_allow, Transition&& transition, Emit&& emit) {
-    auto visit_target = [&](uint64_t target, uint64_t rank_left, uint64_t rank_right) {
-        auto visit_predicate = [&](uint64_t predicate, uint64_t, uint64_t) {
-            const auto states = transition(predicate);
-            if (states != 0) {
-                emit(target, states);
-            }
-        };
-        const auto predicate_base = predicates.get_C(target);
-        visit_bwt_range(predicates, predicate_base + rank_left, predicate_base + rank_right, predicate_allow,
-                        visit_predicate);
-    };
-    auto allow_target = [&](uint32_t level, uint64_t position) {
-        return target_allow(level, position, target_states_upper_bound);
-    };
-    visit_bwt_range(targets, left, right, allow_target, visit_target);
-}
 
 template <class Index> struct ring_wavelet_access;
 
 template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::index<bwt_so_t, bwt_p_t>> {
     using index_type = cgd::ring::index<bwt_so_t, bwt_p_t>;
-    static constexpr bool outgoing_is_target_first = true;
 
-    template <class PredicateAllow, class TargetAllow, class Transition, class Emit>
-    static void incoming(const index_type& index, uint64_t object, PredicateAllow&& predicate_allow,
-                         TargetAllow&& target_allow, Transition&& transition, Emit&& emit) {
-        predicate_first_range(index.p_spo(), index.s_spo(), index.p_spo().get_C(object),
-                              index.p_spo().get_C(object + 1) - 1, std::forward<PredicateAllow>(predicate_allow),
-                              std::forward<TargetAllow>(target_allow), std::forward<Transition>(transition),
-                              std::forward<Emit>(emit));
+    template <class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_outgoing(const index_type& index, uint64_t subject,
+                                   const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
+        if (subject == 0 || subject > index.max_s() || active_predicates.empty()) {
+            return;
+        }
+        for (const auto& active : active_predicates) {
+            if (active.predicate == 0 || active.predicate > index.max_p()) {
+                continue;
+            }
+            const auto [left, right] = index.init_SP(subject, active.predicate);
+            if (left <= right) {
+                auto allow_target = [&](uint32_t level, uint64_t position) {
+                    return target_allow(level, position, active.states);
+                };
+                auto visit_target = [&](uint64_t target, uint64_t, uint64_t) {
+                    emit(target, active.states);
+                };
+                visit_bwt_range(index.o_spo(), left, right, allow_target, visit_target);
+            }
+        }
     }
 
-    template <class PredicateAllow, class TargetAllow, class Transition, class Emit>
-    static void outgoing(const index_type& index, uint64_t subject, uint64_t target_states_upper_bound,
-                         PredicateAllow&& predicate_allow, TargetAllow&& target_allow, Transition&& transition,
-                         Emit&& emit) {
-        target_first_range(index.o_spo(), index.p_spo(), index.o_spo().get_C(subject),
-                           index.o_spo().get_C(subject + 1) - 1, target_states_upper_bound,
-                           std::forward<PredicateAllow>(predicate_allow), std::forward<TargetAllow>(target_allow),
-                           std::forward<Transition>(transition), std::forward<Emit>(emit));
+    template <class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_incoming(const index_type& index, uint64_t object,
+                                   const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
+        if (object == 0 || object > index.max_o() || active_predicates.empty()) {
+            return;
+        }
+        const auto left = index.p_spo().get_C(object);
+        const auto right = index.p_spo().get_C(object + 1) - 1;
+        if (left > right) {
+            return;
+        }
+        for (const auto& active : active_predicates) {
+            if (active.predicate == 0 || active.predicate > index.max_p()) {
+                continue;
+            }
+            const auto [rank_left, rank_right] = index.p_spo().backward_step(left, right, active.predicate);
+            if (rank_left <= rank_right) {
+                const auto target_base = index.s_spo().get_C(active.predicate);
+                auto allow_target = [&](uint32_t level, uint64_t position) {
+                    return target_allow(level, position, active.states);
+                };
+                auto visit_target = [&](uint64_t target, uint64_t, uint64_t) {
+                    emit(target, active.states);
+                };
+                visit_bwt_range(index.s_spo(), target_base + rank_left, target_base + rank_right,
+                                allow_target, visit_target);
+            }
+        }
     }
 
     static uint32_t predicate_level(const index_type& index) {
@@ -114,24 +127,65 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
 
 template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_index<bwt_t>> {
     using index_type = cgd::ring::unidirectional_index<bwt_t>;
-    static constexpr bool outgoing_is_target_first = false;
 
-    template <class PredicateAllow, class TargetAllow, class Transition, class Emit>
-    static void incoming(const index_type& index, uint64_t object, PredicateAllow&& predicate_allow,
-                         TargetAllow&& target_allow, Transition&& transition, Emit&& emit) {
-        predicate_first_range(index.p_spo(), index.s_spo(), index.p_spo().get_C(object),
-                              index.p_spo().get_C(object + 1) - 1, std::forward<PredicateAllow>(predicate_allow),
-                              std::forward<TargetAllow>(target_allow), std::forward<Transition>(transition),
-                              std::forward<Emit>(emit));
+    template <class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_outgoing(const index_type& index, uint64_t subject,
+                                   const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
+        if (subject == 0 || subject > index.max_s() || active_predicates.empty()) {
+            return;
+        }
+        const auto left = index.p_ops().get_C(subject);
+        const auto right = index.p_ops().get_C(subject + 1) - 1;
+        if (left > right) {
+            return;
+        }
+        for (const auto& active : active_predicates) {
+            if (active.predicate == 0 || active.predicate > index.max_p()) {
+                continue;
+            }
+            const auto [rank_left, rank_right] = index.p_ops().backward_step(left, right, active.predicate);
+            if (rank_left <= rank_right) {
+                const auto target_base = index.o_ops().get_C(active.predicate);
+                auto allow_target = [&](uint32_t level, uint64_t position) {
+                    return target_allow(level, position, active.states);
+                };
+                auto visit_target = [&](uint64_t target, uint64_t, uint64_t) {
+                    emit(target, active.states);
+                };
+                visit_bwt_range(index.o_ops(), target_base + rank_left, target_base + rank_right,
+                                allow_target, visit_target);
+            }
+        }
     }
 
-    template <class PredicateAllow, class TargetAllow, class Transition, class Emit>
-    static void outgoing(const index_type& index, uint64_t subject, uint64_t, PredicateAllow&& predicate_allow,
-                         TargetAllow&& target_allow, Transition&& transition, Emit&& emit) {
-        predicate_first_range(index.p_ops(), index.o_ops(), index.p_ops().get_C(subject),
-                              index.p_ops().get_C(subject + 1) - 1, std::forward<PredicateAllow>(predicate_allow),
-                              std::forward<TargetAllow>(target_allow), std::forward<Transition>(transition),
-                              std::forward<Emit>(emit));
+    template <class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_incoming(const index_type& index, uint64_t object,
+                                   const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
+        if (object == 0 || object > index.max_o() || active_predicates.empty()) {
+            return;
+        }
+        const auto left = index.p_spo().get_C(object);
+        const auto right = index.p_spo().get_C(object + 1) - 1;
+        if (left > right) {
+            return;
+        }
+        for (const auto& active : active_predicates) {
+            if (active.predicate == 0 || active.predicate > index.max_p()) {
+                continue;
+            }
+            const auto [rank_left, rank_right] = index.p_spo().backward_step(left, right, active.predicate);
+            if (rank_left <= rank_right) {
+                const auto target_base = index.s_spo().get_C(active.predicate);
+                auto allow_target = [&](uint32_t level, uint64_t position) {
+                    return target_allow(level, position, active.states);
+                };
+                auto visit_target = [&](uint64_t target, uint64_t, uint64_t) {
+                    emit(target, active.states);
+                };
+                visit_bwt_range(index.s_spo(), target_base + rank_left, target_base + rank_right,
+                                allow_target, visit_target);
+            }
+        }
     }
 
     template <class PredicateAllow, class TargetAllow, class Transition, class Emit>

@@ -10,13 +10,12 @@
 #include <cgd/rpq/automaton.hpp>
 #include <cgd/rpq/backends/ring_wavelet.hpp>
 #include <cgd/rpq/detail/algorithm_state.hpp>
-#include <cgd/rpq/detail/selective_ring_expand.hpp>
 #include <cgd/rpq/detail/session_results.hpp>
 #include <cgd/rpq/detail/wavelet_frontier.hpp>
 
 namespace cgd::rpq::detail {
 
-template <class Index, class Frontier, selective_ring_expansion RingExpansion> class wavelet_session {
+template <class Index, class Frontier> class wavelet_session {
   public:
     using index_type = Index;
     using value_type = uint64_t;
@@ -36,7 +35,8 @@ template <class Index, class Frontier, selective_ring_expansion RingExpansion> c
         const auto node_upper_bound = index.n_triples() > std::numeric_limits<uint64_t>::max() / 2
                                           ? max_node
                                           : std::min(max_node, index.n_triples() * 2);
-        return wavelet_workspace(access_type::predicate_level(index), machine, max_node, node_upper_bound);
+        return wavelet_workspace(access_type::predicate_level(index), machine, max_node, node_upper_bound,
+                                 Frontier::uses_predicate_pruning);
     }
 
     template <traversal_direction Direction> bool accepts(uint64_t states) const {
@@ -67,51 +67,19 @@ template <class Index, class Frontier, selective_ring_expansion RingExpansion> c
     }
 
     template <traversal_direction Direction> void expand_one() {
-        constexpr bool backward = Direction == traversal_direction::backward;
         const auto current = m_frontier.front();
         m_frontier.pop_front();
         auto emit = [&](uint64_t node, uint64_t states) { m_workspace.merge_pending(node, states); };
-        const auto candidate_states = backward ? 0 : m_machine->forward_candidates(current.automaton_states);
-        const auto query_states = backward ? current.automaton_states : candidate_states;
-
-        auto outgoing_predicate_allowed = [&](uint32_t, uint64_t position) {
-            return m_workspace.predicate_allowed(position, query_states, backward);
-        };
-        auto incoming_predicate_allowed = [&](uint32_t, uint64_t position) {
-            return m_workspace.predicate_allowed(position, query_states, !backward);
-        };
         auto target_allowed = [&](uint32_t level, uint64_t position, uint64_t states) {
             return m_workspace.target_allowed(level, position, states);
         };
-        auto outgoing_transition = [&](uint64_t predicate) {
-            return backward ? m_machine->next_backward_graph(current.automaton_states, predicate, true)
-                            : m_machine->next_forward_graph(current.automaton_states, predicate, false);
-        };
-        auto incoming_transition = [&](uint64_t predicate) {
-            return backward ? m_machine->next_backward_graph(current.automaton_states, predicate, false)
-                            : m_machine->next_forward_graph(current.automaton_states, predicate, true);
-        };
 
-        if constexpr (Direction == traversal_direction::backward) {
-            Frontier::template incoming<access_type>(*m_index, current, incoming_predicate_allowed, target_allowed,
-                                                     incoming_transition, emit);
-        }
-
-        bool outgoing_handled = false;
-        if constexpr (RingExpansion == selective_ring_expansion::enabled && access_type::outgoing_is_target_first) {
-            constexpr auto predicate_direction =
-                backward ? detail::predicate_direction::inverse : detail::predicate_direction::forward;
-            outgoing_handled = detail::try_expand_selective_ring_outgoing<predicate_direction>(
-                *m_index, *m_machine, current.node, current.automaton_states, emit);
-        }
-        if (!outgoing_handled) {
-            Frontier::template outgoing<access_type>(*m_index, current, candidate_states, outgoing_predicate_allowed,
-                                                     target_allowed, outgoing_transition, emit);
-        }
-
-        if constexpr (Direction == traversal_direction::forward) {
-            Frontier::template incoming<access_type>(*m_index, current, incoming_predicate_allowed, target_allowed,
-                                                     incoming_transition, emit);
+        if constexpr (Frontier::uses_predicate_pruning) {
+            Frontier::template expand<access_type, index_type, Direction>(
+                *m_index, *m_machine, current, m_workspace, target_allowed, emit);
+        } else {
+            Frontier::template expand<access_type, index_type, Direction>(
+                *m_index, *m_machine, current, target_allowed, emit);
         }
 
         auto accept_result = [&](uint64_t node, uint64_t states, uint64_t previous_states) {

@@ -10,6 +10,7 @@
 #include <cgd/ring/index.hpp>
 #include <cgd/ring/unidirectional_index.hpp>
 #include <cgd/rpq/algorithm.hpp>
+#include <cgd/rpq/detail/bidirectional_session.hpp>
 #include <cgd/rpq/session.hpp>
 
 namespace {
@@ -74,6 +75,35 @@ TEST_CASE("RPQ sessions share an API across nodewise and wavelet evaluators", "[
     cgd::ring::unidirectional_index<> uring(data);
     require_session(uring, cgd::rpq::evaluation::batched);
     require_session(uring, cgd::rpq::evaluation::batched, cgd::rpq::direction::backward);
+}
+
+TEST_CASE("bidirectional RPQ sessions support nodewise and selective evaluation", "[rpq][session][bidirectional]") {
+    auto data = cycle_graph();
+    cgd::rpq::automaton machine("(<p>)+", {{"<p>", 1}});
+    cgd::query::execution_context context;
+
+    cgd::ring::index<> ring(data);
+    cgd::rpq::detail::bidirectional_session<cgd::ring::index<>> ring_nodewise(
+        ring, machine, cgd::rpq::evaluation::nodewise);
+    REQUIRE(ring_nodewise.strategy() == cgd::rpq::evaluation::nodewise);
+    REQUIRE(ring_nodewise.contains(1, 3, context));
+    REQUIRE(ring_nodewise.contains(1, 2, context));
+    REQUIRE_FALSE(ring_nodewise.contains(1, 4, context));
+
+    cgd::rpq::detail::bidirectional_session<cgd::ring::index<>> ring_selective(
+        ring, machine, cgd::rpq::evaluation::selective);
+    REQUIRE(ring_selective.strategy() == cgd::rpq::evaluation::selective);
+    REQUIRE(ring_selective.contains(1, 3, context));
+    REQUIRE(ring_selective.contains(1, 2, context));
+    REQUIRE_FALSE(ring_selective.contains(1, 4, context));
+
+    cgd::ring::unidirectional_index<> uring(data);
+    cgd::rpq::detail::bidirectional_session<cgd::ring::unidirectional_index<>> uring_selective(
+        uring, machine, cgd::rpq::evaluation::selective);
+    REQUIRE(uring_selective.strategy() == cgd::rpq::evaluation::selective);
+    REQUIRE(uring_selective.contains(1, 3, context));
+    REQUIRE(uring_selective.contains(1, 2, context));
+    REQUIRE_FALSE(uring_selective.contains(1, 4, context));
 }
 
 TEST_CASE("RPQ sessions reject evaluators unsupported by their index", "[rpq][session][validation]") {

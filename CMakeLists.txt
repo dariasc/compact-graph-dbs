@@ -113,7 +113,9 @@ target_link_libraries(compact_graph_dbs_core INTERFACE sdsl)
 
 add_library(compact_graph_dbs_ltj INTERFACE)
 add_library(compact_graph_dbs::ltj ALIAS compact_graph_dbs_ltj)
-target_link_libraries(compact_graph_dbs_ltj INTERFACE compact_graph_dbs_core)
+target_link_libraries(compact_graph_dbs_ltj INTERFACE
+    compact_graph_dbs_core
+    absl::inlined_vector)
 
 add_library(compact_graph_dbs_cltj INTERFACE)
 add_library(compact_graph_dbs::cltj ALIAS compact_graph_dbs_cltj)

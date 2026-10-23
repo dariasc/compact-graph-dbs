@@ -50,14 +50,14 @@ struct session_variant_type<Index, std::enable_if_t<!supports_wavelet_evaluation
 
 template <class Index>
 struct session_variant_type<Index, std::enable_if_t<supports_wavelet_evaluation_v<Index> && !supports_batched_evaluation_v<Index>>> {
-    using selective_type = wavelet_session<Index, wavelet_node_frontier, selective_ring_expansion::enabled>;
+    using selective_type = wavelet_session<Index, wavelet_node_frontier>;
     using type = std::variant<session_empty, nodewise_session<Index>, selective_type>;
 };
 
 template <class Index>
 struct session_variant_type<Index, std::enable_if_t<supports_wavelet_evaluation_v<Index> && supports_batched_evaluation_v<Index>>> {
-    using selective_type = wavelet_session<Index, wavelet_node_frontier, selective_ring_expansion::enabled>;
-    using batched_type = wavelet_session<Index, batched_wavelet_frontier, selective_ring_expansion::disabled>;
+    using selective_type = wavelet_session<Index, wavelet_node_frontier>;
+    using batched_type = wavelet_session<Index, batched_wavelet_frontier>;
     using type = std::variant<session_empty, nodewise_session<Index>, selective_type, batched_type>;
 };
 
@@ -100,15 +100,13 @@ template <class Index> class session {
 
         if constexpr (detail::supports_wavelet_evaluation_v<index_type>) {
             if (strategy == evaluation::selective) {
-                using session_type = detail::wavelet_session<index_type, detail::wavelet_node_frontier,
-                                                             detail::selective_ring_expansion::enabled>;
+                using session_type = detail::wavelet_session<index_type, detail::wavelet_node_frontier>;
                 emplace<session_type>(index, machine, direction, anchor);
                 return;
             }
 
             if constexpr (detail::supports_batched_evaluation_v<index_type>) {
-                using session_type = detail::wavelet_session<index_type, detail::batched_wavelet_frontier,
-                                                             detail::selective_ring_expansion::disabled>;
+                using session_type = detail::wavelet_session<index_type, detail::batched_wavelet_frontier>;
                 emplace<session_type>(index, machine, direction, anchor);
                 return;
             }

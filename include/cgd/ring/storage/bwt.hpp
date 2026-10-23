@@ -166,7 +166,7 @@ class bwt {
         return get_C(val + 1) - get_C(val);
     }
 
-    std::pair<uint64_t, uint64_t> backward_step(uint64_t left_end, uint64_t right_end, uint64_t value) {
+    std::pair<uint64_t, uint64_t> backward_step(uint64_t left_end, uint64_t right_end, uint64_t value) const {
         return {m_L.rank(left_end, value), m_L.rank(right_end + 1, value) - 1};
     }
 

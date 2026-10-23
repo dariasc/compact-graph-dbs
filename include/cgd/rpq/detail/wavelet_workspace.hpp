@@ -121,8 +121,11 @@ struct wavelet_workspace {
     visited_mask_tree visited_targets;
 
     wavelet_workspace(uint32_t predicate_level, const cgd::rpq::automaton& automaton, uint64_t max_node,
-                      uint64_t node_upper_bound)
-        : forward_predicates(predicate_level, automaton, false), inverse_predicates(predicate_level, automaton, true),
+                      uint64_t node_upper_bound, bool build_predicate_masks = true)
+        : forward_predicates(build_predicate_masks ? predicate_mask_tree(predicate_level, automaton, false)
+                                                   : predicate_mask_tree{}),
+          inverse_predicates(build_predicate_masks ? predicate_mask_tree(predicate_level, automaton, true)
+                                                   : predicate_mask_tree{}),
           visited_targets(max_node == 0 ? 0 : static_cast<uint32_t>(64U - __builtin_clzll(max_node)), max_node) {
         const auto reserved_nodes = std::min<uint64_t>(node_upper_bound, 4096);
         pending_nodes.reserve(static_cast<std::size_t>(reserved_nodes));

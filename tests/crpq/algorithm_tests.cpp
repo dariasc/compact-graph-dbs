@@ -440,6 +440,37 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
         REQUIRE(bidi_results.tuples.empty());
     }
 
+    SECTION("selective bidirectional reachability on Ring and uRing") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", constant(12)},
+        };
+
+        using ring_index_t = cgd::ring::index<>;
+        using ring_iter_t = cgd::ring::iterator<ring_index_t, uint8_t, uint64_t>;
+        using ring_algo_t = cgd::crpq::algorithm<ring_index_t, ring_iter_t>;
+        ring_index_t ring(data);
+
+        ring_algo_t ring_algo(source, ring, {{"<p>", 1}, {"<q>", 2}},
+                              cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::selective,
+                              cgd::rpq::reachability_mode::bidirectional);
+        result_sink ring_results;
+        ring_algo.join(ring_results);
+        REQUIRE_FALSE(ring_results.tuples.empty());
+
+        using uring_index_t = cgd::ring::unidirectional_index<>;
+        using uring_iter_t = cgd::ring::unidirectional_iterator<uring_index_t, uint8_t, uint64_t>;
+        using uring_algo_t = cgd::crpq::algorithm<uring_index_t, uring_iter_t>;
+        uring_index_t uring(data);
+
+        uring_algo_t uring_algo(source, uring, {{"<p>", 1}, {"<q>", 2}},
+                                cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::selective,
+                                cgd::rpq::reachability_mode::bidirectional);
+        result_sink uring_results;
+        uring_algo.join(uring_results);
+        REQUIRE(normalize(std::move(uring_results.tuples)) == normalize(std::move(ring_results.tuples)));
+    }
+
     SECTION("q120 reproduction test") {
         std::vector<cgd::rdf::triple> data;
         data.push_back({{201, 2, 200}});

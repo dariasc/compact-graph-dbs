@@ -15,6 +15,7 @@ namespace detail {
 
 struct wavelet_node_frontier {
     using state_type = product_state;
+    static constexpr bool uses_predicate_pruning = false;
 
     static state_type initial(uint64_t node, uint64_t states) {
         return state_type{node, states};
@@ -24,32 +25,27 @@ struct wavelet_node_frontier {
         frontier.push_back(state_type{node, states});
     }
 
-    template <class Access, class Index, class PredicateAllow, class TargetAllow, class Transition, class Emit>
-    static void outgoing(const Index& index, const state_type& current, uint64_t target_states_upper_bound,
-                         PredicateAllow&& predicate_allow, TargetAllow&& target_allow, Transition&& transition,
-                         Emit&& emit) {
-        if (!detail::contains_subject(index, current.node)) {
-            return;
-        }
-        Access::outgoing(index, current.node, target_states_upper_bound, std::forward<PredicateAllow>(predicate_allow),
-                         std::forward<TargetAllow>(target_allow), std::forward<Transition>(transition),
-                         std::forward<Emit>(emit));
-    }
+    template <class Access, class Index, traversal_direction Direction, class TargetAllow, class Emit>
+    static void expand(const Index& index, const automaton& machine, const state_type& current,
+                       TargetAllow&& target_allow, Emit&& emit) {
+        constexpr bool backward = Direction == traversal_direction::backward;
+        const auto& outgoing_active = backward ? machine.active_predicates_backward_inverse(current.automaton_states)
+                                               : machine.active_predicates_forward(current.automaton_states);
+        const auto& incoming_active = backward ? machine.active_predicates_backward(current.automaton_states)
+                                               : machine.active_predicates_forward_inverse(current.automaton_states);
 
-    template <class Access, class Index, class PredicateAllow, class TargetAllow, class Transition, class Emit>
-    static void incoming(const Index& index, const state_type& current, PredicateAllow&& predicate_allow,
-                         TargetAllow&& target_allow, Transition&& transition, Emit&& emit) {
-        if (!detail::contains_object(index, current.node)) {
-            return;
+        if (!outgoing_active.empty()) {
+            Access::selective_outgoing(index, current.node, outgoing_active, target_allow, emit);
         }
-        Access::incoming(index, current.node, std::forward<PredicateAllow>(predicate_allow),
-                         std::forward<TargetAllow>(target_allow), std::forward<Transition>(transition),
-                         std::forward<Emit>(emit));
+        if (!incoming_active.empty()) {
+            Access::selective_incoming(index, current.node, incoming_active, target_allow, emit);
+        }
     }
 };
 
 struct batched_wavelet_frontier {
     using state_type = node_batch;
+    static constexpr bool uses_predicate_pruning = true;
 
     static state_type initial(uint64_t node, uint64_t states) {
         return state_type{node, node, states};
@@ -66,20 +62,39 @@ struct batched_wavelet_frontier {
         frontier.push_back(state_type{node, node, states});
     }
 
-    template <class Access, class Index, class PredicateAllow, class TargetAllow, class Transition, class Emit>
-    static void outgoing(const Index& index, const state_type& current, uint64_t, PredicateAllow&& predicate_allow,
-                         TargetAllow&& target_allow, Transition&& transition, Emit&& emit) {
-        Access::outgoing_nodes(index, current.first_node, current.last_node,
-                               std::forward<PredicateAllow>(predicate_allow), std::forward<TargetAllow>(target_allow),
-                               std::forward<Transition>(transition), std::forward<Emit>(emit));
-    }
+    template <class Access, class Index, traversal_direction Direction, class Workspace, class TargetAllow, class Emit>
+    static void expand(const Index& index, const automaton& machine, const state_type& current,
+                       const Workspace& workspace, TargetAllow&& target_allow, Emit&& emit) {
+        constexpr bool backward = Direction == traversal_direction::backward;
+        const auto candidate_states = backward ? 0 : machine.forward_candidates(current.automaton_states);
+        const auto query_states = backward ? current.automaton_states : candidate_states;
 
-    template <class Access, class Index, class PredicateAllow, class TargetAllow, class Transition, class Emit>
-    static void incoming(const Index& index, const state_type& current, PredicateAllow&& predicate_allow,
-                         TargetAllow&& target_allow, Transition&& transition, Emit&& emit) {
-        Access::incoming_nodes(index, current.first_node, current.last_node,
-                               std::forward<PredicateAllow>(predicate_allow), std::forward<TargetAllow>(target_allow),
-                               std::forward<Transition>(transition), std::forward<Emit>(emit));
+        auto outgoing_predicate_allowed = [&](uint32_t, uint64_t position) {
+            return workspace.predicate_allowed(position, query_states, backward);
+        };
+        auto incoming_predicate_allowed = [&](uint32_t, uint64_t position) {
+            return workspace.predicate_allowed(position, query_states, !backward);
+        };
+        auto outgoing_transition = [&](uint64_t predicate) {
+            return backward ? machine.next_backward_graph(current.automaton_states, predicate, true)
+                            : machine.next_forward_graph(current.automaton_states, predicate, false);
+        };
+        auto incoming_transition = [&](uint64_t predicate) {
+            return backward ? machine.next_backward_graph(current.automaton_states, predicate, false)
+                            : machine.next_forward_graph(current.automaton_states, predicate, true);
+        };
+
+        if constexpr (backward) {
+            Access::incoming_nodes(index, current.first_node, current.last_node, incoming_predicate_allowed,
+                                   target_allow, incoming_transition, emit);
+            Access::outgoing_nodes(index, current.first_node, current.last_node, outgoing_predicate_allowed,
+                                   target_allow, outgoing_transition, emit);
+        } else {
+            Access::outgoing_nodes(index, current.first_node, current.last_node, outgoing_predicate_allowed,
+                                   target_allow, outgoing_transition, emit);
+            Access::incoming_nodes(index, current.first_node, current.last_node, incoming_predicate_allowed,
+                                   target_allow, incoming_transition, emit);
+        }
     }
 };
 
@@ -91,7 +106,6 @@ bool flush_wavelet_frontier(std::deque<typename Frontier::state_type>& frontier,
         const auto entry = workspace.pending.find(node);
         const auto previous_states = workspace.seen(node);
         const auto states = entry->second & ~previous_states;
-        workspace.pending.erase(entry);
         if (states == 0) {
             continue;
         }
@@ -103,6 +117,7 @@ bool flush_wavelet_frontier(std::deque<typename Frontier::state_type>& frontier,
         }
         Frontier::push(frontier, node, states);
     }
+    workspace.pending.clear();
     workspace.pending_nodes.clear();
     return true;
 }

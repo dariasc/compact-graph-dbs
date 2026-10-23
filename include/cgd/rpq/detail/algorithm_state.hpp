@@ -13,7 +13,6 @@ namespace detail {
 using traversal_direction = cgd::rpq::direction;
 enum class predicate_direction { forward, inverse };
 enum class edge_direction { outgoing, incoming };
-enum class selective_ring_expansion { disabled, enabled };
 
 struct product_state {
     uint64_t node;

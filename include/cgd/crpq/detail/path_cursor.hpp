@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -42,7 +43,7 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
 
     struct saved_state {
         std::array<endpoint_state, 2> endpoints;
-        std::unique_ptr<session_type> session;
+        std::optional<session_type> session;
     };
 
     cgd::ltj::term_pattern m_subject;
@@ -56,9 +57,9 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     std::array<value_type, 2> m_bound_values{0, 0};
     std::array<bool, 2> m_is_bound{false, false};
     std::array<endpoint_state, 2> m_endpoints;
-    std::unique_ptr<session_type> m_session;
+    std::optional<session_type> m_session;
     std::vector<saved_state> m_stack;
-    std::unique_ptr<session_type> m_prepared_session;
+    std::optional<session_type> m_prepared_session;
     var_type m_prepared_variable{};
     value_type m_prepared_value = 0;
 
@@ -112,8 +113,8 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         return cgd::rpq::term::variable(static_cast<var_type>(endpoint.value));
     }
 
-    std::unique_ptr<session_type> make_session(cgd::rpq::direction direction, value_type anchor) {
-        return std::make_unique<session_type>(m_algorithm, direction, anchor, m_strategy);
+    session_type make_session(cgd::rpq::direction direction, value_type anchor) {
+        return session_type(m_algorithm, direction, anchor, m_strategy);
     }
 
     session_type* bound_session() {
@@ -124,9 +125,10 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         }
         if (!m_session) {
             const auto direction = subject_bound ? cgd::rpq::direction::forward : cgd::rpq::direction::backward;
-            m_session = make_session(direction, subject_bound ? bound_value(m_subject) : bound_value(m_object));
+            m_session.emplace(m_algorithm, direction, subject_bound ? bound_value(m_subject) : bound_value(m_object),
+                              m_strategy);
         }
-        return m_session.get();
+        return &*m_session;
     }
 
     std::vector<value_type> evaluate(var_type variable, cgd::query::execution_context& context) {
@@ -175,7 +177,7 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
 
         const auto direction = subject_candidate ? cgd::rpq::direction::forward : cgd::rpq::direction::backward;
         auto session = make_session(direction, candidate);
-        const bool supported = session->has_any(context);
+        const bool supported = session.has_any(context);
         if (supported) {
             m_prepared_variable = variable;
             m_prepared_value = candidate;
@@ -323,14 +325,14 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
             if (subject_bound && matches(m_object, variable)) {
                 if (!m_bidi_session) {
                     m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
-                        m_algorithm.index(), m_algorithm.machine());
+                        m_algorithm.index(), m_algorithm.machine(), m_strategy);
                 }
                 return m_bidi_session->contains(bound_value(m_subject), candidate, context);
             }
             if (object_bound && matches(m_subject, variable)) {
                 if (!m_bidi_session) {
                     m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
-                        m_algorithm.index(), m_algorithm.machine());
+                        m_algorithm.index(), m_algorithm.machine(), m_strategy);
                 }
                 return m_bidi_session->contains(candidate, bound_value(m_object), context);
             }
