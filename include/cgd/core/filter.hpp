@@ -93,6 +93,10 @@ class membership_filter {
         build_from_keys(keys);
     }
 
+    void build_pairs(std::initializer_list<std::pair<uint64_t, uint64_t>> pairs) {
+        build_pairs<std::initializer_list<std::pair<uint64_t, uint64_t>>>(pairs);
+    }
+
     template <typename TripleContainer>
     void build_triples(const TripleContainer& triples) {
         std::vector<uint64_t> keys;
@@ -101,6 +105,10 @@ class membership_filter {
             keys.push_back(detail::hash_triple(t[0], t[1], t[2]));
         }
         build_from_keys(keys);
+    }
+
+    void build_triples(std::initializer_list<std::array<uint64_t, 3>> triples) {
+        build_triples<std::initializer_list<std::array<uint64_t, 3>>>(triples);
     }
 
     std::size_t size_bytes() const noexcept {

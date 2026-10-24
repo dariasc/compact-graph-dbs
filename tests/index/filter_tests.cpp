@@ -24,6 +24,13 @@ std::vector<cgd::rdf::triple> sample_graph() {
     };
 }
 
+struct bench_sink {
+    size_t count = 0;
+    template <typename T>
+    void add(const T&) { count++; }
+    size_t size() const { return count; }
+};
+
 } // namespace
 
 TEST_CASE("membership_filter correctly identifies inserted pairs and triples", "[index][filter]") {
@@ -141,5 +148,138 @@ TEST_CASE("filtered_index integrates with CRPQ join and ground verification", "[
     algo.join(results);
 
     REQUIRE_FALSE(results.tuples.empty());
+}
+
+TEST_CASE("benchmark filter impact on RPQ and LTJ queries", "[.benchmark]") {
+    // Generate a synthetic graph (20,000 nodes, 100,000 edges, 20 predicates)
+    constexpr size_t NUM_NODES = 20000;
+    constexpr size_t NUM_EDGES = 100000;
+    constexpr size_t NUM_PREDS = 20;
+
+    std::mt19937_64 rng(42);
+    std::uniform_int_distribution<uint32_t> node_dist(1, NUM_NODES);
+    std::uniform_int_distribution<uint32_t> pred_dist(1, NUM_PREDS);
+
+    std::vector<cgd::rdf::triple> data;
+    data.reserve(NUM_EDGES);
+    for (size_t i = 0; i < NUM_EDGES; ++i) {
+        data.push_back({{node_dist(rng), pred_dist(rng), node_dist(rng)}});
+    }
+    std::sort(data.begin(), data.end());
+    data.erase(std::unique(data.begin(), data.end()), data.end());
+
+    // 1. Ring Index: RPQ Benchmark
+    using RawRing = cgd::ring::index<>;
+    using FilteredRing = cgd::filtered_index<RawRing, cgd::all_four_filters>;
+
+    RawRing raw_ring(data);
+    FilteredRing filt_ring(data);
+
+    std::cout << "\n================ RPQ Benchmark (200 random start nodes) ================" << std::endl;
+    const std::string query = "(<p1>|<p2>)*";
+    const cgd::rpq::automaton::predicate_map_type preds = {{"<p1>", 1}, {"<p2>", 2}};
+
+    cgd::rpq::algorithm<RawRing> raw_rpq(raw_ring, query, preds);
+    cgd::rpq::algorithm<FilteredRing> filt_rpq(filt_ring, query, preds);
+
+    for (const auto strat : {cgd::rpq::evaluation::selective, cgd::rpq::evaluation::nodewise}) {
+        const std::string strat_name = (strat == cgd::rpq::evaluation::selective) ? "selective" : "nodewise";
+        cgd::rpq::options opts;
+        opts.strategy = strat;
+
+        constexpr size_t NUM_QUERIES = 2000;
+        std::mt19937 q_rng(123);
+        std::uniform_int_distribution<uint32_t> start_dist(1, NUM_NODES);
+
+        // Raw
+        size_t raw_res_count = 0;
+        auto t0 = std::chrono::high_resolution_clock::now();
+        for (size_t q = 0; q < NUM_QUERIES; ++q) {
+            uint32_t src = start_dist(q_rng);
+            auto res = raw_rpq.query(cgd::rpq::term::constant(src), cgd::rpq::term::variable(0), opts);
+            raw_res_count += res.pairs.size();
+        }
+        auto t1 = std::chrono::high_resolution_clock::now();
+        double raw_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+
+        // Filtered
+        q_rng.seed(123);
+        size_t filt_res_count = 0;
+        t0 = std::chrono::high_resolution_clock::now();
+        for (size_t q = 0; q < NUM_QUERIES; ++q) {
+            uint32_t src = start_dist(q_rng);
+            auto res = filt_rpq.query(cgd::rpq::term::constant(src), cgd::rpq::term::variable(0), opts);
+            filt_res_count += res.pairs.size();
+        }
+        t1 = std::chrono::high_resolution_clock::now();
+        double filt_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+
+        REQUIRE(raw_res_count == filt_res_count);
+        double speedup = raw_ms / filt_ms;
+        std::cout << "RPQ Strategy [" << strat_name << "]:\n"
+                  << "  Raw Index:      " << std::fixed << std::setprecision(2) << raw_ms << " ms ("
+                  << (raw_ms / NUM_QUERIES) << " ms/q)\n"
+                  << "  Filtered Index: " << filt_ms << " ms ("
+                  << (filt_ms / NUM_QUERIES) << " ms/q)\n"
+                  << "  Speedup:        " << std::setprecision(2) << speedup << "x ("
+                  << ((raw_ms - filt_ms) / raw_ms * 100.0) << "% runtime reduction)\n" << std::endl;
+    }
+
+    // 2. CLTJ Index: CRPQ/LTJ Join Benchmark
+    using RawCLTJ = cgd::cltj::index;
+    using FilteredCLTJ = cgd::filtered_index<RawCLTJ, cgd::all_four_filters>;
+
+    RawCLTJ raw_cltj(data);
+    FilteredCLTJ filt_cltj(data);
+
+    using raw_it_type = cgd::cltj::iterator<RawCLTJ, uint8_t, uint64_t>;
+    using filt_it_type = cgd::cltj::iterator<FilteredCLTJ, uint8_t, uint64_t>;
+    using raw_algo_type = cgd::crpq::algorithm<RawCLTJ, raw_it_type>;
+    using filt_algo_type = cgd::crpq::algorithm<FilteredCLTJ, filt_it_type>;
+
+    std::cout << "================ CRPQ/LTJ Join Benchmark (50 iterations) ================" << std::endl;
+    cgd::crpq::query q{
+        cgd::crpq::path_pattern{cgd::ltj::term_pattern{100, false}, "<p1>", cgd::ltj::term_pattern{0, true}},
+        cgd::crpq::path_pattern{cgd::ltj::term_pattern{0, true}, "<p2>", cgd::ltj::term_pattern{1, true}}
+    };
+
+    cgd::crpq::compiled_query raw_plan(q, {{"<p1>", 1}, {"<p2>", 2}});
+    cgd::crpq::compiled_query filt_plan(q, {{"<p1>", 1}, {"<p2>", 2}});
+
+    raw_algo_type raw_crpq(std::move(raw_plan), raw_cltj);
+    filt_algo_type filt_crpq(std::move(filt_plan), filt_cltj);
+
+    constexpr size_t N_RUNS = 10000;
+
+    auto t0 = std::chrono::high_resolution_clock::now();
+    size_t raw_total = 0;
+    for (size_t r = 0; r < N_RUNS; ++r) {
+        bench_sink sink;
+        raw_crpq.join(sink);
+        raw_total += sink.size();
+    }
+    auto t1 = std::chrono::high_resolution_clock::now();
+    double raw_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+
+    t0 = std::chrono::high_resolution_clock::now();
+    size_t filt_total = 0;
+    for (size_t r = 0; r < N_RUNS; ++r) {
+        bench_sink sink;
+        filt_crpq.join(sink);
+        filt_total += sink.size();
+    }
+    t1 = std::chrono::high_resolution_clock::now();
+    double filt_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+
+    REQUIRE(raw_total == filt_total);
+    double speedup = raw_ms / filt_ms;
+    std::cout << "CRPQ/LTJ Join (2-hop path):\n"
+              << "  Raw Index:      " << std::fixed << std::setprecision(2) << raw_ms << " ms ("
+              << (raw_ms / N_RUNS) << " ms/join)\n"
+              << "  Filtered Index: " << filt_ms << " ms ("
+              << (filt_ms / N_RUNS) << " ms/join)\n"
+              << "  Speedup:        " << std::setprecision(2) << speedup << "x ("
+              << ((raw_ms - filt_ms) / raw_ms * 100.0) << "% runtime reduction)\n"
+              << "========================================================================\n" << std::endl;
 }
 
