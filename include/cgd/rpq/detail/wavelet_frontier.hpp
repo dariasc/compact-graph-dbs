@@ -29,10 +29,10 @@ struct wavelet_node_frontier {
     static void expand(const Index& index, const automaton& machine, const state_type& current,
                        TargetAllow&& target_allow, Emit&& emit) {
         constexpr bool backward = Direction == traversal_direction::backward;
-        const auto& outgoing_active = backward ? machine.active_predicates_backward_inverse(current.automaton_states)
-                                               : machine.active_predicates_forward(current.automaton_states);
-        const auto& incoming_active = backward ? machine.active_predicates_backward(current.automaton_states)
-                                               : machine.active_predicates_forward_inverse(current.automaton_states);
+        const auto outgoing_active = backward ? machine.active_predicates_backward_inverse(current.automaton_states)
+                                              : machine.active_predicates_forward(current.automaton_states);
+        const auto incoming_active = backward ? machine.active_predicates_backward(current.automaton_states)
+                                              : machine.active_predicates_forward_inverse(current.automaton_states);
 
         if (!outgoing_active.empty()) {
             Access::selective_outgoing(index, current.node, outgoing_active, target_allow, emit);

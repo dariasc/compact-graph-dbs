@@ -6,6 +6,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <absl/container/inlined_vector.h>
 
 namespace cgd::rpq {
 
@@ -54,7 +55,7 @@ class automaton {
     };
 
     struct active_predicates_entry {
-        std::vector<active_predicate> predicates;
+        absl::InlinedVector<active_predicate, 8> predicates;
 
         std::size_t size() const noexcept { return predicates.size(); }
         bool empty() const noexcept { return predicates.empty(); }
@@ -64,10 +65,10 @@ class automaton {
         auto end() const noexcept { return predicates.end(); }
     };
 
-    const active_predicates_entry& active_predicates_forward(state_type states) const;
-    const active_predicates_entry& active_predicates_forward_inverse(state_type states) const;
-    const active_predicates_entry& active_predicates_backward(state_type states) const;
-    const active_predicates_entry& active_predicates_backward_inverse(state_type states) const;
+    active_predicates_entry active_predicates_forward(state_type states) const;
+    active_predicates_entry active_predicates_forward_inverse(state_type states) const;
+    active_predicates_entry active_predicates_backward(state_type states) const;
+    active_predicates_entry active_predicates_backward_inverse(state_type states) const;
     const std::vector<label_type>& labels() const;
     expression_kind kind() const;
     const std::vector<label_type>& simple_labels() const;
