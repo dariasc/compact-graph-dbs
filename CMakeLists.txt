@@ -112,13 +112,18 @@ endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+add_library(mum_hash INTERFACE)
+target_include_directories(mum_hash INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external/mum-hash>
+    $<INSTALL_INTERFACE:include>)
+
 add_library(compact_graph_dbs_core INTERFACE)
 add_library(compact_graph_dbs::core ALIAS compact_graph_dbs_core)
 target_compile_features(compact_graph_dbs_core INTERFACE cxx_std_20)
 target_include_directories(compact_graph_dbs_core INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)
-target_link_libraries(compact_graph_dbs_core INTERFACE sdsl binfuse absl::hash)
+target_link_libraries(compact_graph_dbs_core INTERFACE sdsl binfuse absl::hash mum_hash)
 
 add_library(compact_graph_dbs_ltj INTERFACE)
 add_library(compact_graph_dbs::ltj ALIAS compact_graph_dbs_ltj)

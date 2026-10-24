@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include <absl/hash/hash.h>
+#include <mum.h>
 #include <binfuse/filter.hpp>
 #include <cgd/rdf/types.hpp>
 
@@ -18,14 +18,16 @@ namespace cgd {
 
 namespace detail {
 
-// Battle-tested Abseil 64-bit hash for pairs
+// Fast, deterministic 64-bit MUM-hash for pairs of arbitrary 64-bit IDs
 inline uint64_t hash_pair(uint64_t a, uint64_t b) noexcept {
-    return static_cast<uint64_t>(absl::HashOf(a, b));
+    const uint64_t buf[2] = {a, b};
+    return mum_hash(buf, sizeof(buf), 0);
 }
 
-// Battle-tested Abseil 64-bit hash for ground triples
+// Fast, deterministic 64-bit MUM-hash for ground triples of arbitrary 64-bit IDs
 inline uint64_t hash_triple(uint64_t s, uint64_t p, uint64_t o) noexcept {
-    return static_cast<uint64_t>(absl::HashOf(s, p, o));
+    const uint64_t buf[3] = {s, p, o};
+    return mum_hash(buf, sizeof(buf), 0);
 }
 
 struct empty_filter {
