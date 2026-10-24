@@ -13,6 +13,7 @@
 #include <cgd/cltj/query/metatrie_iterator.hpp>
 #include <cgd/rpq/backends/capabilities.hpp>
 #include <cgd/rpq/backends/ring_wavelet.hpp>
+#include <cgd/core/filter.hpp>
 
 namespace cgd::rpq {
 namespace detail {
@@ -412,6 +413,11 @@ template <class bwt_so_t, class bwt_p_t> class index_view<cgd::ring::index<bwt_s
 
     template <class Callback>
     bool for_each_outgoing(value_type subject, value_type wanted_predicate, Callback&& callback) {
+        if constexpr (has_sp_filter_v<index_type>) {
+            if (!m_index->filter_sp().contains2(subject, wanted_predicate)) {
+                return true;
+            }
+        }
         auto subject_interval = m_index->down_S(subject);
         auto interval = m_index->down_S_P(subject_interval, subject, wanted_predicate);
         if (interval.empty()) {
@@ -428,6 +434,11 @@ template <class bwt_so_t, class bwt_p_t> class index_view<cgd::ring::index<bwt_s
 
     template <class Callback>
     bool for_each_incoming(value_type object, value_type wanted_predicate, Callback&& callback) {
+        if constexpr (has_po_filter_v<index_type>) {
+            if (!m_index->filter_po().contains2(wanted_predicate, object)) {
+                return true;
+            }
+        }
         auto object_interval = m_index->down_O(object);
         auto interval = m_index->down_O_P(object_interval, wanted_predicate);
         if (interval.empty()) {
@@ -504,6 +515,11 @@ template <class bwt_t> class index_view<cgd::ring::unidirectional_index<bwt_t>> 
 
     template <class Callback>
     bool for_each_outgoing(value_type subject, value_type wanted_predicate, Callback&& callback) {
+        if constexpr (has_sp_filter_v<index_type>) {
+            if (!m_index->filter_sp().contains2(subject, wanted_predicate)) {
+                return true;
+            }
+        }
         auto subject_interval = m_index->down_S(subject);
         auto interval = m_index->down_S_P(subject_interval, wanted_predicate);
         if (interval.empty()) {
@@ -520,6 +536,11 @@ template <class bwt_t> class index_view<cgd::ring::unidirectional_index<bwt_t>> 
 
     template <class Callback>
     bool for_each_incoming(value_type object, value_type wanted_predicate, Callback&& callback) {
+        if constexpr (has_po_filter_v<index_type>) {
+            if (!m_index->filter_po().contains2(wanted_predicate, object)) {
+                return true;
+            }
+        }
         auto object_interval = m_index->down_O(object);
         auto interval = m_index->down_O_P(object_interval, wanted_predicate);
         if (interval.empty()) {
@@ -610,6 +631,19 @@ template <class Index, class Iterator> class cltj_index_view {
 
     template <bool Incoming, class Callback>
     bool for_each_incident_exact(value_type node, value_type predicate, Callback&& callback) {
+        if constexpr (Incoming) {
+            if constexpr (has_po_filter_v<index_type>) {
+                if (!m_index->filter_po().contains2(predicate, node)) {
+                    return true;
+                }
+            }
+        } else {
+            if constexpr (has_sp_filter_v<index_type>) {
+                if (!m_index->filter_sp().contains2(node, predicate)) {
+                    return true;
+                }
+            }
+        }
         cgd::ltj::triple_pattern pattern;
         if constexpr (Incoming) {
             pattern.var_s(0);
@@ -724,6 +758,81 @@ class index_view<cgd::cltj::cltj_index_metatrie<Trie>>
 
   public:
     using base_type::base_type;
+};
+
+template <class Index, class Config>
+class index_view<cgd::filtered_index<Index, Config>> {
+  public:
+    using index_type = cgd::filtered_index<Index, Config>;
+    using value_type = uint64_t;
+    static constexpr bool use_predicate_intersection = index_view<Index>::use_predicate_intersection;
+
+  private:
+    index_type* m_index;
+    index_view<Index> m_base_view;
+
+  public:
+    explicit index_view(index_type& index) : m_index(&index), m_base_view(static_cast<Index&>(index)) {}
+
+    template <class Callback> bool for_each_outgoing(value_type subject, Callback&& callback) {
+        return m_base_view.for_each_outgoing(subject, std::forward<Callback>(callback));
+    }
+
+    template <class Transition, class Enqueue>
+    bool for_each_outgoing_matching(value_type subject, Transition&& transition, Enqueue&& enqueue) {
+        return m_base_view.for_each_outgoing_matching(subject, std::forward<Transition>(transition),
+                                                      std::forward<Enqueue>(enqueue));
+    }
+
+    template <class Callback> bool for_each_incoming(value_type object, Callback&& callback) {
+        return m_base_view.for_each_incoming(object, std::forward<Callback>(callback));
+    }
+
+    template <class Transition, class Enqueue>
+    bool for_each_incoming_matching(value_type object, Transition&& transition, Enqueue&& enqueue) {
+        return m_base_view.for_each_incoming_matching(object, std::forward<Transition>(transition),
+                                                      std::forward<Enqueue>(enqueue));
+    }
+
+    template <class Callback>
+    bool for_each_outgoing(value_type subject, value_type wanted_predicate, Callback&& callback) {
+        if constexpr (Config::has_sp) {
+            if (!m_index->filter_sp().contains2(subject, wanted_predicate)) {
+                return true;
+            }
+        }
+        return m_base_view.for_each_outgoing(subject, wanted_predicate, std::forward<Callback>(callback));
+    }
+
+    template <class Callback>
+    bool for_each_incoming(value_type object, value_type wanted_predicate, Callback&& callback) {
+        if constexpr (Config::has_po) {
+            if (!m_index->filter_po().contains2(wanted_predicate, object)) {
+                return true;
+            }
+        }
+        return m_base_view.for_each_incoming(object, wanted_predicate, std::forward<Callback>(callback));
+    }
+
+    template <class Predicates, class Callback>
+    bool for_each_matching_outgoing(value_type subject, const Predicates& predicates, std::size_t count,
+                                    Callback&& callback) {
+        if constexpr (requires { m_base_view.for_each_matching_outgoing(subject, predicates, count, callback); }) {
+            return m_base_view.for_each_matching_outgoing(subject, predicates, count, std::forward<Callback>(callback));
+        } else {
+            return false;
+        }
+    }
+
+    template <class Predicates, class Callback>
+    bool for_each_matching_incoming(value_type object, const Predicates& predicates, std::size_t count,
+                                    Callback&& callback) {
+        if constexpr (requires { m_base_view.for_each_matching_incoming(object, predicates, count, callback); }) {
+            return m_base_view.for_each_matching_incoming(object, predicates, count, std::forward<Callback>(callback));
+        } else {
+            return false;
+        }
+    }
 };
 
 } // namespace detail

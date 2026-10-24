@@ -8,6 +8,10 @@
 #include <cgd/ring/unidirectional_index.hpp>
 #include <cgd/rpq/evaluation.hpp>
 
+namespace cgd {
+template <class Index, class Config> class filtered_index;
+}
+
 namespace cgd::rpq {
 namespace detail {
 
@@ -18,11 +22,17 @@ struct supports_wavelet_evaluation<cgd::ring::index<bwt_so_t, bwt_p_t>> : std::t
 
 template <class bwt_t> struct supports_wavelet_evaluation<cgd::ring::unidirectional_index<bwt_t>> : std::true_type {};
 
+template <class Index, class Config>
+struct supports_wavelet_evaluation<cgd::filtered_index<Index, Config>> : supports_wavelet_evaluation<Index> {};
+
 template <class Index> inline constexpr bool supports_wavelet_evaluation_v = supports_wavelet_evaluation<Index>::value;
 
 template <class Index> struct supports_batched_evaluation : std::false_type {};
 
 template <class bwt_t> struct supports_batched_evaluation<cgd::ring::unidirectional_index<bwt_t>> : std::true_type {};
+
+template <class Index, class Config>
+struct supports_batched_evaluation<cgd::filtered_index<Index, Config>> : supports_batched_evaluation<Index> {};
 
 template <class Index> inline constexpr bool supports_batched_evaluation_v = supports_batched_evaluation<Index>::value;
 

@@ -9,6 +9,7 @@
 
 #include <cgd/ring/index.hpp>
 #include <cgd/ring/unidirectional_index.hpp>
+#include <cgd/core/filter.hpp>
 
 namespace cgd::rpq {
 namespace detail {
@@ -73,6 +74,11 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
             if (active.predicate == 0 || active.predicate > index.max_p()) {
                 continue;
             }
+            if constexpr (has_sp_filter_v<index_type>) {
+                if (!index.filter_sp().contains2(subject, active.predicate)) {
+                    continue;
+                }
+            }
             const auto [left, right] = index.init_SP(subject, active.predicate);
             if (left <= right) {
                 auto allow_target = [&](uint32_t level, uint64_t position) {
@@ -100,6 +106,11 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
         for (const auto& active : active_predicates) {
             if (active.predicate == 0 || active.predicate > index.max_p()) {
                 continue;
+            }
+            if constexpr (has_po_filter_v<index_type>) {
+                if (!index.filter_po().contains2(active.predicate, object)) {
+                    continue;
+                }
             }
             const auto [rank_left, rank_right] = index.p_spo().backward_step(left, right, active.predicate);
             if (rank_left <= rank_right) {
@@ -143,6 +154,11 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
             if (active.predicate == 0 || active.predicate > index.max_p()) {
                 continue;
             }
+            if constexpr (has_sp_filter_v<index_type>) {
+                if (!index.filter_sp().contains2(subject, active.predicate)) {
+                    continue;
+                }
+            }
             const auto [rank_left, rank_right] = index.p_ops().backward_step(left, right, active.predicate);
             if (rank_left <= rank_right) {
                 const auto target_base = index.o_ops().get_C(active.predicate);
@@ -172,6 +188,11 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
         for (const auto& active : active_predicates) {
             if (active.predicate == 0 || active.predicate > index.max_p()) {
                 continue;
+            }
+            if constexpr (has_po_filter_v<index_type>) {
+                if (!index.filter_po().contains2(active.predicate, object)) {
+                    continue;
+                }
             }
             const auto [rank_left, rank_right] = index.p_spo().backward_step(left, right, active.predicate);
             if (rank_left <= rank_right) {
@@ -222,6 +243,53 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
 
     static uint64_t predicate_cardinality(const index_type& index, uint64_t predicate) {
         return index.s_spo().get_C(predicate + 1) - index.s_spo().get_C(predicate);
+    }
+};
+
+template <class Index, class Config>
+struct ring_wavelet_access<cgd::filtered_index<Index, Config>> {
+    using index_type = cgd::filtered_index<Index, Config>;
+
+    template <class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_outgoing(const index_type& index, uint64_t subject,
+                                   const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
+        ring_wavelet_access<Index>::selective_outgoing(index, subject, active_predicates,
+                                                      std::forward<TargetAllow>(target_allow), std::forward<Emit>(emit));
+    }
+
+    template <class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_incoming(const index_type& index, uint64_t object,
+                                   const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
+        ring_wavelet_access<Index>::selective_incoming(index, object, active_predicates,
+                                                      std::forward<TargetAllow>(target_allow), std::forward<Emit>(emit));
+    }
+
+    template <class PredicateAllow, class TargetAllow, class Transition, class Emit>
+    static void incoming_nodes(const index_type& index, uint64_t first_object, uint64_t last_object,
+                               PredicateAllow&& predicate_allow, TargetAllow&& target_allow, Transition&& transition,
+                               Emit&& emit) {
+        ring_wavelet_access<Index>::incoming_nodes(index, first_object, last_object,
+                                                   std::forward<PredicateAllow>(predicate_allow),
+                                                   std::forward<TargetAllow>(target_allow),
+                                                   std::forward<Transition>(transition), std::forward<Emit>(emit));
+    }
+
+    template <class PredicateAllow, class TargetAllow, class Transition, class Emit>
+    static void outgoing_nodes(const index_type& index, uint64_t first_subject, uint64_t last_subject,
+                               PredicateAllow&& predicate_allow, TargetAllow&& target_allow, Transition&& transition,
+                               Emit&& emit) {
+        ring_wavelet_access<Index>::outgoing_nodes(index, first_subject, last_subject,
+                                                   std::forward<PredicateAllow>(predicate_allow),
+                                                   std::forward<TargetAllow>(target_allow),
+                                                   std::forward<Transition>(transition), std::forward<Emit>(emit));
+    }
+
+    static uint32_t predicate_level(const index_type& index) {
+        return ring_wavelet_access<Index>::predicate_level(index);
+    }
+
+    static uint64_t predicate_cardinality(const index_type& index, uint64_t predicate) {
+        return ring_wavelet_access<Index>::predicate_cardinality(index, predicate);
     }
 };
 

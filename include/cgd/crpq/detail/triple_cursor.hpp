@@ -6,6 +6,7 @@
 
 #include <cgd/ltj/triple_pattern.hpp>
 #include <cgd/query/execution.hpp>
+#include <cgd/core/filter.hpp>
 
 namespace cgd::crpq::detail {
 
@@ -20,10 +21,16 @@ template <class Iterator> class triple_cursor {
   private:
     std::shared_ptr<const cgd::ltj::triple_pattern> m_pattern;
     iterator_type m_iterator;
+    index_type* m_index = nullptr;
+    value_type m_bound_s = 0;
+    value_type m_bound_p = 0;
+    value_type m_bound_o = 0;
 
   public:
     triple_cursor(const cgd::ltj::triple_pattern& pattern, index_type& index)
-        : m_pattern(std::make_shared<const cgd::ltj::triple_pattern>(pattern)), m_iterator(m_pattern.get(), &index) {}
+        : m_pattern(std::make_shared<const cgd::ltj::triple_pattern>(pattern)),
+          m_iterator(m_pattern.get(), &index),
+          m_index(&index) {}
 
     bool is_empty() {
         return m_iterator.is_empty();
@@ -50,10 +57,22 @@ template <class Iterator> class triple_cursor {
     }
 
     void down(var_type variable, value_type value) {
+        if constexpr (has_spo_filter_v<index_type> || has_sp_filter_v<index_type> ||
+                      has_po_filter_v<index_type> || has_so_filter_v<index_type>) {
+            if (m_pattern->term_s.is_variable && static_cast<var_type>(m_pattern->term_s.value) == variable) m_bound_s = value;
+            if (m_pattern->term_p.is_variable && static_cast<var_type>(m_pattern->term_p.value) == variable) m_bound_p = value;
+            if (m_pattern->term_o.is_variable && static_cast<var_type>(m_pattern->term_o.value) == variable) m_bound_o = value;
+        }
         m_iterator.down(variable, value);
     }
 
     void up(var_type variable) {
+        if constexpr (has_spo_filter_v<index_type> || has_sp_filter_v<index_type> ||
+                      has_po_filter_v<index_type> || has_so_filter_v<index_type>) {
+            if (m_pattern->term_s.is_variable && static_cast<var_type>(m_pattern->term_s.value) == variable) m_bound_s = 0;
+            if (m_pattern->term_p.is_variable && static_cast<var_type>(m_pattern->term_p.value) == variable) m_bound_p = 0;
+            if (m_pattern->term_o.is_variable && static_cast<var_type>(m_pattern->term_o.value) == variable) m_bound_o = 0;
+        }
         m_iterator.up(variable);
     }
 
@@ -70,6 +89,41 @@ template <class Iterator> class triple_cursor {
     }
 
     bool supports(var_type variable, value_type candidate, cgd::query::execution_context&) {
+        if constexpr (has_spo_filter_v<index_type> || has_sp_filter_v<index_type> ||
+                      has_po_filter_v<index_type> || has_so_filter_v<index_type>) {
+            const uint64_t s = m_pattern->term_s.is_variable ? (static_cast<var_type>(m_pattern->term_s.value) == variable ? candidate : m_bound_s) : m_pattern->term_s.value;
+            const uint64_t p = m_pattern->term_p.is_variable ? (static_cast<var_type>(m_pattern->term_p.value) == variable ? candidate : m_bound_p) : m_pattern->term_p.value;
+            const uint64_t o = m_pattern->term_o.is_variable ? (static_cast<var_type>(m_pattern->term_o.value) == variable ? candidate : m_bound_o) : m_pattern->term_o.value;
+
+            if constexpr (has_spo_filter_v<index_type>) {
+                if (s != 0 && p != 0 && o != 0) {
+                    if (!m_index->filter_spo().contains3(s, p, o)) {
+                        return false;
+                    }
+                }
+            }
+            if constexpr (has_sp_filter_v<index_type>) {
+                if (s != 0 && p != 0) {
+                    if (!m_index->filter_sp().contains2(s, p)) {
+                        return false;
+                    }
+                }
+            }
+            if constexpr (has_po_filter_v<index_type>) {
+                if (p != 0 && o != 0) {
+                    if (!m_index->filter_po().contains2(p, o)) {
+                        return false;
+                    }
+                }
+            }
+            if constexpr (has_so_filter_v<index_type>) {
+                if (s != 0 && o != 0) {
+                    if (!m_index->filter_so().contains2(s, o)) {
+                        return false;
+                    }
+                }
+            }
+        }
         const bool supported = m_iterator.leap(variable, candidate) == candidate;
         m_iterator.leap_done();
         return supported;
