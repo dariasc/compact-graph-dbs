@@ -83,7 +83,8 @@ class membership_filter {
         m_filter = std::make_unique<BinfuseFilter>(keys);
     }
 
-    void build_pairs(const std::vector<std::pair<uint64_t, uint64_t>>& pairs) {
+    template <typename PairContainer>
+    void build_pairs(const PairContainer& pairs) {
         std::vector<uint64_t> keys;
         keys.reserve(pairs.size());
         for (const auto& [a, b] : pairs) {
@@ -92,11 +93,12 @@ class membership_filter {
         build_from_keys(keys);
     }
 
-    void build_triples(const std::vector<std::array<uint64_t, 3>>& triples) {
+    template <typename TripleContainer>
+    void build_triples(const TripleContainer& triples) {
         std::vector<uint64_t> keys;
         keys.reserve(triples.size());
-        for (const auto& [a, b, c] : triples) {
-            keys.push_back(detail::hash_triple(a, b, c));
+        for (const auto& t : triples) {
+            keys.push_back(detail::hash_triple(t[0], t[1], t[2]));
         }
         build_from_keys(keys);
     }
