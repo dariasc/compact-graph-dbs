@@ -118,7 +118,7 @@ target_compile_features(compact_graph_dbs_core INTERFACE cxx_std_20)
 target_include_directories(compact_graph_dbs_core INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)
-target_link_libraries(compact_graph_dbs_core INTERFACE sdsl binfuse)
+target_link_libraries(compact_graph_dbs_core INTERFACE sdsl binfuse absl::hash)
 
 add_library(compact_graph_dbs_ltj INTERFACE)
 add_library(compact_graph_dbs::ltj ALIAS compact_graph_dbs_ltj)

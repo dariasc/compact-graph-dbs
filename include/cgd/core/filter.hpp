@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include <absl/hash/hash.h>
 #include <binfuse/filter.hpp>
 #include <cgd/rdf/types.hpp>
 
@@ -17,25 +18,14 @@ namespace cgd {
 
 namespace detail {
 
-// Fast 64-bit mixer functions
-inline uint64_t hash_2(uint64_t a, uint64_t b, uint64_t seed = 0x12345678ULL) noexcept {
-    uint64_t h = (a ^ (b << 21) ^ (b >> 43)) ^ seed;
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdULL;
-    h ^= h >> 33;
-    h *= 0xc4ceb9fe1a85ec53ULL;
-    h ^= h >> 33;
-    return h;
+// Lossless 64-bit pair bijection for any coordinates < 2^32 (e.g. WDBench nodes < 3*10^8, predicates < 10^4)
+inline uint64_t pack_pair(uint64_t high, uint64_t low) noexcept {
+    return (high << 32) | (low & 0xffffffffULL);
 }
 
-inline uint64_t hash_3(uint64_t a, uint64_t b, uint64_t c, uint64_t seed = 0x12345678ULL) noexcept {
-    uint64_t h = (a ^ (b << 20) ^ (c << 40)) ^ seed;
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdULL;
-    h ^= h >> 33;
-    h *= 0xc4ceb9fe1a85ec53ULL;
-    h ^= h >> 33;
-    return h;
+// Battle-tested Abseil 64-bit hash for ground triples
+inline uint64_t hash_triple(uint64_t s, uint64_t p, uint64_t o) noexcept {
+    return static_cast<uint64_t>(absl::HashOf(s, p, o));
 }
 
 struct empty_filter {
@@ -71,13 +61,13 @@ class membership_filter {
 
     inline bool contains2(uint64_t a, uint64_t b) const noexcept {
         if (empty()) return true;
-        const uint64_t key = detail::hash_2(a, b);
+        const uint64_t key = detail::pack_pair(a, b);
         return m_filter->contains(key);
     }
 
     inline bool contains3(uint64_t a, uint64_t b, uint64_t c) const noexcept {
         if (empty()) return true;
-        const uint64_t key = detail::hash_3(a, b, c);
+        const uint64_t key = detail::hash_triple(a, b, c);
         return m_filter->contains(key);
     }
 
@@ -95,7 +85,7 @@ class membership_filter {
         std::vector<uint64_t> keys;
         keys.reserve(pairs.size());
         for (const auto& [a, b] : pairs) {
-            keys.push_back(detail::hash_2(a, b));
+            keys.push_back(detail::pack_pair(a, b));
         }
         build_from_keys(keys);
     }
@@ -104,7 +94,7 @@ class membership_filter {
         std::vector<uint64_t> keys;
         keys.reserve(triples.size());
         for (const auto& [a, b, c] : triples) {
-            keys.push_back(detail::hash_3(a, b, c));
+            keys.push_back(detail::hash_triple(a, b, c));
         }
         build_from_keys(keys);
     }
@@ -206,7 +196,7 @@ class filtered_index : public Index {
             std::vector<uint64_t> keys;
             keys.reserve(triples.size());
             for (const auto& t : triples) {
-                keys.push_back(detail::hash_2(t[0], t[1]));
+                keys.push_back(detail::pack_pair(t[0], t[1]));
             }
             m_filter_sp.build_from_keys(keys);
         }
@@ -214,7 +204,7 @@ class filtered_index : public Index {
             std::vector<uint64_t> keys;
             keys.reserve(triples.size());
             for (const auto& t : triples) {
-                keys.push_back(detail::hash_2(t[1], t[2]));
+                keys.push_back(detail::pack_pair(t[1], t[2]));
             }
             m_filter_po.build_from_keys(keys);
         }
@@ -222,7 +212,7 @@ class filtered_index : public Index {
             std::vector<uint64_t> keys;
             keys.reserve(triples.size());
             for (const auto& t : triples) {
-                keys.push_back(detail::hash_2(t[0], t[2]));
+                keys.push_back(detail::pack_pair(t[0], t[2]));
             }
             m_filter_so.build_from_keys(keys);
         }
@@ -230,7 +220,7 @@ class filtered_index : public Index {
             std::vector<uint64_t> keys;
             keys.reserve(triples.size());
             for (const auto& t : triples) {
-                keys.push_back(detail::hash_3(t[0], t[1], t[2]));
+                keys.push_back(detail::hash_triple(t[0], t[1], t[2]));
             }
             m_filter_spo.build_from_keys(keys);
         }
