@@ -18,9 +18,9 @@ namespace cgd {
 
 namespace detail {
 
-// Lossless 64-bit pair bijection for any coordinates < 2^32 (e.g. WDBench nodes < 3*10^8, predicates < 10^4)
-inline uint64_t pack_pair(uint64_t high, uint64_t low) noexcept {
-    return (high << 32) | (low & 0xffffffffULL);
+// Battle-tested Abseil 64-bit hash for pairs
+inline uint64_t hash_pair(uint64_t a, uint64_t b) noexcept {
+    return static_cast<uint64_t>(absl::HashOf(a, b));
 }
 
 // Battle-tested Abseil 64-bit hash for ground triples
@@ -61,7 +61,7 @@ class membership_filter {
 
     inline bool contains2(uint64_t a, uint64_t b) const noexcept {
         if (empty()) return true;
-        const uint64_t key = detail::pack_pair(a, b);
+        const uint64_t key = detail::hash_pair(a, b);
         return m_filter->contains(key);
     }
 
@@ -85,7 +85,7 @@ class membership_filter {
         std::vector<uint64_t> keys;
         keys.reserve(pairs.size());
         for (const auto& [a, b] : pairs) {
-            keys.push_back(detail::pack_pair(a, b));
+            keys.push_back(detail::hash_pair(a, b));
         }
         build_from_keys(keys);
     }
@@ -196,7 +196,7 @@ class filtered_index : public Index {
             std::vector<uint64_t> keys;
             keys.reserve(triples.size());
             for (const auto& t : triples) {
-                keys.push_back(detail::pack_pair(t[0], t[1]));
+                keys.push_back(detail::hash_pair(t[0], t[1]));
             }
             m_filter_sp.build_from_keys(keys);
         }
@@ -204,7 +204,7 @@ class filtered_index : public Index {
             std::vector<uint64_t> keys;
             keys.reserve(triples.size());
             for (const auto& t : triples) {
-                keys.push_back(detail::pack_pair(t[1], t[2]));
+                keys.push_back(detail::hash_pair(t[1], t[2]));
             }
             m_filter_po.build_from_keys(keys);
         }
@@ -212,7 +212,7 @@ class filtered_index : public Index {
             std::vector<uint64_t> keys;
             keys.reserve(triples.size());
             for (const auto& t : triples) {
-                keys.push_back(detail::pack_pair(t[0], t[2]));
+                keys.push_back(detail::hash_pair(t[0], t[2]));
             }
             m_filter_so.build_from_keys(keys);
         }
