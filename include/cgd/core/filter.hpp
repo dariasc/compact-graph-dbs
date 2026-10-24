@@ -1,12 +1,16 @@
 #ifndef CGD_CORE_FILTER_HPP
 #define CGD_CORE_FILTER_HPP
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
+#include <binfuse/filter.hpp>
 #include <cgd/rdf/types.hpp>
 
 namespace cgd {
@@ -14,7 +18,7 @@ namespace cgd {
 namespace detail {
 
 // Fast 64-bit mixer functions
-inline uint64_t hash_2(uint64_t a, uint64_t b, uint64_t seed) noexcept {
+inline uint64_t hash_2(uint64_t a, uint64_t b, uint64_t seed = 0x12345678ULL) noexcept {
     uint64_t h = (a ^ (b << 21) ^ (b >> 43)) ^ seed;
     h ^= h >> 33;
     h *= 0xff51afd7ed558ccdULL;
@@ -24,7 +28,7 @@ inline uint64_t hash_2(uint64_t a, uint64_t b, uint64_t seed) noexcept {
     return h;
 }
 
-inline uint64_t hash_3(uint64_t a, uint64_t b, uint64_t c, uint64_t seed) noexcept {
+inline uint64_t hash_3(uint64_t a, uint64_t b, uint64_t c, uint64_t seed = 0x12345678ULL) noexcept {
     uint64_t h = (a ^ (b << 20) ^ (c << 40)) ^ seed;
     h ^= h >> 33;
     h *= 0xff51afd7ed558ccdULL;
@@ -38,86 +42,81 @@ struct empty_filter {
     inline bool contains2(uint64_t, uint64_t) const noexcept { return true; }
     inline bool contains3(uint64_t, uint64_t, uint64_t) const noexcept { return true; }
     std::size_t size_bytes() const noexcept { return 0; }
+    bool empty() const noexcept { return true; }
+    void build_from_keys(std::vector<uint64_t>&) {}
 };
 
 } // namespace detail
 
-// Compact, high-throughput 3-hash membership filter with power-of-2 bit masking
+// Compact, high-performance Binary Fuse Filter (binfuse) wrapper
+template <class BinfuseFilter = binfuse::filter8>
 class membership_filter {
+  public:
+    using filter_backend_type = BinfuseFilter;
+
   private:
-    std::vector<uint64_t> m_bits;
-    uint64_t m_mask = 0;
+    std::unique_ptr<BinfuseFilter> m_filter;
 
   public:
     membership_filter() = default;
+    membership_filter(membership_filter&&) noexcept = default;
+    membership_filter& operator=(membership_filter&&) noexcept = default;
+    membership_filter(const membership_filter&) = delete;
+    membership_filter& operator=(const membership_filter&) = delete;
+    ~membership_filter() = default;
 
-    explicit membership_filter(std::size_t expected_elements, double bits_per_element = 10.0) {
-        init(expected_elements, bits_per_element);
-    }
-
-    void init(std::size_t expected_elements, double bits_per_element = 10.0) {
-        if (expected_elements == 0) {
-            m_bits.clear();
-            m_mask = 0;
-            return;
-        }
-        std::size_t target_bits = static_cast<std::size_t>(expected_elements * bits_per_element);
-        std::size_t num_bits = 64;
-        while (num_bits < target_bits) {
-            num_bits <<= 1;
-        }
-        m_mask = num_bits - 1;
-        m_bits.assign(num_bits / 64, 0);
-    }
-
-    void insert2(uint64_t a, uint64_t b) noexcept {
-        if (m_bits.empty()) return;
-        const uint64_t h1 = detail::hash_2(a, b, 0x12345678ULL) & m_mask;
-        const uint64_t h2 = detail::hash_2(a, b, 0x87654321ULL) & m_mask;
-        const uint64_t h3 = detail::hash_2(a, b, 0xdeadbeefULL) & m_mask;
-        m_bits[h1 >> 6] |= (1ULL << (h1 & 63));
-        m_bits[h2 >> 6] |= (1ULL << (h2 & 63));
-        m_bits[h3 >> 6] |= (1ULL << (h3 & 63));
+    inline bool empty() const noexcept {
+        return !m_filter || !m_filter->is_populated();
     }
 
     inline bool contains2(uint64_t a, uint64_t b) const noexcept {
-        if (m_bits.empty()) return true;
-        const uint64_t h1 = detail::hash_2(a, b, 0x12345678ULL) & m_mask;
-        if ((m_bits[h1 >> 6] & (1ULL << (h1 & 63))) == 0) return false;
-        const uint64_t h2 = detail::hash_2(a, b, 0x87654321ULL) & m_mask;
-        if ((m_bits[h2 >> 6] & (1ULL << (h2 & 63))) == 0) return false;
-        const uint64_t h3 = detail::hash_2(a, b, 0xdeadbeefULL) & m_mask;
-        return (m_bits[h3 >> 6] & (1ULL << (h3 & 63))) != 0;
-    }
-
-    void insert3(uint64_t a, uint64_t b, uint64_t c) noexcept {
-        if (m_bits.empty()) return;
-        const uint64_t h1 = detail::hash_3(a, b, c, 0x12345678ULL) & m_mask;
-        const uint64_t h2 = detail::hash_3(a, b, c, 0x87654321ULL) & m_mask;
-        const uint64_t h3 = detail::hash_3(a, b, c, 0xdeadbeefULL) & m_mask;
-        m_bits[h1 >> 6] |= (1ULL << (h1 & 63));
-        m_bits[h2 >> 6] |= (1ULL << (h2 & 63));
-        m_bits[h3 >> 6] |= (1ULL << (h3 & 63));
+        if (empty()) return true;
+        const uint64_t key = detail::hash_2(a, b);
+        return m_filter->contains(key);
     }
 
     inline bool contains3(uint64_t a, uint64_t b, uint64_t c) const noexcept {
-        if (m_bits.empty()) return true;
-        const uint64_t h1 = detail::hash_3(a, b, c, 0x12345678ULL) & m_mask;
-        if ((m_bits[h1 >> 6] & (1ULL << (h1 & 63))) == 0) return false;
-        const uint64_t h2 = detail::hash_3(a, b, c, 0x87654321ULL) & m_mask;
-        if ((m_bits[h2 >> 6] & (1ULL << (h2 & 63))) == 0) return false;
-        const uint64_t h3 = detail::hash_3(a, b, c, 0xdeadbeefULL) & m_mask;
-        return (m_bits[h3 >> 6] & (1ULL << (h3 & 63))) != 0;
+        if (empty()) return true;
+        const uint64_t key = detail::hash_3(a, b, c);
+        return m_filter->contains(key);
+    }
+
+    void build_from_keys(std::vector<uint64_t>& keys) {
+        if (keys.empty()) {
+            m_filter.reset();
+            return;
+        }
+        std::sort(keys.begin(), keys.end());
+        keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+        m_filter = std::make_unique<BinfuseFilter>(keys);
+    }
+
+    void build_pairs(const std::vector<std::pair<uint64_t, uint64_t>>& pairs) {
+        std::vector<uint64_t> keys;
+        keys.reserve(pairs.size());
+        for (const auto& [a, b] : pairs) {
+            keys.push_back(detail::hash_2(a, b));
+        }
+        build_from_keys(keys);
+    }
+
+    void build_triples(const std::vector<std::array<uint64_t, 3>>& triples) {
+        std::vector<uint64_t> keys;
+        keys.reserve(triples.size());
+        for (const auto& [a, b, c] : triples) {
+            keys.push_back(detail::hash_3(a, b, c));
+        }
+        build_from_keys(keys);
     }
 
     std::size_t size_bytes() const noexcept {
-        return m_bits.size() * sizeof(uint64_t);
-    }
-
-    bool empty() const noexcept {
-        return m_bits.empty();
+        if (empty()) return 0;
+        return m_filter->serialization_bytes();
     }
 };
+
+using membership_filter8  = membership_filter<binfuse::filter8>;
+using membership_filter16 = membership_filter<binfuse::filter16>;
 
 // Filter configuration policy specifying which projection orders to instantiate
 template <bool HasSP = true, bool HasPO = true, bool HasSO = false, bool HasSPO = false>
@@ -179,10 +178,10 @@ class filtered_index : public Index {
     using config_type = Config;
 
   private:
-    using sp_type  = std::conditional_t<Config::has_sp,  membership_filter, detail::empty_filter>;
-    using po_type  = std::conditional_t<Config::has_po,  membership_filter, detail::empty_filter>;
-    using so_type  = std::conditional_t<Config::has_so,  membership_filter, detail::empty_filter>;
-    using spo_type = std::conditional_t<Config::has_spo, membership_filter, detail::empty_filter>;
+    using sp_type  = std::conditional_t<Config::has_sp,  membership_filter8, detail::empty_filter>;
+    using po_type  = std::conditional_t<Config::has_po,  membership_filter8, detail::empty_filter>;
+    using so_type  = std::conditional_t<Config::has_so,  membership_filter8, detail::empty_filter>;
+    using spo_type = std::conditional_t<Config::has_spo, membership_filter8, detail::empty_filter>;
 
     sp_type  m_filter_sp;
     po_type  m_filter_po;
@@ -204,35 +203,43 @@ class filtered_index : public Index {
 
     void build_filters(const std::vector<cgd::rdf::triple>& triples) {
         if constexpr (Config::has_sp) {
-            m_filter_sp.init(triples.size());
+            std::vector<uint64_t> keys;
+            keys.reserve(triples.size());
             for (const auto& t : triples) {
-                m_filter_sp.insert2(t[0], t[1]);
+                keys.push_back(detail::hash_2(t[0], t[1]));
             }
+            m_filter_sp.build_from_keys(keys);
         }
         if constexpr (Config::has_po) {
-            m_filter_po.init(triples.size());
+            std::vector<uint64_t> keys;
+            keys.reserve(triples.size());
             for (const auto& t : triples) {
-                m_filter_po.insert2(t[1], t[2]);
+                keys.push_back(detail::hash_2(t[1], t[2]));
             }
+            m_filter_po.build_from_keys(keys);
         }
         if constexpr (Config::has_so) {
-            m_filter_so.init(triples.size());
+            std::vector<uint64_t> keys;
+            keys.reserve(triples.size());
             for (const auto& t : triples) {
-                m_filter_so.insert2(t[0], t[2]);
+                keys.push_back(detail::hash_2(t[0], t[2]));
             }
+            m_filter_so.build_from_keys(keys);
         }
         if constexpr (Config::has_spo) {
-            m_filter_spo.init(triples.size());
+            std::vector<uint64_t> keys;
+            keys.reserve(triples.size());
             for (const auto& t : triples) {
-                m_filter_spo.insert3(t[0], t[1], t[2]);
+                keys.push_back(detail::hash_3(t[0], t[1], t[2]));
             }
+            m_filter_spo.build_from_keys(keys);
         }
     }
 
-    const auto& filter_sp()  const noexcept { return m_filter_sp; }
-    const auto& filter_po()  const noexcept { return m_filter_po; }
-    const auto& filter_so()  const noexcept { return m_filter_so; }
-    const auto& filter_spo() const noexcept { return m_filter_spo; }
+    const sp_type&  filter_sp()  const noexcept { return m_filter_sp; }
+    const po_type&  filter_po()  const noexcept { return m_filter_po; }
+    const so_type&  filter_so()  const noexcept { return m_filter_so; }
+    const spo_type& filter_spo() const noexcept { return m_filter_spo; }
 
     std::size_t filter_footprint_bytes() const noexcept {
         return m_filter_sp.size_bytes() + m_filter_po.size_bytes() +

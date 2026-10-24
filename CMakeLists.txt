@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 3.20)
 
 set(CMAKE_OSX_ARCHITECTURES x86_64)
 
-project(compact-graph-dbs LANGUAGES CXX)
+project(compact-graph-dbs LANGUAGES CXX C)
+include(GNUInstallDirs)
+set(CMAKE_INSTALL_INCLUDEDIR "include" CACHE STRING "" FORCE)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)
@@ -94,6 +96,13 @@ set(ABSL_BUILD_TESTING OFF CACHE BOOL "Do not build bundled Abseil tests" FORCE)
 set(ABSL_PROPAGATE_CXX_STD ON CACHE BOOL "Use the parent project's C++ standard for Abseil" FORCE)
 add_subdirectory(external/abseil-cpp EXCLUDE_FROM_ALL)
 
+set(SAVED_BUILD_TESTING ${BUILD_TESTING})
+set(BUILD_TESTING OFF)
+set(BINFUSE_TEST OFF CACHE BOOL "" FORCE)
+set(BINFUSE_BENCH OFF CACHE BOOL "" FORCE)
+add_subdirectory(external/binfuse EXCLUDE_FROM_ALL)
+set(BUILD_TESTING ${SAVED_BUILD_TESTING})
+
 if(BUILD_TESTING)
     set(CATCH_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
     set(CATCH_INSTALL_EXTRAS OFF CACHE BOOL "" FORCE)
@@ -105,11 +114,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_library(compact_graph_dbs_core INTERFACE)
 add_library(compact_graph_dbs::core ALIAS compact_graph_dbs_core)
-target_compile_features(compact_graph_dbs_core INTERFACE cxx_std_17)
+target_compile_features(compact_graph_dbs_core INTERFACE cxx_std_20)
 target_include_directories(compact_graph_dbs_core INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)
-target_link_libraries(compact_graph_dbs_core INTERFACE sdsl)
+target_link_libraries(compact_graph_dbs_core INTERFACE sdsl binfuse)
 
 add_library(compact_graph_dbs_ltj INTERFACE)
 add_library(compact_graph_dbs::ltj ALIAS compact_graph_dbs_ltj)

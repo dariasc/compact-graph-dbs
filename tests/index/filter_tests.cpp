@@ -32,23 +32,25 @@ TEST_CASE("membership_filter correctly identifies inserted pairs and triples", "
     REQUIRE(filter.contains2(1, 2)); // Uninitialized filter passes all
     REQUIRE(filter.contains3(1, 2, 3));
 
-    filter.init(100);
+    // Build pairs
+    filter.build_pairs({{10, 20}, {30, 40}, {50, 60}});
     REQUIRE_FALSE(filter.empty());
     REQUIRE(filter.size_bytes() > 0);
 
-    // Initial state: negatives
-    REQUIRE_FALSE(filter.contains2(10, 20));
-    REQUIRE_FALSE(filter.contains3(10, 20, 30));
-
-    // Insert pair
-    filter.insert2(10, 20);
     REQUIRE(filter.contains2(10, 20));
+    REQUIRE(filter.contains2(30, 40));
+    REQUIRE(filter.contains2(50, 60));
     REQUIRE_FALSE(filter.contains2(20, 10)); // Direction sensitive
+    REQUIRE_FALSE(filter.contains2(100, 200));
 
-    // Insert triple
-    filter.insert3(10, 20, 30);
-    REQUIRE(filter.contains3(10, 20, 30));
-    REQUIRE_FALSE(filter.contains3(30, 20, 10));
+    // Build triples
+    cgd::membership_filter triple_filter;
+    triple_filter.build_triples({{{10, 20, 30}}, {{40, 50, 60}}});
+    REQUIRE_FALSE(triple_filter.empty());
+    REQUIRE(triple_filter.contains3(10, 20, 30));
+    REQUIRE(triple_filter.contains3(40, 50, 60));
+    REQUIRE_FALSE(triple_filter.contains3(30, 20, 10));
+    REQUIRE_FALSE(triple_filter.contains3(99, 99, 99));
 }
 
 TEST_CASE("filter compile-time traits detect presence and absence of filters", "[index][filter][traits]") {
