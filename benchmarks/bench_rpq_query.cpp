@@ -235,6 +235,7 @@ int dispatch(const std::string& index_path, const std::string& query_path, const
 } // namespace
 
 int main(int argc, char** argv) {
+    std::cout.setf(std::ios::unitbuf);
     std::vector<std::string> positional;
     filter_options filters;
 

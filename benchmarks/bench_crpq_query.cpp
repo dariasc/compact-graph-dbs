@@ -181,7 +181,7 @@ int execute_queries(Index& index, const std::string& index_path, const std::stri
     while (crpq_query_driver::read_next_query(input, nodes, predicates, query_number, parsed)) {
         if (parsed.skip_flag) {
             std::cerr << query_path << ':' << query_number << ": " << parsed.error << '\n';
-            std::cout << query_number << ";0;0\n";
+            std::cout << query_number << ";0;0" << std::endl;
             continue;
         }
 
@@ -193,10 +193,10 @@ int execute_queries(Index& index, const std::string& index_path, const std::stri
             algorithm.join(results, limit, timeout);
             const auto stop = std::chrono::high_resolution_clock::now();
             const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-            std::cout << query_number << ';' << results.size() << ';' << elapsed << '\n';
+            std::cout << query_number << ';' << results.size() << ';' << elapsed << std::endl;
         } catch (const std::exception& error) {
             std::cerr << query_path << ':' << query_number << ": " << error.what() << '\n';
-            std::cout << query_number << ";0;0\n";
+            std::cout << query_number << ";0;0" << std::endl;
         }
     }
     return 0;
@@ -273,6 +273,7 @@ int dispatch(const std::string& index_path, const std::string& query_path, const
 } // namespace
 
 int main(int argc, char** argv) {
+    std::cout.setf(std::ios::unitbuf);
     std::vector<std::string> positional;
     filter_options filters;
 
