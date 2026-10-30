@@ -44,6 +44,11 @@ template <class Iterator> class triple_cursor {
         return m_iterator.seek_all(variable);
     }
 
+    template <class Func>
+    void for_each_candidate(var_type variable, Func&& func) {
+        m_iterator.for_each_candidate(variable, std::forward<Func>(func));
+    }
+
     value_type leap(var_type variable) {
         return m_iterator.leap(variable);
     }
@@ -88,7 +93,7 @@ template <class Iterator> class triple_cursor {
         return first ? m_iterator.leap(variable) : m_iterator.leap(variable, previous + 1);
     }
 
-    bool supports(var_type variable, value_type candidate, cgd::query::execution_context&) {
+    bool filter_rejects(var_type variable, value_type candidate) const {
         if constexpr (has_spo_filter_v<index_type> || has_sp_filter_v<index_type> ||
                       has_po_filter_v<index_type> || has_so_filter_v<index_type>) {
             const uint64_t s = m_pattern->term_s.is_variable ? (static_cast<var_type>(m_pattern->term_s.value) == variable ? candidate : m_bound_s) : m_pattern->term_s.value;
@@ -97,32 +102,44 @@ template <class Iterator> class triple_cursor {
 
             if constexpr (has_spo_filter_v<index_type>) {
                 if (s != 0 && p != 0 && o != 0) {
-                    if (!m_index->filter_spo().contains3(s, p, o)) {
-                        return false;
+                    if (!m_index->filter_spo().empty() && m_index->filter_spo().is_predicate_covered(p) &&
+                        !m_index->filter_spo().contains3(s, p, o)) {
+                        return true;
                     }
                 }
             }
             if constexpr (has_sp_filter_v<index_type>) {
                 if (s != 0 && p != 0) {
-                    if (!m_index->filter_sp().contains2(s, p)) {
-                        return false;
+                    if (!m_index->filter_sp().empty() && m_index->filter_sp().is_predicate_covered(p) &&
+                        !m_index->filter_sp().contains2(s, p)) {
+                        return true;
                     }
                 }
             }
             if constexpr (has_po_filter_v<index_type>) {
                 if (p != 0 && o != 0) {
-                    if (!m_index->filter_po().contains2(p, o)) {
-                        return false;
+                    if (!m_index->filter_po().empty() && m_index->filter_po().is_predicate_covered(p) &&
+                        !m_index->filter_po().contains2(p, o)) {
+                        return true;
                     }
                 }
             }
             if constexpr (has_so_filter_v<index_type>) {
                 if (s != 0 && o != 0) {
-                    if (!m_index->filter_so().contains2(s, o)) {
-                        return false;
+                    if (!m_index->filter_so().empty() &&
+                        (p == 0 || m_index->filter_so().is_predicate_covered(p)) &&
+                        !m_index->filter_so().contains2(s, o)) {
+                        return true;
                     }
                 }
             }
+        }
+        return false;
+    }
+
+    bool supports(var_type variable, value_type candidate, cgd::query::execution_context&) {
+        if (filter_rejects(variable, candidate)) {
+            return false;
         }
         const bool supported = m_iterator.leap(variable, candidate) == candidate;
         m_iterator.leap_done();
@@ -135,6 +152,46 @@ template <class Iterator> class triple_cursor {
 
     bool valid(cgd::query::execution_context&) {
         return !m_iterator.is_empty();
+    }
+
+    bool has_active_filter(var_type variable) const {
+        if constexpr (has_spo_filter_v<index_type> || has_sp_filter_v<index_type> ||
+                      has_po_filter_v<index_type> || has_so_filter_v<index_type>) {
+            const uint64_t s = m_pattern->term_s.is_variable ? (static_cast<var_type>(m_pattern->term_s.value) == variable ? 1 : m_bound_s) : m_pattern->term_s.value;
+            const uint64_t p = m_pattern->term_p.is_variable ? (static_cast<var_type>(m_pattern->term_p.value) == variable ? 1 : m_bound_p) : m_pattern->term_p.value;
+            const uint64_t o = m_pattern->term_o.is_variable ? (static_cast<var_type>(m_pattern->term_o.value) == variable ? 1 : m_bound_o) : m_pattern->term_o.value;
+
+            if constexpr (has_spo_filter_v<index_type>) {
+                if (s != 0 && p != 0 && o != 0) {
+                    if (!m_index->filter_spo().empty() && m_index->filter_spo().is_predicate_covered(p)) {
+                        return true;
+                    }
+                }
+            }
+            if constexpr (has_sp_filter_v<index_type>) {
+                if (s != 0 && p != 0) {
+                    if (!m_index->filter_sp().empty() && m_index->filter_sp().is_predicate_covered(p)) {
+                        return true;
+                    }
+                }
+            }
+            if constexpr (has_po_filter_v<index_type>) {
+                if (p != 0 && o != 0) {
+                    if (!m_index->filter_po().empty() && m_index->filter_po().is_predicate_covered(p)) {
+                        return true;
+                    }
+                }
+            }
+            if constexpr (has_so_filter_v<index_type>) {
+                if (s != 0 && o != 0) {
+                    if (!m_index->filter_so().empty() &&
+                        (p == 0 || m_index->filter_so().is_predicate_covered(p))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     bool is_leap_preferred(var_type) const {

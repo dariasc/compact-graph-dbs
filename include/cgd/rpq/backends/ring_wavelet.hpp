@@ -64,8 +64,8 @@ template <class Index> struct ring_wavelet_access;
 template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::index<bwt_so_t, bwt_p_t>> {
     using index_type = cgd::ring::index<bwt_so_t, bwt_p_t>;
 
-    template <class ActivePredicates, class TargetAllow, class Emit>
-    static void selective_outgoing(const index_type& index, uint64_t subject,
+    template <class ActualIndex = index_type, class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_outgoing(const ActualIndex& index, uint64_t subject,
                                    const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
         if (subject == 0 || subject > index.max_s() || active_predicates.empty()) {
             return;
@@ -74,7 +74,7 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
             if (active.predicate == 0 || active.predicate > index.max_p()) {
                 continue;
             }
-            if constexpr (has_sp_filter_v<index_type>) {
+            if constexpr (has_sp_filter_v<ActualIndex>) {
                 if (!index.filter_sp().contains2(subject, active.predicate)) {
                     continue;
                 }
@@ -92,8 +92,8 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
         }
     }
 
-    template <class ActivePredicates, class TargetAllow, class Emit>
-    static void selective_incoming(const index_type& index, uint64_t object,
+    template <class ActualIndex = index_type, class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_incoming(const ActualIndex& index, uint64_t object,
                                    const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
         if (object == 0 || object > index.max_o() || active_predicates.empty()) {
             return;
@@ -107,7 +107,7 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
             if (active.predicate == 0 || active.predicate > index.max_p()) {
                 continue;
             }
-            if constexpr (has_po_filter_v<index_type>) {
+            if constexpr (has_po_filter_v<ActualIndex>) {
                 if (!index.filter_po().contains2(active.predicate, object)) {
                     continue;
                 }
@@ -139,8 +139,8 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
 template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_index<bwt_t>> {
     using index_type = cgd::ring::unidirectional_index<bwt_t>;
 
-    template <class ActivePredicates, class TargetAllow, class Emit>
-    static void selective_outgoing(const index_type& index, uint64_t subject,
+    template <class ActualIndex = index_type, class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_outgoing(const ActualIndex& index, uint64_t subject,
                                    const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
         if (subject == 0 || subject > index.max_s() || active_predicates.empty()) {
             return;
@@ -154,7 +154,7 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
             if (active.predicate == 0 || active.predicate > index.max_p()) {
                 continue;
             }
-            if constexpr (has_sp_filter_v<index_type>) {
+            if constexpr (has_sp_filter_v<ActualIndex>) {
                 if (!index.filter_sp().contains2(subject, active.predicate)) {
                     continue;
                 }
@@ -174,8 +174,8 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
         }
     }
 
-    template <class ActivePredicates, class TargetAllow, class Emit>
-    static void selective_incoming(const index_type& index, uint64_t object,
+    template <class ActualIndex = index_type, class ActivePredicates, class TargetAllow, class Emit>
+    static void selective_incoming(const ActualIndex& index, uint64_t object,
                                    const ActivePredicates& active_predicates, TargetAllow&& target_allow, Emit&& emit) {
         if (object == 0 || object > index.max_o() || active_predicates.empty()) {
             return;
@@ -189,7 +189,7 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
             if (active.predicate == 0 || active.predicate > index.max_p()) {
                 continue;
             }
-            if constexpr (has_po_filter_v<index_type>) {
+            if constexpr (has_po_filter_v<ActualIndex>) {
                 if (!index.filter_po().contains2(active.predicate, object)) {
                     continue;
                 }

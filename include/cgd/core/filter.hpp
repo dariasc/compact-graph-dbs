@@ -5,7 +5,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <memory>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -33,9 +35,13 @@ inline uint64_t hash_triple(uint64_t s, uint64_t p, uint64_t o) noexcept {
 struct empty_filter {
     inline bool contains2(uint64_t, uint64_t) const noexcept { return true; }
     inline bool contains3(uint64_t, uint64_t, uint64_t) const noexcept { return true; }
+    inline bool is_predicate_covered(uint64_t) const noexcept { return false; }
     std::size_t size_bytes() const noexcept { return 0; }
     bool empty() const noexcept { return true; }
     void build_from_keys(std::vector<uint64_t>&) {}
+    bool save(const std::string&) const { return true; }
+    bool load(const std::string&) { return true; }
+    void set_covered_predicates(const std::vector<uint64_t>&) {}
 };
 
 } // namespace detail
@@ -48,14 +54,42 @@ class membership_filter {
 
   private:
     std::unique_ptr<BinfuseFilter> m_filter;
+    std::vector<char> m_buffer;
+    std::vector<bool> m_covered_pids;
 
   public:
     membership_filter() = default;
-    membership_filter(membership_filter&&) noexcept = default;
-    membership_filter& operator=(membership_filter&&) noexcept = default;
+    membership_filter(membership_filter&& o) noexcept
+        : m_filter(std::move(o.m_filter)), m_buffer(std::move(o.m_buffer)),
+          m_covered_pids(std::move(o.m_covered_pids)) {}
+    membership_filter& operator=(membership_filter&& o) noexcept {
+        if (this != &o) {
+            m_filter = std::move(o.m_filter);
+            m_buffer = std::move(o.m_buffer);
+            m_covered_pids = std::move(o.m_covered_pids);
+        }
+        return *this;
+    }
     membership_filter(const membership_filter&) = delete;
     membership_filter& operator=(const membership_filter&) = delete;
     ~membership_filter() = default;
+
+    void set_covered_predicates(const std::vector<uint64_t>& pids) {
+        if (pids.empty()) {
+            m_covered_pids.clear();
+            return;
+        }
+        uint64_t max_pid = *std::max_element(pids.begin(), pids.end());
+        m_covered_pids.assign(max_pid + 1, false);
+        for (uint64_t p : pids) {
+            m_covered_pids[p] = true;
+        }
+    }
+
+    inline bool is_predicate_covered(uint64_t pid) const noexcept {
+        if (m_covered_pids.empty()) return true;
+        return pid < m_covered_pids.size() && m_covered_pids[pid];
+    }
 
     inline bool empty() const noexcept {
         return !m_filter || !m_filter->is_populated();
@@ -76,11 +110,45 @@ class membership_filter {
     void build_from_keys(std::vector<uint64_t>& keys) {
         if (keys.empty()) {
             m_filter.reset();
+            m_buffer.clear();
             return;
         }
         std::sort(keys.begin(), keys.end());
         keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
         m_filter = std::make_unique<BinfuseFilter>(keys);
+    }
+
+    bool save(const std::string& path) const {
+        std::ofstream out(path, std::ios::binary);
+        if (!out) return false;
+        if (empty()) {
+            uint64_t zero = 0;
+            out.write(reinterpret_cast<const char*>(&zero), sizeof(zero));
+            return true;
+        }
+        uint64_t bytes = m_filter->serialization_bytes();
+        out.write(reinterpret_cast<const char*>(&bytes), sizeof(bytes));
+        std::vector<char> buf(bytes);
+        m_filter->serialize(buf.data());
+        out.write(buf.data(), bytes);
+        return true;
+    }
+
+    bool load(const std::string& path) {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return false;
+        uint64_t bytes = 0;
+        in.read(reinterpret_cast<char*>(&bytes), sizeof(bytes));
+        if (bytes == 0) {
+            m_filter.reset();
+            m_buffer.clear();
+            return true;
+        }
+        m_buffer.resize(bytes);
+        in.read(m_buffer.data(), bytes);
+        m_filter = std::make_unique<BinfuseFilter>();
+        m_filter->deserialize(m_buffer.data());
+        return true;
     }
 
     template <typename PairContainer>
@@ -191,6 +259,12 @@ class filtered_index : public Index {
     spo_type m_filter_spo;
 
   public:
+    filtered_index() = default;
+    filtered_index(filtered_index&&) noexcept = default;
+    filtered_index& operator=(filtered_index&&) noexcept = default;
+
+    explicit filtered_index(Index&& base) : Index(std::move(base)) {}
+
     template <class... Args>
     explicit filtered_index(std::vector<cgd::rdf::triple>& triples, Args&&... args)
         : Index(triples, std::forward<Args>(args)...) {
@@ -242,6 +316,18 @@ class filtered_index : public Index {
     const po_type&  filter_po()  const noexcept { return m_filter_po; }
     const so_type&  filter_so()  const noexcept { return m_filter_so; }
     const spo_type& filter_spo() const noexcept { return m_filter_spo; }
+
+    sp_type&  filter_sp()  noexcept { return m_filter_sp; }
+    po_type&  filter_po()  noexcept { return m_filter_po; }
+    so_type&  filter_so()  noexcept { return m_filter_so; }
+    spo_type& filter_spo() noexcept { return m_filter_spo; }
+
+    void set_covered_predicates(const std::vector<uint64_t>& pids) {
+        if constexpr (Config::has_sp)  m_filter_sp.set_covered_predicates(pids);
+        if constexpr (Config::has_po)  m_filter_po.set_covered_predicates(pids);
+        if constexpr (Config::has_so)  m_filter_so.set_covered_predicates(pids);
+        if constexpr (Config::has_spo) m_filter_spo.set_covered_predicates(pids);
+    }
 
     std::size_t filter_footprint_bytes() const noexcept {
         return m_filter_sp.size_bytes() + m_filter_po.size_bytes() +

@@ -198,8 +198,15 @@ class bwt {
         return m_L.range_next_value(x, l, r);
     }
 
-    std::vector<uint64_t> values_in_range(uint64_t pos_min, uint64_t pos_max) {
-        return m_L.all_values_in_range(pos_min, pos_max);
+    std::vector<uint64_t> values_in_range(uint64_t pos_min, uint64_t pos_max) const {
+        std::vector<uint64_t> res;
+        if (pos_min <= pos_max) {
+            res.reserve(pos_max - pos_min + 1);
+            for (uint64_t k = pos_min; k <= pos_max; ++k) {
+                res.push_back(m_L[k]);
+            }
+        }
+        return res;
     }
 
     // Backward search for a pattern of length one.
@@ -223,11 +230,11 @@ class bwt {
         return {m_L.rank(c + I.first, S), m_L.rank(c + I.second, S)};
     }
 
-    inline std::pair<uint64_t, uint64_t> inverse_select(uint64_t pos) {
+    inline std::pair<uint64_t, uint64_t> inverse_select(uint64_t pos) const {
         return m_L.inverse_select(pos);
     }
 
-    inline uint64_t operator[](uint64_t i) {
+    inline uint64_t operator[](uint64_t i) const {
         return m_L[i];
     }
 
