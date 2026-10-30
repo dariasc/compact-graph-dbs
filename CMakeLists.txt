@@ -191,14 +191,6 @@ if(BUILD_BENCHMARKS)
     target_link_libraries(bench_rpq_query PRIVATE compact_graph_dbs_rpq)
     add_compact_graph_dbs_bench_executable(bench_crpq_query benchmarks/bench_crpq_query.cpp)
     target_link_libraries(bench_crpq_query PRIVATE compact_graph_dbs_crpq)
-    add_compact_graph_dbs_bench_executable(bench_wdbench_paths benchmarks/bench_wdbench_paths.cpp)
-    target_link_libraries(bench_wdbench_paths PRIVATE compact_graph_dbs_rpq)
-    add_compact_graph_dbs_bench_executable(build_paths_filters benchmarks/build_paths_filters.cpp)
-    target_link_libraries(build_paths_filters PRIVATE compact_graph_dbs_rpq)
-    add_compact_graph_dbs_bench_executable(build_all_filters benchmarks/build_all_filters.cpp)
-    target_link_libraries(build_all_filters PRIVATE compact_graph_dbs_crpq)
-    add_compact_graph_dbs_bench_executable(bench_wdbench_bgp benchmarks/bench_wdbench_bgp.cpp)
-    target_link_libraries(bench_wdbench_bgp PRIVATE compact_graph_dbs_crpq)
 endif()
 
 if(BUILD_TOOLS)
@@ -208,4 +200,11 @@ if(BUILD_TOOLS)
         compact_graph_dbs_project_options
         absl::flat_hash_map)
     set_target_properties(nt_to_ids PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
+    add_executable(build_filters tools/build_filters.cpp)
+    target_link_libraries(build_filters PRIVATE
+        compact_graph_dbs_ring
+        compact_graph_dbs_core
+        compact_graph_dbs_project_options)
+    set_target_properties(build_filters PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 endif()

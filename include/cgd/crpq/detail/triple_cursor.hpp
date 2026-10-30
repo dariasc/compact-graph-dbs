@@ -46,7 +46,16 @@ template <class Iterator> class triple_cursor {
 
     template <class Func>
     void for_each_candidate(var_type variable, Func&& func) {
-        m_iterator.for_each_candidate(variable, std::forward<Func>(func));
+        if constexpr (requires { m_iterator.for_each_candidate(variable, func); }) {
+            m_iterator.for_each_candidate(variable, std::forward<Func>(func));
+        } else {
+            const auto candidates = m_iterator.seek_all(variable);
+            for (const auto candidate : candidates) {
+                if (!func(candidate)) {
+                    break;
+                }
+            }
+        }
     }
 
     value_type leap(var_type variable) {

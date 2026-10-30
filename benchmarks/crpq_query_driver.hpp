@@ -14,6 +14,8 @@
 #include <cgd/crpq/query.hpp>
 #include <cgd/rpq/automaton.hpp>
 
+#include "path_parser.hpp"
+
 namespace crpq_query_driver {
 
 using id_map_type = std::unordered_map<std::string, uint64_t>;
@@ -153,120 +155,8 @@ inline cgd::ltj::term_pattern parse_term(const std::string& token, const id_map_
     return {constant->second, false};
 }
 
-struct directed_expression {
-    std::string forward;
-    std::string inverse;
-};
-
-class path_parser {
-  private:
-    const std::string& m_input;
-    const id_map_type& m_predicate_ids;
-    predicate_map_type& m_predicates;
-    std::size_t m_position = 0;
-
-    void skip_whitespace() {
-        while (m_position < m_input.size() && std::isspace(static_cast<unsigned char>(m_input[m_position]))) {
-            ++m_position;
-        }
-    }
-
-    bool consume(char expected) {
-        skip_whitespace();
-        if (m_position < m_input.size() && m_input[m_position] == expected) {
-            ++m_position;
-            return true;
-        }
-        return false;
-    }
-
-    directed_expression parse_label() {
-        skip_whitespace();
-        if (m_position >= m_input.size() || m_input[m_position] != '<') {
-            throw std::invalid_argument("expected an IRI in property path");
-        }
-        const auto close = m_input.find('>', m_position + 1);
-        if (close == std::string::npos) {
-            throw std::invalid_argument("unterminated predicate IRI");
-        }
-        const auto token = m_input.substr(m_position, close - m_position + 1);
-        m_position = close + 1;
-
-        const auto predicate = m_predicate_ids.find(token);
-        if (predicate == m_predicate_ids.end()) {
-            throw std::invalid_argument("unknown predicate: " + token);
-        }
-        m_predicates[token] = predicate->second;
-        return {token, "<%" + token.substr(1)};
-    }
-
-    directed_expression parse_primary() {
-        if (consume('(')) {
-            auto expression = parse_alternative();
-            if (!consume(')')) {
-                throw std::invalid_argument("unclosed property-path parenthesis");
-            }
-            return expression;
-        }
-        return parse_label();
-    }
-
-    directed_expression parse_unary() {
-        bool inverse = false;
-        while (consume('^')) {
-            inverse = !inverse;
-        }
-
-        auto expression = parse_primary();
-        if (inverse) {
-            std::swap(expression.forward, expression.inverse);
-        }
-        while (true) {
-            skip_whitespace();
-            if (m_position >= m_input.size() ||
-                (m_input[m_position] != '*' && m_input[m_position] != '+' && m_input[m_position] != '?')) {
-                break;
-            }
-            const auto closure = m_input[m_position++];
-            expression.forward = '(' + expression.forward + ')' + closure;
-            expression.inverse = '(' + expression.inverse + ')' + closure;
-        }
-        return expression;
-    }
-
-    directed_expression parse_sequence() {
-        auto expression = parse_unary();
-        while (consume('/')) {
-            auto right = parse_unary();
-            expression.forward = '(' + expression.forward + right.forward + ')';
-            expression.inverse = '(' + right.inverse + expression.inverse + ')';
-        }
-        return expression;
-    }
-
-    directed_expression parse_alternative() {
-        auto expression = parse_sequence();
-        while (consume('|')) {
-            auto right = parse_sequence();
-            expression.forward = '(' + expression.forward + '|' + right.forward + ')';
-            expression.inverse = '(' + expression.inverse + '|' + right.inverse + ')';
-        }
-        return expression;
-    }
-
-  public:
-    path_parser(const std::string& input, const id_map_type& predicate_ids, predicate_map_type& predicates)
-        : m_input(input), m_predicate_ids(predicate_ids), m_predicates(predicates) {}
-
-    std::string parse() {
-        auto expression = parse_alternative();
-        skip_whitespace();
-        if (m_position != m_input.size()) {
-            throw std::invalid_argument("unexpected character in property path");
-        }
-        return expression.forward;
-    }
-};
+using directed_expression = cgd::benchmarks::directed_expression;
+using path_parser = cgd::benchmarks::path_parser<id_map_type, predicate_map_type>;
 
 } // namespace detail
 
