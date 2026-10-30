@@ -29,14 +29,11 @@ endfunction()
 
 add_compact_graph_dbs_test(compact-graph-dbs-index-tests
     index/index_tests.cpp
-    index/filter_tests.cpp
     ring/ring_descent_tests.cpp)
 target_include_directories(compact-graph-dbs-index-tests PRIVATE support)
 target_link_libraries(compact-graph-dbs-index-tests PRIVATE
     compact_graph_dbs_cltj
-    compact_graph_dbs_ring
-    compact_graph_dbs_rpq
-    compact_graph_dbs_crpq)
+    compact_graph_dbs_ring)
 
 add_compact_graph_dbs_test(compact-graph-dbs-ltj-tests
     ltj/join_tests.cpp)

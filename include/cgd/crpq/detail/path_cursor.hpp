@@ -232,15 +232,6 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         return candidates(variable, context);
     }
 
-    template <class Func>
-    void for_each_candidate(var_type variable, Func&& func) {
-        cgd::query::execution_context context;
-        const auto& values = candidates(variable, context);
-        for (const auto val : values) {
-            if (!func(val)) break;
-        }
-    }
-
     value_type leap(var_type variable) {
         cgd::query::execution_context context;
         const auto& values = candidates(variable, context);

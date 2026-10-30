@@ -25,10 +25,6 @@ template <class Index, class TripleIterator> class mixed_cursor {
         return std::visit(std::forward<Function>(function), m_cursor);
     }
 
-    template <class Function> decltype(auto) visit(Function&& function) const {
-        return std::visit(std::forward<Function>(function), m_cursor);
-    }
-
   public:
     mixed_cursor(const cgd::ltj::triple_pattern& pattern, Index& index)
         : m_cursor(std::in_place_type<triple_cursor_type>, pattern, index) {}
@@ -49,11 +45,6 @@ template <class Index, class TripleIterator> class mixed_cursor {
 
     auto seek_all(var_type variable) {
         return visit([&](auto& cursor) { return cursor.seek_all(variable); });
-    }
-
-    template <class Func>
-    void for_each_candidate(var_type variable, Func&& func) {
-        visit([&](auto& cursor) { cursor.for_each_candidate(variable, std::forward<Func>(func)); });
     }
 
     value_type leap(var_type variable) {
@@ -87,24 +78,6 @@ template <class Index, class TripleIterator> class mixed_cursor {
     value_type next_candidate(var_type variable, bool first, value_type previous,
                               cgd::query::execution_context& context) {
         return visit([&](auto& cursor) { return cursor.next_candidate(variable, first, previous, context); });
-    }
-
-    bool filter_rejects(var_type variable, value_type candidate) const {
-        return visit([&](const auto& cursor) {
-            if constexpr (requires { cursor.filter_rejects(variable, candidate); }) {
-                return cursor.filter_rejects(variable, candidate);
-            }
-            return false;
-        });
-    }
-
-    bool has_active_filter(var_type variable) const {
-        return visit([&](const auto& cursor) {
-            if constexpr (requires { cursor.has_active_filter(variable); }) {
-                return cursor.has_active_filter(variable);
-            }
-            return false;
-        });
     }
 
     bool supports(var_type variable, value_type candidate, cgd::query::execution_context& context) {

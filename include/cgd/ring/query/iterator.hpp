@@ -399,25 +399,6 @@ template <class ring_t, class var_t, class cons_t> class iterator {
         return {};
     }
 
-    template <class Func>
-    void for_each_candidate(var_type var, Func&& func) const {
-        const auto& I = m_intervals[2];
-        if (I.left() > I.right()) return;
-        if (is_variable_subject(var)) {
-            for (uint64_t k = I.left(); k <= I.right(); ++k) {
-                if (!func(m_ptr_ring->s_spo()[k])) break;
-            }
-        } else if (is_variable_predicate(var)) {
-            for (uint64_t k = I.left(); k <= I.right(); ++k) {
-                if (!func(m_ptr_ring->p_spo()[k])) break;
-            }
-        } else if (is_variable_object(var)) {
-            for (uint64_t k = I.left(); k <= I.right(); ++k) {
-                if (!func(m_ptr_ring->o_spo()[k])) break;
-            }
-        }
-    }
-
     value_type seek_last(var_type var) {
         sdsl::range_type range = {m_intervals[2].left(), m_intervals[2].right()};
         if (is_variable_predicate(var)) {

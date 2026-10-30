@@ -29,18 +29,6 @@ template <class Cursor> struct cursor_traits {
         return cursor.seek_all(variable);
     }
 
-    template <class Func>
-    static void for_each_candidate(cursor_type& cursor, var_type variable, Func&& func) {
-        if constexpr (requires { cursor.for_each_candidate(variable, func); }) {
-            cursor.for_each_candidate(variable, std::forward<Func>(func));
-        } else {
-            const auto candidates = cursor.seek_all(variable);
-            for (const auto candidate : candidates) {
-                if (!func(candidate)) break;
-            }
-        }
-    }
-
     static value_type seek(cursor_type& cursor, var_type variable) {
         return cursor.leap(variable);
     }
@@ -72,20 +60,6 @@ template <class Cursor> struct cursor_traits {
     static value_type next_candidate(cursor_type& cursor, var_type variable, bool first, value_type previous,
                                      cgd::query::execution_context& context) {
         return cursor.next_candidate(variable, first, previous, context);
-    }
-
-    static bool has_active_filter(cursor_type& cursor, var_type variable) {
-        if constexpr (requires { cursor.has_active_filter(variable); }) {
-            return cursor.has_active_filter(variable);
-        }
-        return false;
-    }
-
-    static bool filter_rejects(cursor_type& cursor, var_type variable, value_type candidate) {
-        if constexpr (requires { cursor.filter_rejects(variable, candidate); }) {
-            return cursor.filter_rejects(variable, candidate);
-        }
-        return false;
     }
 
     static bool supports(cursor_type& cursor, var_type variable, value_type candidate,
