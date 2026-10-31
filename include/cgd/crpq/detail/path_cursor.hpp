@@ -296,17 +296,23 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         return producer_cost(variable);
     }
 
-    uint64_t producer_cost(var_type) {
-        return bound_session() != nullptr ? 16 : std::numeric_limits<uint64_t>::max() / 4;
+    uint64_t producer_cost(var_type variable) {
+        const int slot = var_slot(variable);
+        if (slot < 0) {
+            return std::numeric_limits<uint64_t>::max() / 4;
+        }
+        const auto& other_term = (slot == 0 ? m_object : m_subject);
+        if (!is_bound(other_term)) {
+            return std::numeric_limits<uint64_t>::max() / 4;
+        }
+        cgd::query::execution_context context;
+        return std::max<uint64_t>(1, candidates(variable, context).size());
     }
 
     value_type next_candidate(var_type variable, bool first, value_type, cgd::query::execution_context& context) {
         const int slot = var_slot(variable);
         if (first && slot >= 0) {
             m_endpoints[slot].position = 0;
-        }
-        if (auto* session = bound_session()) {
-            return session->next(context);
         }
         if (slot < 0) {
             return 0;
@@ -339,9 +345,19 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         }
 
         if (subject_bound && matches(m_object, variable)) {
+            const int slot = var_slot(m_object.value);
+            if (slot >= 0 && m_endpoints[slot].has_candidates) {
+                const auto& values = m_endpoints[slot].candidates;
+                return std::binary_search(values.begin(), values.end(), candidate);
+            }
             return bound_session()->contains(candidate, context);
         }
         if (object_bound && matches(m_subject, variable)) {
+            const int slot = var_slot(m_subject.value);
+            if (slot >= 0 && m_endpoints[slot].has_candidates) {
+                const auto& values = m_endpoints[slot].candidates;
+                return std::binary_search(values.begin(), values.end(), candidate);
+            }
             return bound_session()->contains(candidate, context);
         }
         if (!subject_bound && !object_bound) {
@@ -365,8 +381,13 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         m_prepared_session.reset();
     }
 
-    bool is_leap_preferred(var_type) const {
-        return false;
+    bool is_leap_preferred(var_type variable) const {
+        const int slot = var_slot(variable);
+        if (slot < 0) {
+            return false;
+        }
+        const auto& other_term = (slot == 0 ? m_object : m_subject);
+        return is_bound(other_term);
     }
 };
 

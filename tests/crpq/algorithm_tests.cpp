@@ -529,3 +529,48 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
         REQUIRE(bidi_results.tuples.size() == uni_results.tuples.size());
     }
 }
+
+TEST_CASE("anchored path producer inversion prioritizes selective path over large triple", "[crpq][join][path]") {
+    std::vector<cgd::rdf::triple> data;
+    for (uint64_t i = 1; i <= 100; ++i) {
+        data.push_back({{i, 2, i * 10}});
+    }
+    data.push_back({{5, 1, 6}});
+    data.push_back({{6, 1, 7}});
+
+    index_type index(data);
+
+    SECTION("backward anchored path: ?0 (<p>)+ 7") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(0), "(<p>)+", constant(7)},
+        };
+
+        algorithm_type algorithm(source, index, {{"<p>", 1}});
+        result_sink results;
+        REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
+
+        const std::vector<tuple_type> expected{
+            {{0, 5}, {1, 50}},
+            {{0, 6}, {1, 60}},
+        };
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("forward anchored path: 5 (<p>)+ ?0") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
+        };
+
+        algorithm_type algorithm(source, index, {{"<p>", 1}});
+        result_sink results;
+        REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
+
+        const std::vector<tuple_type> expected{
+            {{0, 6}, {1, 60}},
+            {{0, 7}, {1, 70}},
+        };
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+}
