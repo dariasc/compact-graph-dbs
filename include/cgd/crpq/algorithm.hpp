@@ -45,6 +45,7 @@ class algorithm {
     var_to_cursors_type m_var_to_cursors;
     ordering_type m_ordering;
     bool m_is_empty = false;
+    uint64_t m_producer_inversion_threshold = join_kernel_type::default_producer_inversion_threshold;
 
     static var_type checked_variable(uint64_t variable) {
         if (variable > static_cast<uint64_t>(std::numeric_limits<var_type>::max())) {
@@ -60,7 +61,7 @@ class algorithm {
     }
 
     join_kernel_type make_join_kernel() {
-        return join_kernel_type(m_cursors, m_var_to_cursors, m_ordering, m_is_empty);
+        return join_kernel_type(m_cursors, m_var_to_cursors, m_ordering, m_is_empty, m_producer_inversion_threshold);
     }
 
     template <class Results> completion execute(Results& results, execution_options options) {
@@ -310,6 +311,14 @@ class algorithm {
     template <class Results>
     completion join_sorted(Results& results, size_type limit_results = 0, size_type timeout_seconds = 0) {
         return join(results, limit_results, timeout_seconds);
+    }
+
+    void set_producer_inversion_threshold(uint64_t threshold) {
+        m_producer_inversion_threshold = threshold;
+    }
+
+    uint64_t producer_inversion_threshold() const {
+        return m_producer_inversion_threshold;
     }
 };
 

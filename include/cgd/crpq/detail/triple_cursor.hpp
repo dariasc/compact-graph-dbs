@@ -86,6 +86,10 @@ template <class Iterator> class triple_cursor {
     bool is_leap_preferred(var_type) const {
         return true;
     }
+
+    bool requires_materialization(var_type) const {
+        return false;
+    }
 };
 
 } // namespace cgd::crpq::detail

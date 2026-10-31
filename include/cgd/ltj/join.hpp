@@ -36,12 +36,14 @@ template <class Cursor, class VariableOrdering> class join_kernel {
     using tuple_type = std::vector<std::pair<var_type, value_type>>;
     using clock_type = std::chrono::high_resolution_clock;
     using time_point_type = typename clock_type::time_point;
+    static constexpr uint64_t default_producer_inversion_threshold = 256;
 
   private:
     std::vector<cursor_type>* m_cursors;
     const var_to_cursors_type* m_var_to_cursors;
     ordering_type* m_ordering;
     bool m_is_empty;
+    uint64_t m_producer_inversion_threshold = default_producer_inversion_threshold;
 
     cursor_type& cursor(cursor_id id) {
         return m_cursors->at(id);
@@ -251,13 +253,33 @@ template <class Cursor, class VariableOrdering> class join_kernel {
         const var_type variable = ordering_traits_type::next(*m_ordering);
         const auto& cursor_ids = m_var_to_cursors->at(variable);
 
+        size_type min_indexed_interval = std::numeric_limits<size_type>::max();
+        for (const auto id : cursor_ids) {
+            if (!cursor_traits_type::requires_materialization(cursor(id), variable)) {
+                min_indexed_interval =
+                    std::min(min_indexed_interval, cursor_traits_type::estimate(cursor(id), variable));
+            }
+        }
+
         cursor_ids_type leap_cursors;
         cursor_ids_type filter_cursors;
         for (const auto id : cursor_ids) {
-            if (cursor_traits_type::is_leap_preferred(cursor(id), variable)) {
+            bool prefer_leap = cursor_traits_type::is_leap_preferred(cursor(id), variable);
+            if (prefer_leap && cursor_traits_type::requires_materialization(cursor(id), variable)) {
+                if (min_indexed_interval <= m_producer_inversion_threshold) {
+                    prefer_leap = false;
+                }
+            }
+            if (prefer_leap) {
                 leap_cursors.push_back(id);
             } else {
                 filter_cursors.push_back(id);
+            }
+        }
+
+        for (const auto id : leap_cursors) {
+            if (cursor_traits_type::requires_materialization(cursor(id), variable)) {
+                cursor_traits_type::materialize(cursor(id), variable, context);
             }
         }
 
@@ -384,8 +406,9 @@ template <class Cursor, class VariableOrdering> class join_kernel {
 
   public:
     join_kernel(std::vector<cursor_type>& cursors, const var_to_cursors_type& var_to_cursors, ordering_type& ordering,
-                bool is_empty = false)
-        : m_cursors(&cursors), m_var_to_cursors(&var_to_cursors), m_ordering(&ordering), m_is_empty(is_empty) {}
+                bool is_empty = false, uint64_t producer_inversion_threshold = default_producer_inversion_threshold)
+        : m_cursors(&cursors), m_var_to_cursors(&var_to_cursors), m_ordering(&ordering), m_is_empty(is_empty),
+          m_producer_inversion_threshold(producer_inversion_threshold) {}
 
     template <class Results> void join(Results& results, size_type limit_results = 0, size_type timeout_seconds = 0) {
         run<false>(

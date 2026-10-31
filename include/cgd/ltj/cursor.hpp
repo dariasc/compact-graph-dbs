@@ -81,6 +81,19 @@ template <class Cursor> struct cursor_traits {
         }
         return true;
     }
+
+    static bool requires_materialization(cursor_type& cursor, var_type variable) {
+        if constexpr (requires { cursor.requires_materialization(variable); }) {
+            return cursor.requires_materialization(variable);
+        }
+        return false;
+    }
+
+    static void materialize(cursor_type& cursor, var_type variable, cgd::query::execution_context& context) {
+        if constexpr (requires { cursor.materialize(variable, context); }) {
+            cursor.materialize(variable, context);
+        }
+    }
 };
 
 } // namespace cgd::ltj

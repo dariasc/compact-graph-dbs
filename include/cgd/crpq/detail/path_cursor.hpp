@@ -293,7 +293,11 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
     size_type interval_length(var_type variable) {
-        return producer_cost(variable);
+        const int slot = var_slot(variable);
+        if (slot >= 0 && m_endpoints[slot].has_candidates) {
+            return m_endpoints[slot].candidates.size();
+        }
+        return std::numeric_limits<size_type>::max();
     }
 
     uint64_t producer_cost(var_type variable) {
@@ -305,8 +309,22 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         if (!is_bound(other_term)) {
             return std::numeric_limits<uint64_t>::max() / 4;
         }
-        cgd::query::execution_context context;
-        return std::max<uint64_t>(1, candidates(variable, context).size());
+        if (m_endpoints[slot].has_candidates) {
+            return std::max<uint64_t>(1, m_endpoints[slot].candidates.size());
+        }
+        return std::numeric_limits<uint64_t>::max() / 4;
+    }
+
+    bool requires_materialization(var_type variable) const {
+        const int slot = var_slot(variable);
+        if (slot < 0) {
+            return false;
+        }
+        return !m_endpoints[slot].has_candidates;
+    }
+
+    void materialize(var_type variable, cgd::query::execution_context& context) {
+        candidates(variable, context);
     }
 
     value_type next_candidate(var_type variable, bool first, value_type, cgd::query::execution_context& context) {

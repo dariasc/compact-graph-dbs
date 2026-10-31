@@ -540,13 +540,14 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
 
     index_type index(data);
 
-    SECTION("backward anchored path: ?0 (<p>)+ 7") {
+    SECTION("backward anchored path: ?0 (<p>)+ 7 with producer inversion (triple > threshold)") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{variable(0), "(<p>)+", constant(7)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
+        algorithm.set_producer_inversion_threshold(50);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 
@@ -557,13 +558,50 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("forward anchored path: 5 (<p>)+ ?0") {
+    SECTION("backward anchored path: ?0 (<p>)+ 7 with selective triple (triple <= threshold)") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(0), "(<p>)+", constant(7)},
+        };
+
+        algorithm_type algorithm(source, index, {{"<p>", 1}});
+        algorithm.set_producer_inversion_threshold(500);
+        result_sink results;
+        REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
+
+        const std::vector<tuple_type> expected{
+            {{0, 5}, {1, 50}},
+            {{0, 6}, {1, 60}},
+        };
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("forward anchored path: 5 (<p>)+ ?0 with producer inversion (triple > threshold)") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
+        algorithm.set_producer_inversion_threshold(50);
+        result_sink results;
+        REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
+
+        const std::vector<tuple_type> expected{
+            {{0, 6}, {1, 60}},
+            {{0, 7}, {1, 70}},
+        };
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("forward anchored path: 5 (<p>)+ ?0 with selective triple (triple <= threshold)") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
+        };
+
+        algorithm_type algorithm(source, index, {{"<p>", 1}});
+        algorithm.set_producer_inversion_threshold(500);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 

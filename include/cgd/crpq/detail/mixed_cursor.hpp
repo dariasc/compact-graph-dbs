@@ -95,6 +95,23 @@ template <class Index, class TripleIterator> class mixed_cursor {
     bool is_leap_preferred(var_type variable) {
         return visit([&](auto& cursor) { return cursor.is_leap_preferred(variable); });
     }
+
+    bool requires_materialization(var_type variable) {
+        return visit([&](auto& cursor) {
+            if constexpr (requires { cursor.requires_materialization(variable); }) {
+                return cursor.requires_materialization(variable);
+            }
+            return false;
+        });
+    }
+
+    void materialize(var_type variable, cgd::query::execution_context& context) {
+        visit([&](auto& cursor) {
+            if constexpr (requires { cursor.materialize(variable, context); }) {
+                cursor.materialize(variable, context);
+            }
+        });
+    }
 };
 
 } // namespace cgd::crpq::detail
