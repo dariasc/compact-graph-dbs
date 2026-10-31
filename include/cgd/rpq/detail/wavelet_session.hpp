@@ -20,7 +20,7 @@ template <class Index, class Frontier> class wavelet_session {
     using index_type = Index;
     using value_type = uint64_t;
     using access_type = ring_wavelet_access<index_type>;
-    using frontier_type = typename Frontier::frontier_type;
+    using frontier_type = std::deque<typename Frontier::state_type>;
 
   private:
     index_type* m_index;

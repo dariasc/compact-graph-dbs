@@ -6,8 +6,6 @@
 #include <deque>
 #include <utility>
 
-#include <absl/container/flat_hash_map.h>
-
 #include <cgd/rpq/detail/algorithm_state.hpp>
 #include <cgd/rpq/detail/wavelet_workspace.hpp>
 #include <cgd/rpq/backends/index.hpp>
@@ -15,68 +13,16 @@
 namespace cgd::rpq {
 namespace detail {
 
-class wavelet_node_queue {
-  public:
-    using state_type = product_state;
-
-  private:
-    std::deque<uint64_t> m_nodes;
-    absl::flat_hash_map<uint64_t, uint64_t> m_pending;
-
-  public:
-    bool empty() const noexcept {
-        return m_nodes.empty();
-    }
-
-    std::size_t size() const noexcept {
-        return m_nodes.size();
-    }
-
-    state_type front() const {
-        const auto node = m_nodes.front();
-        const auto it = m_pending.find(node);
-        return state_type{node, it != m_pending.end() ? it->second : 0ULL};
-    }
-
-    void pop_front() {
-        const auto node = m_nodes.front();
-        m_nodes.pop_front();
-        m_pending.erase(node);
-    }
-
-    void push(uint64_t node, uint64_t states) {
-        if (states == 0) {
-            return;
-        }
-        auto entry = m_pending.try_emplace(node, states);
-        if (!entry.second) {
-            entry.first->second |= states;
-        } else {
-            m_nodes.push_back(node);
-        }
-    }
-
-    void push_back(const state_type& item) {
-        push(item.node, item.automaton_states);
-    }
-
-    void clear() {
-        m_nodes.clear();
-        m_pending.clear();
-    }
-};
-
 struct wavelet_node_frontier {
     using state_type = product_state;
-    using frontier_type = wavelet_node_queue;
     static constexpr bool uses_predicate_pruning = false;
 
     static state_type initial(uint64_t node, uint64_t states) {
         return state_type{node, states};
     }
 
-    static void push(frontier_type& frontier, uint64_t node, uint64_t states) {
-        frontier.push(node, states);
+    static void push(std::deque<state_type>& frontier, uint64_t node, uint64_t states) {
+        frontier.push_back(state_type{node, states});
     }
 
     template <class Access, class Index, traversal_direction Direction, class TargetAllow, class Emit>
@@ -99,7 +45,6 @@ struct wavelet_node_frontier {
 
 struct batched_wavelet_frontier {
     using state_type = node_batch;
-    using frontier_type = std::deque<state_type>;
     static constexpr bool uses_predicate_pruning = true;
 
     static state_type initial(uint64_t node, uint64_t states) {
@@ -154,7 +99,7 @@ struct batched_wavelet_frontier {
 };
 
 template <class Frontier, class AcceptResult>
-bool flush_wavelet_frontier(typename Frontier::frontier_type& frontier, wavelet_workspace& workspace,
+bool flush_wavelet_frontier(std::deque<typename Frontier::state_type>& frontier, wavelet_workspace& workspace,
                             AcceptResult&& accept_result) {
     for (std::size_t position = 0; position < workspace.pending_nodes.size(); ++position) {
         const auto node = workspace.pending_nodes[position];
