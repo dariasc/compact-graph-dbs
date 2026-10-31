@@ -643,4 +643,22 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(algorithm.chunk_size() == 10);
         REQUIRE(algorithm.materialization_budget() == 10);
     }
+
+    SECTION("anchored path correctly replays chunks across outer loop bindings") {
+        cgd::crpq::query source{
+            triple(variable(1), 3, variable(2)),
+            cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
+        };
+
+        algorithm_type algorithm(source, index, {{"<p>", 1}});
+        result_sink results;
+        REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
+        REQUIRE(results.tuples.size() == 6);
+
+        std::vector<tuple_type> expected{
+            {{0, 6}, {1, 5}, {2, 500}}, {{0, 7}, {1, 5}, {2, 500}}, {{0, 6}, {1, 6}, {2, 600}},
+            {{0, 7}, {1, 6}, {2, 600}}, {{0, 6}, {1, 8}, {2, 800}}, {{0, 7}, {1, 8}, {2, 800}},
+        };
+        REQUIRE(normalize(std::move(results.tuples)) == normalize(expected));
+    }
 }

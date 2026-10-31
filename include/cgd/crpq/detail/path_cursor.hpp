@@ -335,7 +335,7 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
             return false;
         }
         auto* session = bound_session();
-        if (!session || session->complete() || context.expired()) {
+        if (!session || context.expired()) {
             return false;
         }
         chunk.clear();
