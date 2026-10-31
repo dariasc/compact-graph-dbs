@@ -96,6 +96,33 @@ template <class Index, class TripleIterator> class mixed_cursor {
         return visit([&](auto& cursor) { return cursor.is_leap_preferred(variable); });
     }
 
+    bool is_chunked(var_type variable) {
+        return visit([&](auto& cursor) {
+            if constexpr (requires { cursor.is_chunked(variable); }) {
+                return cursor.is_chunked(variable);
+            }
+            return false;
+        });
+    }
+
+    bool next_chunk(var_type variable, std::vector<value_type>& chunk, size_type chunk_size,
+                    cgd::query::execution_context& context) {
+        return visit([&](auto& cursor) {
+            if constexpr (requires { cursor.next_chunk(variable, chunk, chunk_size, context); }) {
+                return cursor.next_chunk(variable, chunk, chunk_size, context);
+            }
+            return false;
+        });
+    }
+
+    void chunk_done(var_type variable) {
+        visit([&](auto& cursor) {
+            if constexpr (requires { cursor.chunk_done(variable); }) {
+                cursor.chunk_done(variable);
+            }
+        });
+    }
+
     bool requires_materialization(var_type variable) {
         return visit([&](auto& cursor) {
             if constexpr (requires { cursor.requires_materialization(variable); }) {

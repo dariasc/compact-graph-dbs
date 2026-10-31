@@ -387,15 +387,13 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
             cgd::crpq::path_pattern{variable(1), "(<p>)+", constant(12)},
         };
 
-        algorithm_type uni_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
-                                cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
-                                cgd::rpq::reachability_mode::unidirectional);
+        algorithm_type uni_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::path_evaluation::lazy,
+                                cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::unidirectional);
         result_sink uni_results;
         uni_algo.join(uni_results);
 
-        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
-                                 cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
-                                 cgd::rpq::reachability_mode::bidirectional);
+        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::path_evaluation::lazy,
+                                 cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::bidirectional);
         result_sink bidi_results;
         bidi_algo.join(bidi_results);
 
@@ -410,15 +408,13 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
             cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
         };
 
-        algorithm_type uni_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
-                                cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
-                                cgd::rpq::reachability_mode::unidirectional);
+        algorithm_type uni_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::path_evaluation::lazy,
+                                cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::unidirectional);
         result_sink uni_results;
         uni_algo.join(uni_results);
 
-        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
-                                 cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
-                                 cgd::rpq::reachability_mode::bidirectional);
+        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::path_evaluation::lazy,
+                                 cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::bidirectional);
         result_sink bidi_results;
         bidi_algo.join(bidi_results);
 
@@ -431,9 +427,8 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
             cgd::crpq::path_pattern{variable(1), "(<p>)+", constant(999)},
         };
 
-        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}},
-                                 cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
-                                 cgd::rpq::reachability_mode::bidirectional);
+        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::path_evaluation::lazy,
+                                 cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::bidirectional);
         result_sink bidi_results;
         bidi_algo.join(bidi_results);
 
@@ -451,9 +446,8 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
         using ring_algo_t = cgd::crpq::algorithm<ring_index_t, ring_iter_t>;
         ring_index_t ring(data);
 
-        ring_algo_t ring_algo(source, ring, {{"<p>", 1}, {"<q>", 2}},
-                              cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::selective,
-                              cgd::rpq::reachability_mode::bidirectional);
+        ring_algo_t ring_algo(source, ring, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::path_evaluation::lazy,
+                              cgd::rpq::evaluation::selective, cgd::rpq::reachability_mode::bidirectional);
         result_sink ring_results;
         ring_algo.join(ring_results);
         REQUIRE_FALSE(ring_results.tuples.empty());
@@ -463,9 +457,8 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
         using uring_algo_t = cgd::crpq::algorithm<uring_index_t, uring_iter_t>;
         uring_index_t uring(data);
 
-        uring_algo_t uring_algo(source, uring, {{"<p>", 1}, {"<q>", 2}},
-                                cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::selective,
-                                cgd::rpq::reachability_mode::bidirectional);
+        uring_algo_t uring_algo(source, uring, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::path_evaluation::lazy,
+                                cgd::rpq::evaluation::selective, cgd::rpq::reachability_mode::bidirectional);
         result_sink uring_results;
         uring_algo.join(uring_results);
         REQUIRE(normalize(std::move(uring_results.tuples)) == normalize(std::move(ring_results.tuples)));
@@ -503,25 +496,18 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
         cgd::ltj::term_pattern c100{100, false}, c200{200, false};
         cgd::ltj::term_pattern p1{1, false}, p2{2, false}, p3{3, false};
 
-        cgd::crpq::query query_def{
-            cgd::ltj::triple_pattern{v0, p1, c100},
-            cgd::ltj::triple_pattern{v0, p2, v1},
-            cgd::ltj::triple_pattern{v1, p2, v2},
-            cgd::ltj::triple_pattern{v0, p3, v3},
-            cgd::ltj::triple_pattern{v1, p3, v4},
-            cgd::ltj::triple_pattern{v2, p3, v5},
-            cgd::crpq::path_pattern{v2, "(<p>)*", c200}
-        };
+        cgd::crpq::query query_def{cgd::ltj::triple_pattern{v0, p1, c100},     cgd::ltj::triple_pattern{v0, p2, v1},
+                                   cgd::ltj::triple_pattern{v1, p2, v2},       cgd::ltj::triple_pattern{v0, p3, v3},
+                                   cgd::ltj::triple_pattern{v1, p3, v4},       cgd::ltj::triple_pattern{v2, p3, v5},
+                                   cgd::crpq::path_pattern{v2, "(<p>)*", c200}};
 
-        algorithm_type uni_algo(query_def, custom_index, {{"<p>", 2}},
-                                cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
-                                cgd::rpq::reachability_mode::unidirectional);
+        algorithm_type uni_algo(query_def, custom_index, {{"<p>", 2}}, cgd::crpq::path_evaluation::lazy,
+                                cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::unidirectional);
         result_sink uni_results;
         uni_algo.join(uni_results);
 
-        algorithm_type bidi_algo(query_def, custom_index, {{"<p>", 2}},
-                                 cgd::crpq::path_evaluation::lazy, cgd::rpq::evaluation::nodewise,
-                                 cgd::rpq::reachability_mode::bidirectional);
+        algorithm_type bidi_algo(query_def, custom_index, {{"<p>", 2}}, cgd::crpq::path_evaluation::lazy,
+                                 cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::bidirectional);
         result_sink bidi_results;
         bidi_algo.join(bidi_results);
 
@@ -537,17 +523,19 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
     }
     data.push_back({{5, 1, 6}});
     data.push_back({{6, 1, 7}});
+    data.push_back({{5, 3, 500}});
+    data.push_back({{6, 3, 600}});
+    data.push_back({{8, 3, 800}});
 
     index_type index(data);
 
-    SECTION("backward anchored path: ?0 (<p>)+ 7 with producer inversion (budget >= candidates)") {
+    SECTION("backward anchored path: ?0 (<p>)+ 7 with default chunked micro-batching") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{variable(0), "(<p>)+", constant(7)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
-        algorithm.set_materialization_budget(10);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 
@@ -558,14 +546,15 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("backward anchored path: ?0 (<p>)+ 7 with budget bailout (budget < candidates)") {
+    SECTION("backward anchored path: ?0 (<p>)+ 7 with 1-by-1 streaming chunks (chunk_size = 1)") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{variable(0), "(<p>)+", constant(7)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
-        algorithm.set_materialization_budget(1);
+        algorithm.set_chunk_size(1);
+        REQUIRE(algorithm.chunk_size() == 1);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 
@@ -576,14 +565,13 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("forward anchored path: 5 (<p>)+ ?0 with producer inversion (budget >= candidates)") {
+    SECTION("forward anchored path: 5 (<p>)+ ?0 with default chunked micro-batching") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
-        algorithm.set_materialization_budget(10);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 
@@ -594,14 +582,15 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("forward anchored path: 5 (<p>)+ ?0 with budget bailout (budget < candidates)") {
+    SECTION("forward anchored path: 5 (<p>)+ ?0 with 1-by-1 streaming chunks (chunk_size = 1)") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
-        algorithm.set_materialization_budget(1);
+        algorithm.set_chunk_size(1);
+        REQUIRE(algorithm.chunk_size() == 1);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 
@@ -610,5 +599,48 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
             {{0, 7}, {1, 70}},
         };
         REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("early termination with limit = 1 under chunked micro-batching") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
+        };
+
+        algorithm_type algorithm(source, index, {{"<p>", 1}});
+        result_sink results;
+        REQUIRE(algorithm.join(results, 1) == cgd::query::completion::result_limit_reached);
+        REQUIRE(results.tuples.size() == 1);
+        const auto& tuple = results.tuples.front();
+        bool valid_tuple = (tuple == tuple_type{{0, 6}, {1, 60}} || tuple == tuple_type{{0, 7}, {1, 70}});
+        REQUIRE(valid_tuple);
+    }
+
+    SECTION("selective triple pattern (< chunk_size) remains producer while path acts as filter") {
+        cgd::crpq::query source{
+            triple(variable(0), 3, variable(1)),
+            cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
+        };
+
+        algorithm_type algorithm(source, index, {{"<p>", 1}});
+        result_sink results;
+        REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
+
+        const std::vector<tuple_type> expected{
+            {{0, 6}, {1, 600}},
+        };
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("backward compatibility: set_materialization_budget sets chunk_size") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
+        };
+
+        algorithm_type algorithm(source, index, {{"<p>", 1}});
+        algorithm.set_materialization_budget(10);
+        REQUIRE(algorithm.chunk_size() == 10);
+        REQUIRE(algorithm.materialization_budget() == 10);
     }
 }

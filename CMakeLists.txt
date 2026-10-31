@@ -177,6 +177,8 @@ if(BUILD_BENCHMARKS)
     target_link_libraries(bench_rpq_query PRIVATE compact_graph_dbs_rpq)
     add_compact_graph_dbs_bench_executable(bench_crpq_query benchmarks/bench_crpq_query.cpp)
     target_link_libraries(bench_crpq_query PRIVATE compact_graph_dbs_crpq)
+    add_compact_graph_dbs_bench_executable(bench_producer_inversion benchmarks/bench_producer_inversion.cpp)
+    target_link_libraries(bench_producer_inversion PRIVATE compact_graph_dbs_crpq)
 endif()
 
 if(BUILD_TOOLS)

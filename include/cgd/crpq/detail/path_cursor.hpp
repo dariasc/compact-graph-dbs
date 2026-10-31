@@ -33,13 +33,11 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         std::vector<value_type> candidates;
         std::size_t position = 0;
         bool has_candidates = false;
-        bool exceeded_budget = false;
 
         void clear() {
             candidates.clear();
             position = 0;
             has_candidates = false;
-            exceeded_budget = false;
         }
     };
 
@@ -194,8 +192,8 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
                 cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
         : m_subject(pattern.term_s), m_object(pattern.term_o),
           m_repeated_var(m_subject.is_variable && m_object.is_variable && m_subject.value == m_object.value),
-          m_algorithm(index, std::move(pattern.automaton)),
-          m_evaluation(evaluation), m_strategy(strategy), m_reachability(reachability) {
+          m_algorithm(index, std::move(pattern.automaton)), m_evaluation(evaluation), m_strategy(strategy),
+          m_reachability(reachability) {
         m_stack.reserve(8);
     }
 
@@ -294,7 +292,12 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         m_prepared_session.reset();
     }
 
+    static constexpr size_t default_chunk_size = 64;
+
     size_type interval_length(var_type variable) {
+        if (is_chunked(variable)) {
+            return default_chunk_size;
+        }
         const int slot = var_slot(variable);
         if (slot >= 0 && m_endpoints[slot].has_candidates) {
             return m_endpoints[slot].candidates.size();
@@ -303,74 +306,67 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
     uint64_t producer_cost(var_type variable) {
+        if (!is_chunked(variable)) {
+            return std::numeric_limits<uint64_t>::max() / 4;
+        }
+        return default_chunk_size;
+    }
+
+    bool is_chunked(var_type variable) const {
+        if (m_repeated_var) {
+            return false;
+        }
         const int slot = var_slot(variable);
         if (slot < 0) {
-            return std::numeric_limits<uint64_t>::max() / 4;
+            return false;
         }
         const auto& other_term = (slot == 0 ? m_object : m_subject);
-        if (!is_bound(other_term)) {
-            return std::numeric_limits<uint64_t>::max() / 4;
-        }
-        if (m_endpoints[slot].has_candidates) {
-            return std::max<uint64_t>(1, m_endpoints[slot].candidates.size());
-        }
-        return std::numeric_limits<uint64_t>::max() / 4;
+        return is_bound(other_term);
     }
 
-    bool requires_materialization(var_type variable) const {
+    bool next_chunk(var_type variable, std::vector<value_type>& chunk, size_type chunk_size,
+                    cgd::query::execution_context& context) {
         const int slot = var_slot(variable);
         if (slot < 0) {
             return false;
         }
-        return !m_endpoints[slot].has_candidates && !m_endpoints[slot].exceeded_budget;
-    }
-
-    bool try_materialize(var_type variable, uint64_t budget, cgd::query::execution_context& context) {
-        const int slot = var_slot(variable);
-        if (slot < 0) {
-            return false;
-        }
-        auto& ep = m_endpoints[slot];
-        if (ep.has_candidates) {
-            return true;
-        }
-        if (ep.exceeded_budget) {
-            return false;
-        }
-
         const auto& other_term = (slot == 0 ? m_object : m_subject);
         if (!is_bound(other_term)) {
             return false;
         }
-
-        cgd::rpq::options options;
-        options.context = &context;
-        options.strategy = m_strategy;
-        options.result_limit = budget == std::numeric_limits<uint64_t>::max() ? budget : budget + 1;
-
-        const auto result = m_algorithm.query(term_for(m_subject), term_for(m_object), options);
-        if (result.status == cgd::rpq::completion::timed_out) {
-            context.mark_timed_out();
-            ep.exceeded_budget = true;
+        auto* session = bound_session();
+        if (!session || session->complete() || context.expired()) {
             return false;
         }
-
-        if (result.status == cgd::rpq::completion::result_limit_reached || result.pairs.size() > budget) {
-            ep.exceeded_budget = true;
+        chunk.clear();
+        const size_t limit = chunk_size > 0 ? static_cast<size_t>(chunk_size) : default_chunk_size;
+        while (chunk.size() < limit) {
+            auto node = session->next(context);
+            if (node == 0) {
+                break;
+            }
+            chunk.push_back(node);
+        }
+        if (chunk.empty()) {
             return false;
         }
+        std::sort(chunk.begin(), chunk.end());
+        chunk.erase(std::unique(chunk.begin(), chunk.end()), chunk.end());
+        return true;
+    }
 
-        ep.candidates.clear();
-        ep.candidates.reserve(result.pairs.size());
-        const bool subject_variable = matches(m_subject, variable);
-        for (const auto& pair : result.pairs) {
-            ep.candidates.push_back(subject_variable ? static_cast<value_type>(pair.first)
-                                                     : static_cast<value_type>(pair.second));
+    void chunk_done(var_type) {
+        if (m_session) {
+            m_session->rewind();
         }
-        std::sort(ep.candidates.begin(), ep.candidates.end());
-        ep.candidates.erase(std::unique(ep.candidates.begin(), ep.candidates.end()), ep.candidates.end());
-        ep.has_candidates = true;
-        ep.exceeded_budget = false;
+        m_prepared_session.reset();
+    }
+
+    bool requires_materialization(var_type) const {
+        return false;
+    }
+
+    bool try_materialize(var_type, uint64_t, cgd::query::execution_context&) {
         return true;
     }
 
@@ -450,16 +446,8 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         m_prepared_session.reset();
     }
 
-    bool is_leap_preferred(var_type variable) const {
-        const int slot = var_slot(variable);
-        if (slot < 0) {
-            return false;
-        }
-        if (m_endpoints[slot].exceeded_budget) {
-            return false;
-        }
-        const auto& other_term = (slot == 0 ? m_object : m_subject);
-        return is_bound(other_term);
+    bool is_leap_preferred(var_type) const {
+        return false;
     }
 };
 

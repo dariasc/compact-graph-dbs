@@ -87,6 +87,10 @@ template <class Iterator> class triple_cursor {
         return true;
     }
 
+    bool is_chunked(var_type) const {
+        return false;
+    }
+
     bool requires_materialization(var_type) const {
         return false;
     }

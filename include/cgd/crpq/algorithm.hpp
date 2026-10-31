@@ -45,7 +45,7 @@ class algorithm {
     var_to_cursors_type m_var_to_cursors;
     ordering_type m_ordering;
     bool m_is_empty = false;
-    uint64_t m_materialization_budget = join_kernel_type::default_materialization_budget;
+    size_t m_chunk_size = join_kernel_type::default_chunk_size;
 
     static var_type checked_variable(uint64_t variable) {
         if (variable > static_cast<uint64_t>(std::numeric_limits<var_type>::max())) {
@@ -61,7 +61,7 @@ class algorithm {
     }
 
     join_kernel_type make_join_kernel() {
-        return join_kernel_type(m_cursors, m_var_to_cursors, m_ordering, m_is_empty, m_materialization_budget);
+        return join_kernel_type(m_cursors, m_var_to_cursors, m_ordering, m_is_empty, m_chunk_size);
     }
 
     template <class Results> completion execute(Results& results, execution_options options) {
@@ -313,12 +313,22 @@ class algorithm {
         return join(results, limit_results, timeout_seconds);
     }
 
+    void set_chunk_size(size_t size) {
+        m_chunk_size = size;
+    }
+
+    size_t chunk_size() const {
+        return m_chunk_size;
+    }
+
     void set_materialization_budget(uint64_t budget) {
-        m_materialization_budget = budget;
+        if (budget > 0) {
+            set_chunk_size(std::min<size_t>(budget, 64));
+        }
     }
 
     uint64_t materialization_budget() const {
-        return m_materialization_budget;
+        return m_chunk_size;
     }
 };
 

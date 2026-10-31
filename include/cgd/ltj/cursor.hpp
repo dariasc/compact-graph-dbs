@@ -75,6 +75,27 @@ template <class Cursor> struct cursor_traits {
         return cursor.valid(context);
     }
 
+    static bool is_chunked(cursor_type& cursor, var_type variable) {
+        if constexpr (requires { cursor.is_chunked(variable); }) {
+            return cursor.is_chunked(variable);
+        }
+        return false;
+    }
+
+    static bool next_chunk(cursor_type& cursor, var_type variable, std::vector<value_type>& chunk, size_type chunk_size,
+                           cgd::query::execution_context& context) {
+        if constexpr (requires { cursor.next_chunk(variable, chunk, chunk_size, context); }) {
+            return cursor.next_chunk(variable, chunk, chunk_size, context);
+        }
+        return false;
+    }
+
+    static void chunk_done(cursor_type& cursor, var_type variable) {
+        if constexpr (requires { cursor.chunk_done(variable); }) {
+            cursor.chunk_done(variable);
+        }
+    }
+
     static bool is_leap_preferred(cursor_type& cursor, var_type variable) {
         if constexpr (requires { cursor.is_leap_preferred(variable); }) {
             return cursor.is_leap_preferred(variable);
