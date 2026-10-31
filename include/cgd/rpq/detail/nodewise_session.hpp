@@ -20,13 +20,19 @@ template <class Index> class nodewise_session {
     using index_type = Index;
     using value_type = uint64_t;
 
+    struct node_state {
+        uint64_t processed = 0;
+        uint64_t pending = 0;
+        bool in_queue = false;
+    };
+
   private:
     index_type* m_index;
     index_view<index_type> m_view;
     const cgd::rpq::automaton* m_machine;
     traversal_direction m_direction;
-    std::deque<product_state> m_frontier;
-    absl::flat_hash_map<value_type, uint64_t> m_seen;
+    std::deque<value_type> m_frontier;
+    absl::flat_hash_map<value_type, node_state> m_seen;
     session_results m_results;
 
     template <traversal_direction Direction> bool accepts(uint64_t states) const {
@@ -39,7 +45,7 @@ template <class Index> class nodewise_session {
 
     template <traversal_direction Direction> bool accepted(value_type node) const {
         const auto entry = m_seen.find(node);
-        return entry != m_seen.end() && accepts<Direction>(entry->second);
+        return entry != m_seen.end() && accepts<Direction>(entry->second.processed | entry->second.pending);
     }
 
     bool accepted(value_type node) const {
@@ -51,17 +57,21 @@ template <class Index> class nodewise_session {
         if (states == 0) {
             return;
         }
-        auto entry = m_seen.emplace(node, 0).first;
-        const bool already_accepted = accepts<Direction>(entry->second);
-        states &= ~entry->second;
-        if (states == 0) {
+        auto& entry = m_seen[node];
+        const uint64_t current_all = entry.processed | entry.pending;
+        const bool already_accepted = accepts<Direction>(current_all);
+        const uint64_t new_states = states & ~current_all;
+        if (new_states == 0) {
             return;
         }
-        entry->second |= states;
-        if (!already_accepted && accepts<Direction>(entry->second)) {
+        if (!already_accepted && accepts<Direction>(current_all | new_states)) {
             m_results.add(node);
         }
-        m_frontier.push_back(product_state{node, states});
+        entry.pending |= new_states;
+        if (!entry.in_queue) {
+            entry.in_queue = true;
+            m_frontier.push_back(node);
+        }
     }
 
     template <traversal_direction Direction> void initialize(value_type anchor) {
@@ -71,10 +81,17 @@ template <class Index> class nodewise_session {
     }
 
     template <traversal_direction Direction> void expand_one() {
-        const auto current = m_frontier.front();
+        const auto node = m_frontier.front();
         m_frontier.pop_front();
-        auto enqueue_state = [&](value_type node, uint64_t states) {
-            enqueue<Direction>(node, states);
+        auto& entry = m_seen[node];
+        entry.in_queue = false;
+        const auto states_to_expand = entry.pending;
+        entry.processed |= states_to_expand;
+        entry.pending = 0;
+
+        const product_state current{node, states_to_expand};
+        auto enqueue_state = [&](value_type target, uint64_t states) {
+            enqueue<Direction>(target, states);
             return true;
         };
         expand_nodewise_direction<Direction, predicate_direction::forward>(*m_index, m_view, *m_machine, current,
