@@ -105,6 +105,15 @@ template <class Index, class TripleIterator> class mixed_cursor {
         });
     }
 
+    bool try_materialize(var_type variable, uint64_t budget, cgd::query::execution_context& context) {
+        return visit([&](auto& cursor) {
+            if constexpr (requires { cursor.try_materialize(variable, budget, context); }) {
+                return cursor.try_materialize(variable, budget, context);
+            }
+            return true;
+        });
+    }
+
     void materialize(var_type variable, cgd::query::execution_context& context) {
         visit([&](auto& cursor) {
             if constexpr (requires { cursor.materialize(variable, context); }) {

@@ -89,6 +89,14 @@ template <class Cursor> struct cursor_traits {
         return false;
     }
 
+    static bool try_materialize(cursor_type& cursor, var_type variable, uint64_t budget,
+                                cgd::query::execution_context& context) {
+        if constexpr (requires { cursor.try_materialize(variable, budget, context); }) {
+            return cursor.try_materialize(variable, budget, context);
+        }
+        return true;
+    }
+
     static void materialize(cursor_type& cursor, var_type variable, cgd::query::execution_context& context) {
         if constexpr (requires { cursor.materialize(variable, context); }) {
             cursor.materialize(variable, context);

@@ -540,14 +540,14 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
 
     index_type index(data);
 
-    SECTION("backward anchored path: ?0 (<p>)+ 7 with producer inversion (triple > threshold)") {
+    SECTION("backward anchored path: ?0 (<p>)+ 7 with producer inversion (budget >= candidates)") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{variable(0), "(<p>)+", constant(7)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
-        algorithm.set_producer_inversion_threshold(50);
+        algorithm.set_materialization_budget(10);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 
@@ -558,14 +558,14 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("backward anchored path: ?0 (<p>)+ 7 with selective triple (triple <= threshold)") {
+    SECTION("backward anchored path: ?0 (<p>)+ 7 with budget bailout (budget < candidates)") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{variable(0), "(<p>)+", constant(7)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
-        algorithm.set_producer_inversion_threshold(500);
+        algorithm.set_materialization_budget(1);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 
@@ -576,14 +576,14 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("forward anchored path: 5 (<p>)+ ?0 with producer inversion (triple > threshold)") {
+    SECTION("forward anchored path: 5 (<p>)+ ?0 with producer inversion (budget >= candidates)") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
-        algorithm.set_producer_inversion_threshold(50);
+        algorithm.set_materialization_budget(10);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 
@@ -594,14 +594,14 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("forward anchored path: 5 (<p>)+ ?0 with selective triple (triple <= threshold)") {
+    SECTION("forward anchored path: 5 (<p>)+ ?0 with budget bailout (budget < candidates)") {
         cgd::crpq::query source{
             triple(variable(0), 2, variable(1)),
             cgd::crpq::path_pattern{constant(5), "(<p>)+", variable(0)},
         };
 
         algorithm_type algorithm(source, index, {{"<p>", 1}});
-        algorithm.set_producer_inversion_threshold(500);
+        algorithm.set_materialization_budget(1);
         result_sink results;
         REQUIRE(algorithm.join(results) == cgd::query::completion::complete);
 

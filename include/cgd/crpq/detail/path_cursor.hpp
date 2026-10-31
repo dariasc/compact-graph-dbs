@@ -33,11 +33,13 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         std::vector<value_type> candidates;
         std::size_t position = 0;
         bool has_candidates = false;
+        bool exceeded_budget = false;
 
         void clear() {
             candidates.clear();
             position = 0;
             has_candidates = false;
+            exceeded_budget = false;
         }
     };
 
@@ -320,7 +322,56 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         if (slot < 0) {
             return false;
         }
-        return !m_endpoints[slot].has_candidates;
+        return !m_endpoints[slot].has_candidates && !m_endpoints[slot].exceeded_budget;
+    }
+
+    bool try_materialize(var_type variable, uint64_t budget, cgd::query::execution_context& context) {
+        const int slot = var_slot(variable);
+        if (slot < 0) {
+            return false;
+        }
+        auto& ep = m_endpoints[slot];
+        if (ep.has_candidates) {
+            return true;
+        }
+        if (ep.exceeded_budget) {
+            return false;
+        }
+
+        const auto& other_term = (slot == 0 ? m_object : m_subject);
+        if (!is_bound(other_term)) {
+            return false;
+        }
+
+        cgd::rpq::options options;
+        options.context = &context;
+        options.strategy = m_strategy;
+        options.result_limit = budget == std::numeric_limits<uint64_t>::max() ? budget : budget + 1;
+
+        const auto result = m_algorithm.query(term_for(m_subject), term_for(m_object), options);
+        if (result.status == cgd::rpq::completion::timed_out) {
+            context.mark_timed_out();
+            ep.exceeded_budget = true;
+            return false;
+        }
+
+        if (result.status == cgd::rpq::completion::result_limit_reached || result.pairs.size() > budget) {
+            ep.exceeded_budget = true;
+            return false;
+        }
+
+        ep.candidates.clear();
+        ep.candidates.reserve(result.pairs.size());
+        const bool subject_variable = matches(m_subject, variable);
+        for (const auto& pair : result.pairs) {
+            ep.candidates.push_back(subject_variable ? static_cast<value_type>(pair.first)
+                                                     : static_cast<value_type>(pair.second));
+        }
+        std::sort(ep.candidates.begin(), ep.candidates.end());
+        ep.candidates.erase(std::unique(ep.candidates.begin(), ep.candidates.end()), ep.candidates.end());
+        ep.has_candidates = true;
+        ep.exceeded_budget = false;
+        return true;
     }
 
     void materialize(var_type variable, cgd::query::execution_context& context) {
@@ -402,6 +453,9 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     bool is_leap_preferred(var_type variable) const {
         const int slot = var_slot(variable);
         if (slot < 0) {
+            return false;
+        }
+        if (m_endpoints[slot].exceeded_budget) {
             return false;
         }
         const auto& other_term = (slot == 0 ? m_object : m_subject);
