@@ -142,6 +142,47 @@ auto for_each_node(Index& index, Callback&& callback)
     return true;
 }
 
+template <class Index>
+auto next_index_node(Index& index, uint64_t previous)
+    -> decltype(index.open_POS(), index.open_OSP(), uint64_t()) {
+    auto subject_interval = index.open_POS();
+    auto object_interval = index.open_OSP();
+    auto subject = index.next_S(subject_interval, previous + 1);
+    auto object = index.next_O(object_interval, previous + 1);
+    if (subject == 0 && object == 0) {
+        return 0;
+    }
+    if (subject == 0) {
+        return object;
+    }
+    if (object == 0) {
+        return subject;
+    }
+    return std::min(subject, object);
+}
+
+template <class Index>
+auto next_index_node(Index& index, uint64_t previous)
+    -> decltype(index.empty(), index.max_subject(), index.max_object(), index.next_subject(uint64_t{}), uint64_t()) {
+    if (index.empty()) {
+        return 0;
+    }
+    const auto max_s = index.max_subject();
+    const auto max_o = index.max_object();
+    uint64_t s = (previous < max_s) ? index.next_subject(previous + 1) : max_s + 1;
+    uint64_t o = (previous < max_o) ? index.next_object(previous + 1) : max_o + 1;
+    if (s > max_s && o > max_o) {
+        return 0;
+    }
+    if (s > max_s) {
+        return o;
+    }
+    if (o > max_o) {
+        return s;
+    }
+    return std::min(s, o);
+}
+
 template <class bwt_so_t, class bwt_p_t>
 bool contains_subject(const cgd::ring::index<bwt_so_t, bwt_p_t>& index, uint64_t node) {
     return node <= index.max_s() && index.o_spo().get_C(node + 1) != index.o_spo().get_C(node);

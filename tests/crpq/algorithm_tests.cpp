@@ -136,17 +136,17 @@ TEST_CASE("CRPQ path scheduling can be lazy or eager", "[crpq][join][path][sched
     REQUIRE(normalize(std::move(lazy_results.tuples)) == normalize(std::move(eager_results.tuples)));
 }
 
-TEST_CASE("lazy path filters defer traversal until the opposite endpoint", "[crpq][path][scheduling]") {
+TEST_CASE("path predicate guards prune invalid start nodes and check deadlines", "[crpq][path][scheduling]") {
     auto data = graph();
     index_type index(data);
     const cgd::crpq::query source{
         cgd::crpq::path_pattern{variable(0), "(<p>)+", variable(1)},
     };
 
-    const auto make_cursor = [&](cgd::crpq::path_evaluation evaluation) {
+    const auto make_cursor = [&] {
         cgd::crpq::compiled_query plan(source, {{"<p>", 1}});
         auto pattern = std::move(std::get<cgd::crpq::compiled_path_pattern>(plan.patterns().front()));
-        return cgd::crpq::detail::path_cursor<index_type>(std::move(pattern), index, evaluation,
+        return cgd::crpq::detail::path_cursor<index_type>(std::move(pattern), index,
                                                           cgd::rpq::evaluation::nodewise);
     };
     const auto expired_context = [] {
@@ -155,15 +155,19 @@ TEST_CASE("lazy path filters defer traversal until the opposite endpoint", "[crp
         return cgd::query::execution_context(options);
     };
 
-    auto lazy = make_cursor(cgd::crpq::path_evaluation::lazy);
-    auto lazy_context = expired_context();
-    REQUIRE(lazy.supports(0, 1, lazy_context));
-    REQUIRE(lazy_context.status() == cgd::query::completion::complete);
+    auto cursor = make_cursor();
+    cgd::query::execution_context normal_context;
+    // Node 1 has no outgoing predicate 1 edge -> pruned by predicate guard
+    REQUIRE_FALSE(cursor.supports(0, 1, normal_context));
 
-    auto eager = make_cursor(cgd::crpq::path_evaluation::eager);
-    auto eager_context = expired_context();
-    REQUIRE_FALSE(eager.supports(0, 1, eager_context));
-    REQUIRE(eager_context.status() == cgd::query::completion::timed_out);
+    // Node 10 has outgoing predicate 1 edge -> accepted by predicate guard
+    REQUIRE(cursor.supports(0, 10, normal_context));
+
+    // When bound to node 10, reachability on opposite endpoint checks deadline
+    cursor.down(0, 10);
+    auto timed_out_context = expired_context();
+    REQUIRE_FALSE(cursor.supports(1, 11, timed_out_context));
+    REQUIRE(timed_out_context.status() == cgd::query::completion::timed_out);
 }
 
 TEST_CASE("CRPQ deadlines propagate through the complete execution", "[crpq][join][deadline]") {

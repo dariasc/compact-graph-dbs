@@ -3,9 +3,8 @@
 
 namespace cgd::crpq {
 
-// Controls when an RPQ with two variable endpoints starts traversing.
-// Lazy waits until one endpoint is bound and the other is selected by the
-// join. Eager performs an existence check while binding the first endpoint.
+// Deprecated: CRPQ path execution is now unified streaming with predicate guard galloping.
+// Both lazy and eager options default to streaming execution.
 enum class path_evaluation { lazy, eager };
 
 } // namespace cgd::crpq

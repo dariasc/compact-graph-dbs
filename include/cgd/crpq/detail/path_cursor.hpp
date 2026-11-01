@@ -8,41 +8,67 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
+#include <cgd/cltj/query/iterator.hpp>
 #include <cgd/crpq/compiled_query.hpp>
 #include <cgd/crpq/path_evaluation.hpp>
+#include <cgd/ltj/triple_pattern.hpp>
 #include <cgd/query/execution.hpp>
+#include <cgd/ring/query/iterator.hpp>
 #include <cgd/rpq/algorithm.hpp>
+#include <cgd/rpq/backends/index.hpp>
+#include <cgd/rpq/detail/algorithm_common.hpp>
 #include <cgd/rpq/detail/bidirectional_session.hpp>
 #include <cgd/rpq/session.hpp>
 
 namespace cgd::crpq::detail {
 
-template <class Index, class Var = uint8_t, class Value = uint64_t> class path_cursor {
+template <class Index, class Var = uint8_t, class Value = uint64_t, class Enable = void>
+struct default_triple_iterator;
+
+template <class Index, class Var, class Value>
+struct default_triple_iterator<Index, Var, Value, std::enable_if_t<requires { typename Index::bwt_type; }>> {
+    using type = cgd::ring::iterator<Index, Var, Value>;
+};
+
+template <class Index, class Var, class Value>
+struct default_triple_iterator<Index, Var, Value, std::enable_if_t<!requires { typename Index::bwt_type; }>> {
+    using type = cgd::cltj::iterator<Index, Var, Value>;
+};
+
+template <class Index,
+          class TripleIterator = typename default_triple_iterator<Index>::type,
+          class Var = uint8_t,
+          class Value = uint64_t>
+class path_cursor {
   public:
     using index_type = Index;
+    using triple_iterator_type = TripleIterator;
     using var_type = Var;
     using value_type = Value;
     using size_type = uint64_t;
     using session_type = cgd::rpq::session<index_type>;
 
   private:
-    struct endpoint_state {
-        std::vector<value_type> candidates;
-        std::size_t position = 0;
-        bool has_candidates = false;
+    struct guard_stream {
+        std::unique_ptr<cgd::ltj::triple_pattern> pattern;
+        TripleIterator iterator;
+        value_type current_val = 0;
 
-        void clear() {
-            candidates.clear();
-            position = 0;
-            has_candidates = false;
-        }
+        guard_stream(cgd::ltj::triple_pattern pat, index_type& index)
+            : pattern(std::make_unique<cgd::ltj::triple_pattern>(std::move(pat))),
+              iterator(pattern.get(), &index) {}
+
+        guard_stream(guard_stream&& o) noexcept = default;
+        guard_stream& operator=(guard_stream&& o) noexcept = default;
+        guard_stream(const guard_stream&) = delete;
+        guard_stream& operator=(const guard_stream&) = delete;
     };
 
     struct saved_state {
-        std::array<endpoint_state, 2> endpoints;
         std::optional<session_type> session;
     };
 
@@ -50,18 +76,20 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     cgd::ltj::term_pattern m_object;
     bool m_repeated_var = false;
     cgd::rpq::algorithm<index_type> m_algorithm;
-    path_evaluation m_evaluation;
     cgd::rpq::evaluation m_strategy;
     cgd::rpq::reachability_mode m_reachability;
     std::unique_ptr<cgd::rpq::detail::bidirectional_session<index_type>> m_bidi_session;
     std::array<value_type, 2> m_bound_values{0, 0};
     std::array<bool, 2> m_is_bound{false, false};
-    std::array<endpoint_state, 2> m_endpoints;
     std::optional<session_type> m_session;
     std::vector<saved_state> m_stack;
-    std::optional<session_type> m_prepared_session;
-    var_type m_prepared_variable{};
-    value_type m_prepared_value = 0;
+
+    // Predicate guards
+    bool m_has_start_guard = false;
+    bool m_has_end_guard = false;
+    bool m_is_empty = false;
+    std::vector<guard_stream> m_start_guards;
+    std::vector<guard_stream> m_end_guards;
 
     bool matches(const cgd::ltj::term_pattern& endpoint, var_type variable) const {
         return endpoint.is_variable && static_cast<var_type>(endpoint.value) == variable;
@@ -131,77 +159,103 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         return &*m_session;
     }
 
-    std::vector<value_type> evaluate(var_type variable, cgd::query::execution_context& context) {
-        cgd::rpq::options options;
-        options.context = &context;
-        options.strategy = m_strategy;
-        const auto result = m_algorithm.query(term_for(m_subject), term_for(m_object), options);
-        if (result.status == cgd::rpq::completion::timed_out) {
-            context.mark_timed_out();
+    void init_guards(index_type& index) {
+        const auto& mach = m_algorithm.machine();
+        const bool accepts_empty = mach.accepts_forward(mach.initial_states());
+        if (accepts_empty) {
+            return;
         }
 
-        std::vector<value_type> values;
-        values.reserve(result.pairs.size());
-        const bool subject_variable = matches(m_subject, variable);
-        for (const auto& pair : result.pairs) {
-            values.push_back(subject_variable ? static_cast<value_type>(pair.first)
-                                              : static_cast<value_type>(pair.second));
-        }
-        std::sort(values.begin(), values.end());
-        values.erase(std::unique(values.begin(), values.end()), values.end());
-        return values;
-    }
-
-    const std::vector<value_type>& candidates(var_type variable, cgd::query::execution_context& context) {
-        const int slot = var_slot(variable);
-        if (slot < 0) {
-            static const std::vector<value_type> empty;
-            return empty;
-        }
-        auto& ep = m_endpoints[slot];
-        if (ep.has_candidates) {
-            return ep.candidates;
-        }
-        ep.candidates = evaluate(variable, context);
-        ep.has_candidates = true;
-        return ep.candidates;
-    }
-
-    bool supports_with_new_anchor(var_type variable, value_type candidate, cgd::query::execution_context& context) {
-        const bool subject_candidate = matches(m_subject, variable);
-        const bool object_candidate = matches(m_object, variable);
-        if (subject_candidate && object_candidate) {
-            session_type check_session(m_algorithm, cgd::rpq::direction::forward, candidate, m_strategy);
-            return check_session.contains(candidate, context);
+        // Initialize start guards (outgoing from initial states)
+        if (m_subject.is_variable) {
+            const auto fwd_preds = cgd::rpq::detail::get_boundary_predicates(
+                mach, cgd::rpq::detail::traversal_direction::forward);
+            if (!fwd_preds.empty() && fwd_preds.size() <= 6) {
+                const auto s_var = static_cast<var_type>(m_subject.value);
+                const auto dummy_var = static_cast<var_type>(s_var == 254 ? 253 : 254);
+                m_start_guards.reserve(fwd_preds.size());
+                bool any_non_empty = false;
+                for (const auto& bp : fwd_preds) {
+                    cgd::ltj::triple_pattern pat;
+                    if (bp.is_subject) {
+                        pat.var_s(s_var);
+                        pat.const_p(bp.predicate);
+                        pat.var_o(dummy_var);
+                    } else {
+                        pat.var_s(dummy_var);
+                        pat.const_p(bp.predicate);
+                        pat.var_o(s_var);
+                    }
+                    m_start_guards.emplace_back(std::move(pat), index);
+                    if (!m_start_guards.back().iterator.is_empty()) {
+                        any_non_empty = true;
+                    }
+                }
+                if (!any_non_empty && !fwd_preds.empty()) {
+                    m_is_empty = true;
+                }
+                m_has_start_guard = true;
+            }
         }
 
-        const auto direction = subject_candidate ? cgd::rpq::direction::forward : cgd::rpq::direction::backward;
-        auto session = make_session(direction, candidate);
-        const bool supported = session.has_any(context);
-        if (supported) {
-            m_prepared_variable = variable;
-            m_prepared_value = candidate;
-            m_prepared_session = std::move(session);
+        // Initialize end guards (incoming to final states)
+        if (m_object.is_variable) {
+            const auto bwd_preds = cgd::rpq::detail::get_boundary_predicates(
+                mach, cgd::rpq::detail::traversal_direction::backward);
+            if (!bwd_preds.empty() && bwd_preds.size() <= 6) {
+                const auto o_var = static_cast<var_type>(m_object.value);
+                const auto dummy_var = static_cast<var_type>(o_var == 254 ? 253 : 254);
+                m_end_guards.reserve(bwd_preds.size());
+                bool any_non_empty = false;
+                for (const auto& bp : bwd_preds) {
+                    cgd::ltj::triple_pattern pat;
+                    if (bp.is_subject) {
+                        pat.var_s(o_var);
+                        pat.const_p(bp.predicate);
+                        pat.var_o(dummy_var);
+                    } else {
+                        pat.var_s(dummy_var);
+                        pat.const_p(bp.predicate);
+                        pat.var_o(o_var);
+                    }
+                    m_end_guards.emplace_back(std::move(pat), index);
+                    if (!m_end_guards.back().iterator.is_empty()) {
+                        any_non_empty = true;
+                    }
+                }
+                if (!any_non_empty && !bwd_preds.empty()) {
+                    m_is_empty = true;
+                }
+                m_has_end_guard = true;
+            }
         }
-        return supported;
     }
 
   public:
-    path_cursor(compiled_path_pattern&& pattern, index_type& index, path_evaluation evaluation,
-                cgd::rpq::evaluation strategy,
+    path_cursor(compiled_path_pattern&& pattern, index_type& index,
+                cgd::rpq::evaluation strategy = cgd::rpq::evaluation::nodewise,
                 cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
         : m_subject(pattern.term_s), m_object(pattern.term_o),
           m_repeated_var(m_subject.is_variable && m_object.is_variable && m_subject.value == m_object.value),
-          m_algorithm(index, std::move(pattern.automaton)), m_evaluation(evaluation), m_strategy(strategy),
+          m_algorithm(index, std::move(pattern.automaton)), m_strategy(strategy),
           m_reachability(reachability) {
         m_stack.reserve(8);
+        init_guards(index);
     }
 
-    bool is_empty() {
-        return false;
+    path_cursor(compiled_path_pattern&& pattern, index_type& index, path_evaluation,
+                cgd::rpq::evaluation strategy = cgd::rpq::evaluation::nodewise,
+                cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
+        : path_cursor(std::move(pattern), index, strategy, reachability) {}
+
+    bool is_empty() const {
+        return m_is_empty;
     }
 
     bool valid(cgd::query::execution_context& context) {
+        if (m_is_empty) {
+            return false;
+        }
         if (m_subject.is_variable || m_object.is_variable) {
             return true;
         }
@@ -228,34 +282,92 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
     std::vector<value_type> seek_all(var_type variable) {
+        std::vector<value_type> results;
         cgd::query::execution_context context;
-        return candidates(variable, context);
+        if (auto* session = bound_session()) {
+            session->rewind();
+            while (true) {
+                auto val = session->next(context);
+                if (val == 0) break;
+                results.push_back(val);
+            }
+            return results;
+        }
+        if (m_has_start_guard && matches(m_subject, variable) && !is_bound(m_subject)) {
+            value_type val = leap(variable, 1);
+            while (val != 0) {
+                results.push_back(val);
+                val = leap(variable, val + 1);
+            }
+            leap_done();
+            return results;
+        }
+        if (m_has_end_guard && matches(m_object, variable) && !is_bound(m_object)) {
+            value_type val = leap_end(variable, 1);
+            while (val != 0) {
+                results.push_back(val);
+                val = leap_end(variable, val + 1);
+            }
+            leap_done();
+            return results;
+        }
+        return results;
     }
 
     value_type leap(var_type variable) {
-        cgd::query::execution_context context;
-        const auto& values = candidates(variable, context);
-        return values.empty() ? 0 : values.front();
+        return leap(variable, 1);
     }
 
     value_type leap(var_type variable, value_type lower_bound) {
-        cgd::query::execution_context context;
-        const auto& values = candidates(variable, context);
-        const auto found = std::lower_bound(values.begin(), values.end(), lower_bound);
-        return found == values.end() ? 0 : *found;
+        if (m_has_start_guard && matches(m_subject, variable) && !is_bound(m_subject)) {
+            value_type min_val = std::numeric_limits<value_type>::max();
+            for (auto& g : m_start_guards) {
+                if (g.current_val < lower_bound) {
+                    g.current_val = g.iterator.leap(variable, lower_bound);
+                }
+                if (g.current_val != 0 && g.current_val < min_val) {
+                    min_val = g.current_val;
+                }
+            }
+            return (min_val == std::numeric_limits<value_type>::max()) ? 0 : min_val;
+        }
+        if (m_has_end_guard && matches(m_object, variable) && !is_bound(m_object)) {
+            return leap_end(variable, lower_bound);
+        }
+        return 0;
     }
 
-    void leap_done() {}
+    value_type leap_end(var_type variable, value_type lower_bound) {
+        if (m_has_end_guard && matches(m_object, variable) && !is_bound(m_object)) {
+            value_type min_val = std::numeric_limits<value_type>::max();
+            for (auto& g : m_end_guards) {
+                if (g.current_val < lower_bound) {
+                    g.current_val = g.iterator.leap(variable, lower_bound);
+                }
+                if (g.current_val != 0 && g.current_val < min_val) {
+                    min_val = g.current_val;
+                }
+            }
+            return (min_val == std::numeric_limits<value_type>::max()) ? 0 : min_val;
+        }
+        return 0;
+    }
+
+    void leap_done() {
+        for (auto& g : m_start_guards) {
+            g.iterator.leap_done();
+            g.current_val = 0;
+        }
+        for (auto& g : m_end_guards) {
+            g.iterator.leap_done();
+            g.current_val = 0;
+        }
+    }
 
     void down(var_type variable, value_type value) {
         saved_state state;
-        state.endpoints[0] = std::move(m_endpoints[0]);
-        state.endpoints[1] = std::move(m_endpoints[1]);
         state.session = std::move(m_session);
         m_stack.push_back(std::move(state));
-
-        m_endpoints[0].clear();
-        m_endpoints[1].clear();
 
         const int slot = var_slot(variable);
         if (slot >= 0) {
@@ -266,13 +378,7 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
                 m_bound_values[1] = value;
             }
         }
-
-        if (m_prepared_session && m_prepared_variable == variable && m_prepared_value == value) {
-            m_session = std::move(m_prepared_session);
-        } else {
-            m_session.reset();
-        }
-        m_prepared_session.reset();
+        m_session.reset();
     }
 
     void up(var_type variable) {
@@ -283,24 +389,39 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
                 m_is_bound[1] = false;
             }
         }
-
         auto state = std::move(m_stack.back());
         m_stack.pop_back();
-        m_endpoints[0] = std::move(state.endpoints[0]);
-        m_endpoints[1] = std::move(state.endpoints[1]);
         m_session = std::move(state.session);
-        m_prepared_session.reset();
     }
 
-    static constexpr size_t default_chunk_size = 64;
+    bool is_leap_preferred(var_type variable) const {
+        if (m_has_start_guard && matches(m_subject, variable) && !is_bound(m_subject) && !is_bound(m_object)) {
+            return true;
+        }
+        if (m_has_end_guard && matches(m_object, variable) && !is_bound(m_object) && !is_bound(m_subject)) {
+            return true;
+        }
+        return false;
+    }
 
     size_type interval_length(var_type variable) {
-        if (is_chunked(variable)) {
-            return default_chunk_size;
+        if (m_has_start_guard && matches(m_subject, variable) && !is_bound(m_subject)) {
+            size_type sum = 0;
+            for (auto& g : m_start_guards) {
+                sum += g.iterator.interval_length(variable);
+            }
+            return std::max<size_type>(1, sum);
+        }
+        if (m_has_end_guard && matches(m_object, variable) && !is_bound(m_object)) {
+            size_type sum = 0;
+            for (auto& g : m_end_guards) {
+                sum += g.iterator.interval_length(variable);
+            }
+            return std::max<size_type>(1, sum);
         }
         const int slot = var_slot(variable);
-        if (slot >= 0 && m_endpoints[slot].has_candidates) {
-            return m_endpoints[slot].candidates.size();
+        if (slot >= 0 && is_bound(slot == 0 ? m_object : m_subject)) {
+            return 64;
         }
         return std::numeric_limits<size_type>::max();
     }
@@ -317,89 +438,80 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         if (is_bound(other_term)) {
             return 64;
         }
+        if (m_has_start_guard && slot == 0 && !is_bound(m_subject)) {
+            return interval_length(variable);
+        }
+        if (m_has_end_guard && slot == 1 && !is_bound(m_object)) {
+            return interval_length(variable);
+        }
         return std::numeric_limits<uint64_t>::max() / 4;
     }
 
-    bool is_chunked(var_type) const {
-        return false;
-    }
-
-    bool next_chunk(var_type variable, std::vector<value_type>& chunk, size_type chunk_size,
-                    cgd::query::execution_context& context) {
-        const int slot = var_slot(variable);
-        if (slot < 0) {
-            return false;
-        }
-        const auto& other_term = (slot == 0 ? m_object : m_subject);
-        if (!is_bound(other_term)) {
-            return false;
-        }
-        auto* session = bound_session();
-        if (!session || context.expired()) {
-            return false;
-        }
-        chunk.clear();
-        const size_t limit = chunk_size > 0 ? static_cast<size_t>(chunk_size) : default_chunk_size;
-        while (chunk.size() < limit) {
-            auto node = session->next(context);
-            if (node == 0) {
-                break;
-            }
-            chunk.push_back(node);
-        }
-        if (chunk.empty()) {
-            return false;
-        }
-        std::sort(chunk.begin(), chunk.end());
-        chunk.erase(std::unique(chunk.begin(), chunk.end()), chunk.end());
-        return true;
-    }
-
-    void chunk_done(var_type) {
-        if (m_session) {
-            m_session->rewind();
-        }
-        m_prepared_session.reset();
-    }
-
-    bool requires_materialization(var_type) const {
-        return false;
-    }
-
-    bool try_materialize(var_type, uint64_t, cgd::query::execution_context&) {
-        return true;
-    }
-
-    void materialize(var_type variable, cgd::query::execution_context& context) {
-        candidates(variable, context);
-    }
-
-    value_type next_candidate(var_type variable, bool first, value_type, cgd::query::execution_context& context) {
+    value_type next_candidate(var_type variable, bool first, value_type previous,
+                              cgd::query::execution_context& context) {
         const int slot = var_slot(variable);
         if (slot < 0) {
             return 0;
         }
-        if (first) {
-            m_endpoints[slot].position = 0;
-            if (m_session) {
-                m_session->rewind();
-            }
-        }
         if (auto* session = bound_session()) {
+            if (first) {
+                session->rewind();
+            }
             return session->next(context);
         }
-        const auto& values = candidates(variable, context);
-        auto& position = m_endpoints[slot].position;
-        return position == values.size() ? 0 : values[position++];
+        if (m_has_start_guard && slot == 0 && !is_bound(m_subject)) {
+            if (first) {
+                leap_done();
+                return leap(variable, 1);
+            }
+            return leap(variable, previous + 1);
+        }
+        if (m_has_end_guard && slot == 1 && !is_bound(m_object)) {
+            if (first) {
+                leap_done();
+                return leap_end(variable, 1);
+            }
+            return leap_end(variable, previous + 1);
+        }
+        return cgd::rpq::detail::next_index_node(m_algorithm.index(), first ? 0 : previous);
+    }
+
+    bool supports_start_guard(var_type variable, value_type candidate) {
+        for (auto& g : m_start_guards) {
+            if (g.iterator.leap(variable, candidate) == candidate) {
+                g.iterator.leap_done();
+                return true;
+            }
+            g.iterator.leap_done();
+        }
+        return false;
+    }
+
+    bool supports_end_guard(var_type variable, value_type candidate) {
+        for (auto& g : m_end_guards) {
+            if (g.iterator.leap(variable, candidate) == candidate) {
+                g.iterator.leap_done();
+                return true;
+            }
+            g.iterator.leap_done();
+        }
+        return false;
     }
 
     bool supports(var_type variable, value_type candidate, cgd::query::execution_context& context) {
-        m_prepared_session.reset();
+        if (context.expired()) {
+            context.mark_timed_out();
+            return false;
+        }
+
         const bool subject_bound = is_bound(m_subject);
         const bool object_bound = is_bound(m_object);
 
         if (m_reachability == cgd::rpq::reachability_mode::bidirectional) {
             if (subject_bound && matches(m_object, variable)) {
+                if (m_has_end_guard && !supports_end_guard(variable, candidate)) {
+                    return false;
+                }
                 if (!m_bidi_session) {
                     m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
                         m_algorithm.index(), m_algorithm.machine(), m_strategy);
@@ -407,6 +519,9 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
                 return m_bidi_session->contains(bound_value(m_subject), candidate, context);
             }
             if (object_bound && matches(m_subject, variable)) {
+                if (m_has_start_guard && !supports_start_guard(variable, candidate)) {
+                    return false;
+                }
                 if (!m_bidi_session) {
                     m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
                         m_algorithm.index(), m_algorithm.machine(), m_strategy);
@@ -416,44 +531,43 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
         }
 
         if (subject_bound && matches(m_object, variable)) {
-            const int slot = var_slot(m_object.value);
-            if (slot >= 0 && m_endpoints[slot].has_candidates) {
-                const auto& values = m_endpoints[slot].candidates;
-                return std::binary_search(values.begin(), values.end(), candidate);
+            if (m_has_end_guard && !supports_end_guard(variable, candidate)) {
+                return false;
             }
             return bound_session()->contains(candidate, context);
         }
         if (object_bound && matches(m_subject, variable)) {
-            const int slot = var_slot(m_subject.value);
-            if (slot >= 0 && m_endpoints[slot].has_candidates) {
-                const auto& values = m_endpoints[slot].candidates;
-                return std::binary_search(values.begin(), values.end(), candidate);
+            if (m_has_start_guard && !supports_start_guard(variable, candidate)) {
+                return false;
             }
             return bound_session()->contains(candidate, context);
         }
+
         if (!subject_bound && !object_bound) {
             const bool repeated_endpoint = matches(m_subject, variable) && matches(m_object, variable);
-            if (repeated_endpoint || m_evaluation == path_evaluation::eager) {
-                return supports_with_new_anchor(variable, candidate, context);
+            if (repeated_endpoint) {
+                if (m_has_start_guard && !supports_start_guard(variable, candidate)) {
+                    return false;
+                }
+                session_type check_session(m_algorithm, cgd::rpq::direction::forward, candidate, m_strategy);
+                return check_session.contains(candidate, context);
+            }
+            if (matches(m_subject, variable) && m_has_start_guard) {
+                return supports_start_guard(variable, candidate);
+            }
+            if (matches(m_object, variable) && m_has_end_guard) {
+                return supports_end_guard(variable, candidate);
             }
             return true;
         }
         return false;
     }
 
-    void candidate_done(var_type variable) {
-        const int slot = var_slot(variable);
-        if (slot >= 0) {
-            m_endpoints[slot].position = 0;
-        }
+    void candidate_done(var_type) {
         if (m_session) {
             m_session->rewind();
         }
-        m_prepared_session.reset();
-    }
-
-    bool is_leap_preferred(var_type) const {
-        return false;
+        leap_done();
     }
 };
 
