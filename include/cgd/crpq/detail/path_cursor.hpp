@@ -306,22 +306,22 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
     }
 
     uint64_t producer_cost(var_type variable) {
-        if (!is_chunked(variable)) {
-            return std::numeric_limits<uint64_t>::max() / 4;
-        }
-        return default_chunk_size;
-    }
-
-    bool is_chunked(var_type variable) const {
         if (m_repeated_var) {
-            return false;
+            return std::numeric_limits<uint64_t>::max() / 4;
         }
         const int slot = var_slot(variable);
         if (slot < 0) {
-            return false;
+            return std::numeric_limits<uint64_t>::max() / 4;
         }
         const auto& other_term = (slot == 0 ? m_object : m_subject);
-        return is_bound(other_term);
+        if (is_bound(other_term)) {
+            return 64;
+        }
+        return std::numeric_limits<uint64_t>::max() / 4;
+    }
+
+    bool is_chunked(var_type) const {
+        return false;
     }
 
     bool next_chunk(var_type variable, std::vector<value_type>& chunk, size_type chunk_size,
