@@ -32,8 +32,11 @@ class execution_context {
     using clock_type = execution_options::clock_type;
 
   private:
+    static constexpr uint32_t check_interval_mask = 0x7F;
+
     execution_options m_options;
     completion m_completion = completion::complete;
+    uint32_t m_check_ticks = 0;
 
   public:
     explicit execution_context(execution_options options = {}) : m_options(std::move(options)) {}
@@ -42,17 +45,19 @@ class execution_context {
         if (m_completion != completion::complete) {
             return m_completion == completion::timed_out;
         }
-        if (m_options.deadline && clock_type::now() >= *m_options.deadline) {
-            m_completion = completion::timed_out;
-            return true;
+        if (!m_options.deadline) {
+            return false;
+        }
+        if ((m_check_ticks++ & check_interval_mask) == 0) {
+            if (clock_type::now() >= *m_options.deadline) {
+                m_completion = completion::timed_out;
+                return true;
+            }
         }
         return false;
     }
 
     bool should_stop(std::size_t result_count) {
-        if (expired()) {
-            return true;
-        }
         if (m_completion != completion::complete) {
             return true;
         }
@@ -60,7 +65,7 @@ class execution_context {
             m_completion = completion::result_limit_reached;
             return true;
         }
-        return false;
+        return expired();
     }
 
     void mark_timed_out() {
