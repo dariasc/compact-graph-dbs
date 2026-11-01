@@ -376,11 +376,17 @@ template <class Index, class Var = uint8_t, class Value = uint64_t> class path_c
 
     value_type next_candidate(var_type variable, bool first, value_type, cgd::query::execution_context& context) {
         const int slot = var_slot(variable);
-        if (first && slot >= 0) {
-            m_endpoints[slot].position = 0;
-        }
         if (slot < 0) {
             return 0;
+        }
+        if (first) {
+            m_endpoints[slot].position = 0;
+            if (m_session) {
+                m_session->rewind();
+            }
+        }
+        if (auto* session = bound_session()) {
+            return session->next(context);
         }
         const auto& values = candidates(variable, context);
         auto& position = m_endpoints[slot].position;

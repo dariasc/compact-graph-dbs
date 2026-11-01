@@ -265,20 +265,31 @@ template <class Cursor, class VariableOrdering> class join_kernel {
             }
         }
 
-        if (cursor_traits_type::is_chunked(cursor(min_producer_id), variable)) {
-            chunk_producer = min_producer_id;
-        }
+        const bool is_min_chunked = cursor_traits_type::is_chunked(cursor(min_producer_id), variable);
 
         cursor_ids_type leap_cursors;
         cursor_ids_type filter_cursors;
         for (const auto id : cursor_ids) {
-            if (id == chunk_producer) {
+            if (id == min_producer_id && is_min_chunked) {
                 continue;
             }
             if (cursor_traits_type::is_leap_preferred(cursor(id), variable)) {
                 leap_cursors.push_back(id);
             } else {
                 filter_cursors.push_back(id);
+            }
+        }
+
+        if (is_min_chunked && !leap_cursors.empty()) {
+            chunk_producer = min_producer_id;
+        } else if (is_min_chunked) {
+            // When there are no leap cursors to gallop against, stream directly
+            // via next_candidate instead of buffering into sorted chunks.
+            filter_cursors.clear();
+            for (const auto id : cursor_ids) {
+                if (id != min_producer_id) {
+                    filter_cursors.push_back(id);
+                }
             }
         }
 
