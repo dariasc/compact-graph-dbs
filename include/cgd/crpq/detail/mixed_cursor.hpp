@@ -78,6 +78,10 @@ template <class Index, class TripleIterator> class mixed_cursor {
         return visit([&](auto& cursor) { return static_cast<size_type>(cursor.interval_length(variable)); });
     }
 
+    size_type weight(var_type variable) {
+        return visit([&](auto& cursor) { return static_cast<size_type>(cursor.weight(variable)); });
+    }
+
     uint64_t producer_cost(var_type variable) {
         return visit([&](auto& cursor) { return cursor.producer_cost(variable); });
     }

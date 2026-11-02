@@ -6,5 +6,7 @@
 #include <cgd/crpq/path_evaluation.hpp>
 #include <cgd/crpq/path_pattern.hpp>
 #include <cgd/crpq/query.hpp>
+#include <cgd/crpq/veo/adaptive.hpp>
+#include <cgd/crpq/veo/simple.hpp>
 
 #endif // CGD_CRPQ_HPP

@@ -53,6 +53,14 @@ template <class Cursor> struct cursor_traits {
         return cursor.interval_length(variable);
     }
 
+    static size_type weight(cursor_type& cursor, var_type variable) {
+        if constexpr (requires { cursor.weight(variable); }) {
+            return cursor.weight(variable);
+        } else {
+            return cursor.interval_length(variable);
+        }
+    }
+
     static uint64_t producer_cost(cursor_type& cursor, var_type variable) {
         return cursor.producer_cost(variable);
     }

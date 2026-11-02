@@ -16,6 +16,8 @@
 #include <cgd/crpq/detail/triple_veo_trait.hpp>
 #include <cgd/crpq/path_evaluation.hpp>
 #include <cgd/crpq/query.hpp>
+#include <cgd/crpq/veo/adaptive.hpp>
+#include <cgd/crpq/veo/simple.hpp>
 #include <cgd/ltj/join.hpp>
 #include <cgd/ltj/veo/simple.hpp>
 #include <cgd/rpq/detail/algorithm_common.hpp>
@@ -23,7 +25,7 @@
 namespace cgd::crpq {
 
 template <class Index, class TripleIterator,
-          class VariableOrdering = detail::fixed_ordering<typename TripleIterator::var_type>>
+          class VariableOrdering = veo::adaptive<Index, TripleIterator>>
 class algorithm {
   public:
     using index_type = Index;
@@ -243,16 +245,29 @@ class algorithm {
         return variables;
     }
 
+    template <class Ordering>
+    Ordering make_ordering(const compiled_query& plan, index_type& index) {
+        if constexpr (std::is_constructible_v<Ordering, const compiled_query*, std::vector<cursor_type>*,
+                                              const var_to_cursors_type*, index_type*>) {
+            return Ordering(&plan, &m_cursors, &m_var_to_cursors, &index);
+        } else if constexpr (std::is_constructible_v<Ordering, std::vector<var_type>>) {
+            return Ordering(initial_variable_order(plan, index));
+        } else {
+            return Ordering{};
+        }
+    }
+
+    void rebind_ordering() {
+        if constexpr (requires { m_ordering.rebind(&m_cursors, &m_var_to_cursors); }) {
+            m_ordering.rebind(&m_cursors, &m_var_to_cursors);
+        }
+    }
+
     void build(compiled_query&& plan, index_type& index,
                cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
                cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional) {
         static_assert(std::is_same_v<index_type, typename triple_iterator_type::index_scheme_type>,
                       "CRPQ index and triple iterator index types must match");
-
-        // Reuse the established LTJ VEO for triple-constrained variables.
-        // RPQ-only variables are deliberately left out of estimation for the
-        // initial implementation and follow the triple order.
-        m_ordering = ordering_type(initial_variable_order(plan, index));
 
         m_cursors.reserve(plan.patterns().size());
         for (auto& pattern : plan.patterns()) {
@@ -278,6 +293,8 @@ class algorithm {
                 return;
             }
         }
+
+        m_ordering = make_ordering<ordering_type>(plan, index);
     }
 
   public:
@@ -306,8 +323,27 @@ class algorithm {
 
     algorithm(const algorithm&) = delete;
     algorithm& operator=(const algorithm&) = delete;
-    algorithm(algorithm&&) noexcept = default;
-    algorithm& operator=(algorithm&&) noexcept = default;
+
+    algorithm(algorithm&& other) noexcept
+        : m_cursors(std::move(other.m_cursors)),
+          m_var_to_cursors(std::move(other.m_var_to_cursors)),
+          m_ordering(std::move(other.m_ordering)),
+          m_is_empty(other.m_is_empty),
+          m_chunk_size(other.m_chunk_size) {
+        rebind_ordering();
+    }
+
+    algorithm& operator=(algorithm&& other) noexcept {
+        if (this != &other) {
+            m_cursors = std::move(other.m_cursors);
+            m_var_to_cursors = std::move(other.m_var_to_cursors);
+            m_ordering = std::move(other.m_ordering);
+            m_is_empty = other.m_is_empty;
+            m_chunk_size = other.m_chunk_size;
+            rebind_ordering();
+        }
+        return *this;
+    }
 
     template <class Results>
     completion join(Results& results, size_type limit_results = 0, size_type timeout_seconds = 0) {

@@ -1,9 +1,11 @@
 #ifndef CGD_CRPQ_DETAIL_TRIPLE_CURSOR_HPP
 #define CGD_CRPQ_DETAIL_TRIPLE_CURSOR_HPP
 
+#include <limits>
 #include <memory>
 #include <utility>
 
+#include <cgd/crpq/detail/triple_veo_trait.hpp>
 #include <cgd/ltj/triple_pattern.hpp>
 #include <cgd/query/execution.hpp>
 
@@ -57,6 +59,20 @@ template <class Iterator> class triple_cursor {
         m_iterator.up(variable);
     }
 
+    size_type weight(var_type variable) {
+        using trait = triple_veo_trait<iterator_type>;
+        if (m_pattern->s_is_variable() && m_pattern->term_s.value == variable) {
+            return trait::subject(m_iterator);
+        }
+        if (m_pattern->p_is_variable() && m_pattern->term_p.value == variable) {
+            return trait::predicate(m_iterator);
+        }
+        if (m_pattern->o_is_variable() && m_pattern->term_o.value == variable) {
+            return trait::object(m_iterator);
+        }
+        return std::numeric_limits<size_type>::max() / 2;
+    }
+
     size_type interval_length(var_type variable) {
         return m_iterator.interval_length(variable);
     }
@@ -93,6 +109,18 @@ template <class Iterator> class triple_cursor {
 
     bool requires_materialization(var_type) const {
         return false;
+    }
+
+    iterator_type& iterator() {
+        return m_iterator;
+    }
+
+    const iterator_type& iterator() const {
+        return m_iterator;
+    }
+
+    const cgd::ltj::triple_pattern& pattern() const {
+        return *m_pattern;
     }
 };
 

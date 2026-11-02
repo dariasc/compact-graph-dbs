@@ -404,7 +404,20 @@ class path_cursor {
         return false;
     }
 
-    size_type interval_length(var_type variable) {
+    size_type weight(var_type variable) {
+        if (is_bound(m_subject) && is_bound(m_object)) {
+            return 1;
+        }
+        const int slot = var_slot(variable);
+        if (slot >= 0 && is_bound(slot == 0 ? m_object : m_subject)) {
+            const auto& other_term = (slot == 0 ? m_object : m_subject);
+            const auto anchor = bound_value(other_term);
+            if (slot == 1) { // variable is object, subject is anchor
+                return cgd::rpq::detail::outgoing_degree(m_algorithm.index(), anchor);
+            } else { // variable is subject, object is anchor
+                return cgd::rpq::detail::incoming_degree(m_algorithm.index(), anchor);
+            }
+        }
         if (m_has_start_guard && matches(m_subject, variable) && !is_bound(m_subject)) {
             size_type sum = 0;
             for (auto& g : m_start_guards) {
@@ -419,11 +432,11 @@ class path_cursor {
             }
             return std::max<size_type>(1, sum);
         }
-        const int slot = var_slot(variable);
-        if (slot >= 0 && is_bound(slot == 0 ? m_object : m_subject)) {
-            return 64;
-        }
-        return std::numeric_limits<size_type>::max();
+        return std::numeric_limits<size_type>::max() / 2;
+    }
+
+    size_type interval_length(var_type variable) {
+        return weight(variable);
     }
 
     uint64_t producer_cost(var_type variable) {
@@ -434,17 +447,11 @@ class path_cursor {
         if (slot < 0) {
             return std::numeric_limits<uint64_t>::max() / 4;
         }
-        const auto& other_term = (slot == 0 ? m_object : m_subject);
-        if (is_bound(other_term)) {
-            return 64;
+        const auto w = weight(variable);
+        if (w == std::numeric_limits<size_type>::max() / 2) {
+            return std::numeric_limits<uint64_t>::max() / 4;
         }
-        if (m_has_start_guard && slot == 0 && !is_bound(m_subject)) {
-            return interval_length(variable);
-        }
-        if (m_has_end_guard && slot == 1 && !is_bound(m_object)) {
-            return interval_length(variable);
-        }
-        return std::numeric_limits<uint64_t>::max() / 4;
+        return std::max<uint64_t>(1, w);
     }
 
     value_type next_candidate(var_type variable, bool first, value_type previous,

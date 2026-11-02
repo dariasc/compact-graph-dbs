@@ -666,3 +666,69 @@ TEST_CASE("anchored path producer inversion prioritizes selective path over larg
         REQUIRE(normalize(std::move(results.tuples)) == normalize(expected));
     }
 }
+
+TEST_CASE("unified CRPQ adaptive VEO supports dynamic reweighting and pluggable policies", "[crpq][veo][adaptive]") {
+    auto data = graph();
+    index_type index(data);
+    cgd::crpq::query source{
+        cgd::crpq::path_pattern{variable(2), "(<p>)*", variable(3)},
+        triple(variable(0), 2, variable(1)),
+        triple(variable(1), 1, variable(2)),
+    };
+
+    using adaptive_algo = cgd::crpq::algorithm<index_type, iterator_type, cgd::crpq::veo::adaptive<index_type, iterator_type>>;
+    using simple_algo = cgd::crpq::algorithm<index_type, iterator_type, cgd::crpq::veo::simple<index_type, iterator_type>>;
+    using fixed_algo = cgd::crpq::algorithm<index_type, iterator_type, cgd::crpq::detail::fixed_ordering<uint8_t>>;
+
+    result_sink res_adaptive;
+    result_sink res_simple;
+    result_sink res_fixed;
+
+    adaptive_algo algo_adaptive(source, index, {{"<p>", 1}, {"<q>", 2}});
+    simple_algo algo_simple(source, index, {{"<p>", 1}, {"<q>", 2}});
+    fixed_algo algo_fixed(source, index, {{"<p>", 1}, {"<q>", 2}});
+
+    algo_adaptive.join(res_adaptive);
+    algo_simple.join(res_simple);
+    algo_fixed.join(res_fixed);
+
+    REQUIRE(res_adaptive.tuples.size() == 3);
+    REQUIRE(normalize(res_adaptive.tuples) == normalize(res_simple.tuples));
+    REQUIRE(normalize(res_adaptive.tuples) == normalize(res_fixed.tuples));
+}
+
+TEST_CASE("CRPQ adaptive VEO prioritizes selective anchored paths over dense triples (Q341 pattern)", "[crpq][veo][selectivity]") {
+    // Construct graph:
+    // Predicate 1 (dense): ?x1 P1 ?x2 with 200 subjects connected to many objects.
+    // Predicate 2 (path): 500 P2 501, 501 P2 502, 502 P2 999 (target anchor 999).
+    // Only node 500 is in both P1 and the path reaching 999.
+    std::vector<cgd::rdf::triple> data;
+    for (uint64_t i = 1; i <= 200; ++i) {
+        data.push_back({{static_cast<unsigned int>(i), 1, static_cast<unsigned int>(i * 10)}});
+    }
+    // Connect node 50 to path start
+    data.push_back({{50, 1, 500}});
+    // Path: 500 -> 501 -> 502 -> 999
+    data.push_back({{500, 2, 501}});
+    data.push_back({{501, 2, 502}});
+    data.push_back({{502, 2, 999}});
+
+    index_type index(data);
+
+    // Query: ?x1 P1 ?x2 . ?x2 (P2)+ 999
+    cgd::crpq::query source{
+        triple(variable(1), 1, variable(2)),
+        cgd::crpq::path_pattern{variable(2), "(<p2>)+", constant(999)},
+    };
+
+    algorithm_type algorithm(source, index, {{"<p1>", 1}, {"<p2>", 2}});
+    result_sink results;
+    algorithm.join(results);
+
+    REQUIRE(results.tuples.size() == 1);
+    const std::vector<tuple_type> expected{
+        {{1, 50}, {2, 500}},
+    };
+    REQUIRE(normalize(std::move(results.tuples)) == expected);
+}
+
