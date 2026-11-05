@@ -348,6 +348,7 @@ public:
 template <size_t B_SIZE = 2048>
 class multiary_wm {
 public:
+    static constexpr bool is_multiary = true;
     typedef uint64_t value_type;
     typedef uint64_t size_type;
 

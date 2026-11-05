@@ -31,6 +31,7 @@ class multiary_bwt {
     typedef sdsl::select_support_mcl<1> c_select_1_type;
     typedef sdsl::select_support_mcl<0> c_select_0_type;
     typedef multiary_wm<B_SIZE> wm_type;
+    static constexpr bool is_multiary = true;
 
     static constexpr bool uses_scan_select() {
         return true;
