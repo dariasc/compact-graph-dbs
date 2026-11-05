@@ -565,11 +565,35 @@ public:
         return idx;
     }
 
-    // Inverse select: returns {rank(pos, c), c} where c = (*this)[pos]
+    // Inverse select: returns {rank(pos, c), c} where c = (*this)[pos] in a single downward pass
     inline std::pair<size_type, value_type> inverse_select(size_type pos) const {
         assert(pos < n);
-        value_type c = (*this)[pos];
-        return {rank(pos, c), c};
+        value_type val = 0;
+        size_type cur_pos = pos;
+        size_type start = 0;
+
+        for (int l = 0; l < r_bin; ++l) {
+            uint32_t bit = (bin_levels[l].bits[cur_pos / 64] >> (cur_pos % 64)) & 1;
+            val = (val << 1) | bit;
+            if (bit == 0) {
+                start = bin_levels[l].rank0(start);
+                cur_pos = bin_levels[l].rank0(cur_pos);
+            } else {
+                start = bin_levels[l].zeros_count + bin_levels[l].rank1(start);
+                cur_pos = bin_levels[l].zeros_count + bin_levels[l].rank1(cur_pos);
+            }
+        }
+
+        for (int l = 0; l < k_byte; ++l) {
+            uint8_t byte = byte_levels[l].index.data[cur_pos];
+            val = (val << 8) | byte;
+            uint64_t base_c = byte_levels[l].C[byte];
+            start = base_c + (start == 0 ? 0 : byte_levels[l].index.rank(byte, start));
+            cur_pos = base_c + (cur_pos == 0 ? 0 : byte_levels[l].index.rank(byte, cur_pos));
+        }
+
+        size_type rnk = (cur_pos >= start) ? (cur_pos - start) : 0;
+        return {rnk, val};
     }
 
     // select_next: finds occurrence r+1 of symbol c after position i
@@ -583,9 +607,39 @@ public:
         return {pos, r};
     }
 
-    // Backward step
+    // Backward step: single-pass joint tracking of left and right boundaries
     inline std::pair<size_type, size_type> backward_step(size_type left, size_type right, value_type val) const {
-        return {rank(left, val), rank(right + 1, val) - 1};
+        if (__builtin_expect(left > right || val > max_val, 0)) return {1, 0};
+        if (__builtin_expect(right >= n, 0)) right = n - 1;
+
+        size_type cur_l = left;
+        size_type cur_r = right + 1;
+        size_type start = 0;
+
+        for (int l = 0; l < r_bin; ++l) {
+            uint32_t bit = (val >> (w - 1 - l)) & 1;
+            if (bit == 0) {
+                start = bin_levels[l].rank0(start);
+                cur_l = bin_levels[l].rank0(cur_l);
+                cur_r = bin_levels[l].rank0(cur_r);
+            } else {
+                start = bin_levels[l].zeros_count + bin_levels[l].rank1(start);
+                cur_l = bin_levels[l].zeros_count + bin_levels[l].rank1(cur_l);
+                cur_r = bin_levels[l].zeros_count + bin_levels[l].rank1(cur_r);
+            }
+        }
+
+        for (int l = 0; l < k_byte; ++l) {
+            uint8_t byte = (val >> ((k_byte - 1 - l) * 8)) & 0xFF;
+            uint64_t base_c = byte_levels[l].C[byte];
+            start = base_c + (start == 0 ? 0 : byte_levels[l].index.rank(byte, start));
+            cur_l = base_c + (cur_l == 0 ? 0 : byte_levels[l].index.rank(byte, cur_l));
+            cur_r = base_c + (cur_r == 0 ? 0 : byte_levels[l].index.rank(byte, cur_r));
+        }
+
+        size_type r_l = (cur_l >= start) ? (cur_l - start) : 0;
+        size_type r_r = (cur_r >= start) ? (cur_r - start) : 0;
+        return {r_l, r_r - 1};
     }
 
     // Range minimum query: minimum value in [l..r]

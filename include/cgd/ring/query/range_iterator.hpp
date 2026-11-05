@@ -94,28 +94,23 @@ class wavelet_range_iterator<multiary_wm<B_SIZE>> {
     typedef typename wt_type::value_type value_type;
 
   private:
-    const wt_type* m_wt_ptr = nullptr;
-    size_type m_l = 1;
-    size_type m_r = 0;
-    value_type m_cur_val = 0;
-    bool m_first = true;
+    std::vector<value_type> m_values;
+    size_t m_idx = 0;
 
   public:
     wavelet_range_iterator() = default;
 
-    wavelet_range_iterator(const wt_type* wt_ptr, const sdsl::range_type& range)
-        : m_wt_ptr(wt_ptr), m_l(range[0]), m_r(range[1]), m_cur_val(0), m_first(true) {}
+    wavelet_range_iterator(const wt_type* wt_ptr, const sdsl::range_type& range) {
+        if (wt_ptr && range[0] <= range[1]) {
+            m_values = wt_ptr->all_values_in_range(range[0], range[1]);
+        }
+    }
 
     value_type next() {
-        if (!m_wt_ptr || m_l > m_r) return 0;
-        if (m_first) {
-            m_first = false;
-            m_cur_val = m_wt_ptr->range_minimum_query(m_l, m_r);
-            return m_cur_val;
+        if (m_idx < m_values.size()) {
+            return m_values[m_idx++];
         }
-        if (m_cur_val == 0) return 0;
-        m_cur_val = m_wt_ptr->range_next_value(m_cur_val + 1, m_l, m_r);
-        return m_cur_val;
+        return 0;
     }
 };
 
