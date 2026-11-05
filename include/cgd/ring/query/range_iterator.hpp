@@ -84,6 +84,41 @@ template <class wt_t> class wavelet_range_iterator {
     }
 };
 
+template <size_t B_SIZE> class multiary_wm;
+
+template <size_t B_SIZE>
+class wavelet_range_iterator<multiary_wm<B_SIZE>> {
+  public:
+    typedef multiary_wm<B_SIZE> wt_type;
+    typedef typename wt_type::size_type size_type;
+    typedef typename wt_type::value_type value_type;
+
+  private:
+    const wt_type* m_wt_ptr = nullptr;
+    size_type m_l = 1;
+    size_type m_r = 0;
+    value_type m_cur_val = 0;
+    bool m_first = true;
+
+  public:
+    wavelet_range_iterator() = default;
+
+    wavelet_range_iterator(const wt_type* wt_ptr, const sdsl::range_type& range)
+        : m_wt_ptr(wt_ptr), m_l(range[0]), m_r(range[1]), m_cur_val(0), m_first(true) {}
+
+    value_type next() {
+        if (!m_wt_ptr || m_l > m_r) return 0;
+        if (m_first) {
+            m_first = false;
+            m_cur_val = m_wt_ptr->range_minimum_query(m_l, m_r);
+            return m_cur_val;
+        }
+        if (m_cur_val == 0) return 0;
+        m_cur_val = m_wt_ptr->range_next_value(m_cur_val + 1, m_l, m_r);
+        return m_cur_val;
+    }
+};
+
 } // namespace ring
 
 #endif // CGD_RING_QUERY_RANGE_ITERATOR_HPP

@@ -295,6 +295,9 @@ TEST_CASE("CLTJ and Ring indices handle boundary datasets", "[construction]") {
         REQUIRE(test_support::run_query_on_data<cgd::ring::index<>, ring_iterator, iring_veo>(data, query) == expected);
         REQUIRE(test_support::run_query_on_data<cgd::ring::unidirectional_index<>, uring_iterator, uring_veo>(data, query) == expected);
         REQUIRE(test_support::run_query_on_data<cgd::ring::unidirectional_index<>, uring_iterator, iuring_veo>(data, query) == expected);
+        using multiary_iterator = cgd::ring::iterator<cgd::ring::multiary_index, uint8_t, uint64_t>;
+        using multiary_veo = cgd::ltj::veo::adaptive<multiary_iterator, cgd::ring::util::trait_size>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::multiary_index, multiary_iterator, multiary_veo>(data, query) == expected);
     };
 
     SECTION("empty graph") {
@@ -344,6 +347,11 @@ TEST_CASE("Ring indices preserve queries across serialization", "[ring][serializ
     using compact_uring_veo = cgd::ltj::veo::adaptive<compact_uring_iterator, cgd::ring::util::trait_size>;
     REQUIRE(test_support::round_trip_preserves_query<cgd::ring::compressed_unidirectional_index, compact_uring_iterator, compact_uring_veo>(
         "?x 1 ?y . ?y 1 ?z"));
+
+    using multiary_iterator = cgd::ring::iterator<cgd::ring::multiary_index, uint8_t, uint64_t>;
+    using multiary_veo = cgd::ltj::veo::adaptive<multiary_iterator, cgd::ring::util::trait_size>;
+    REQUIRE(test_support::round_trip_preserves_query<cgd::ring::multiary_index, multiary_iterator, multiary_veo>(
+        "?x 1 ?y . ?y 1 ?z"));
 }
 
 TEST_CASE("Ring indices preserve queries across copy and move operations", "[ring][copy][move]") {
@@ -368,6 +376,11 @@ TEST_CASE("Ring indices preserve queries across copy and move operations", "[rin
     using compact_uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::compressed_unidirectional_index, uint8_t, uint64_t>;
     using compact_uring_veo = cgd::ltj::veo::adaptive<compact_uring_iterator, cgd::ring::util::trait_size>;
     REQUIRE(test_support::copy_and_move_preserve_query<cgd::ring::compressed_unidirectional_index, compact_uring_iterator, compact_uring_veo>(
+        "?x 1 ?y . ?y 1 ?z"));
+
+    using multiary_iterator = cgd::ring::iterator<cgd::ring::multiary_index, uint8_t, uint64_t>;
+    using multiary_veo = cgd::ltj::veo::adaptive<multiary_iterator, cgd::ring::util::trait_size>;
+    REQUIRE(test_support::copy_and_move_preserve_query<cgd::ring::multiary_index, multiary_iterator, multiary_veo>(
         "?x 1 ?y . ?y 1 ?z"));
 }
 
