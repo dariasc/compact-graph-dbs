@@ -165,6 +165,12 @@ int dispatch(const std::string& index_path, const std::string& query_path, const
     if (index_kind == "c-uring") {
         return run_queries<cgd::ring::compressed_unidirectional_index>(index_path, query_path, limit, timeout, evaluation);
     }
+    if (index_kind == "m-ring") {
+        return run_queries<cgd::ring::multiary_index>(index_path, query_path, limit, timeout, evaluation);
+    }
+    if (index_kind == "m-uring") {
+        return run_queries<cgd::ring::multiary_unidirectional_index>(index_path, query_path, limit, timeout, evaluation);
+    }
     std::cerr << "Unsupported RPQ index kind: " << index_kind << std::endl;
     return 1;
 }
