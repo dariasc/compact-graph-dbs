@@ -237,10 +237,31 @@ public:
     inline size_type select(size_type k_1indexed, value_type val) const {
         if (__builtin_expect(k_1indexed == 0 || val > max_val, 0)) return n;
         size_type k_occ = k_1indexed - 1;
-        size_type count = rank(n, val);
+
+        size_type start = 0;
+        size_type end = n;
+
+        for (int l = 0; l < r_bin; ++l) {
+            uint32_t bit = (val >> (w - 1 - l)) & 1;
+            if (bit == 0) {
+                start = (start == 0) ? 0 : bin_levels[l].rank0(start);
+                end = bin_levels[l].rank0(end);
+            } else {
+                start = bin_levels[l].zeros_count + ((start == 0) ? 0 : bin_levels[l].rank1(start));
+                end = bin_levels[l].zeros_count + bin_levels[l].rank1(end);
+            }
+        }
+
+        for (int l = 0; l < k_byte; ++l) {
+            uint8_t byte = (val >> ((k_byte - 1 - l) * 8)) & 0xFF;
+            uint64_t base_c = byte_levels[l].C[byte];
+            start = base_c + (start == 0 ? 0 : byte_levels[l].index.rank(byte, start));
+            end = base_c + byte_levels[l].index.rank(byte, end);
+        }
+
+        size_type count = (end >= start) ? (end - start) : 0;
         if (k_occ >= count) return n;
 
-        size_type start = start_pos(val);
         size_type idx = start + k_occ;
 
         for (int l = k_byte - 1; l >= 0; --l) {
@@ -292,12 +313,46 @@ public:
     // select_next: finds occurrence r+1 of symbol c after position i
     inline std::pair<size_type, size_type> select_next(size_type i, value_type c, size_type n_elems) const {
         if (i > n || c > max_val) return {0, 0};
-        size_type r = rank(i, c);
+        size_type idx = i;
+        size_type start = 0;
+
+        for (int l = 0; l < r_bin; ++l) {
+            uint32_t bit = (c >> (w - 1 - l)) & 1;
+            if (bit == 0) {
+                start = (start == 0) ? 0 : bin_levels[l].rank0(start);
+                idx = (idx == 0) ? 0 : bin_levels[l].rank0(idx);
+            } else {
+                start = bin_levels[l].zeros_count + ((start == 0) ? 0 : bin_levels[l].rank1(start));
+                idx = bin_levels[l].zeros_count + ((idx == 0) ? 0 : bin_levels[l].rank1(idx));
+            }
+        }
+
+        for (int l = 0; l < k_byte; ++l) {
+            uint8_t byte = (c >> ((k_byte - 1 - l) * 8)) & 0xFF;
+            uint64_t base_c = byte_levels[l].C[byte];
+            start = base_c + (start == 0 ? 0 : byte_levels[l].index.rank(byte, start));
+            idx = base_c + (idx == 0 ? 0 : byte_levels[l].index.rank(byte, idx));
+        }
+
+        size_type r = (idx >= start) ? (idx - start) : 0;
         size_type occ = r + 1;
         if (occ > n_elems) return {0, 0};
-        size_type pos = select(occ, c);
-        if (pos >= n) return {0, 0};
-        return {pos, r};
+
+        size_type leaf_pos = start + r;
+        for (int l = k_byte - 1; l >= 0; --l) {
+            uint8_t byte = (c >> ((k_byte - 1 - l) * 8)) & 0xFF;
+            leaf_pos = byte_levels[l].index.select(byte, leaf_pos - byte_levels[l].C[byte]);
+        }
+        for (int l = r_bin - 1; l >= 0; --l) {
+            uint32_t bit = (c >> (w - 1 - l)) & 1;
+            if (bit == 0) {
+                leaf_pos = bin_levels[l].select0(leaf_pos);
+            } else {
+                leaf_pos = bin_levels[l].select1(leaf_pos - bin_levels[l].zeros_count);
+            }
+        }
+        if (leaf_pos >= n) return {0, 0};
+        return {leaf_pos, r};
     }
 
     // Backward step: single-pass joint tracking of left and right boundaries

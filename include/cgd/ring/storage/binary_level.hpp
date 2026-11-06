@@ -81,17 +81,69 @@ public:
     }
 
     inline size_t select1(size_t k) const {
-        size_t low = 0, high = superblocks.size() - 1;
+        if (__builtin_expect(superblocks.empty() || k >= superblocks.back(), 0)) {
+            return n;
+        }
+
+        size_t num_sb = superblocks.size() - 1;
         size_t sb = 0;
-        while (low <= high) {
-            size_t mid = low + (high - low) / 2;
-            if (superblocks[mid] <= k) {
-                sb = mid;
-                low = mid + 1;
-            } else {
-                if (mid == 0) break;
-                high = mid - 1;
+        if (__builtin_expect(num_sb <= 4, 0)) {
+            size_t low = 0, high = num_sb - 1;
+            while (low <= high) {
+                size_t mid = low + (high - low) / 2;
+                if (superblocks[mid] <= k) {
+                    sb = mid;
+                    low = mid + 1;
+                } else {
+                    if (mid == 0) break;
+                    high = mid - 1;
+                }
             }
+        } else {
+            uint64_t total = superblocks.back();
+            uint64_t j = k + 1; // 1-indexed occurrence: 1 <= j <= total
+            int64_t i = static_cast<int64_t>((static_cast<unsigned __int128>(j) * num_sb) / total);
+            if (i >= static_cast<int64_t>(num_sb)) {
+                i = num_sb - 1;
+            }
+
+            uint64_t pref = superblocks[i];
+            int64_t d;
+            uint64_t m;
+
+            if (pref < j) {
+                d = 1;
+                while (i + d < static_cast<int64_t>(num_sb)) {
+                    pref = superblocks[i + d];
+                    if (pref >= j) break;
+                    i += d;
+                    d <<= 1;
+                }
+                d = std::min(static_cast<int64_t>(num_sb), i + d);
+                while (i + 1 < d) {
+                    m = (i + d) >> 1;
+                    pref = superblocks[m];
+                    if (pref < j) i = m;
+                    else d = m;
+                }
+            } else {
+                d = 1;
+                while (i - d >= 0) {
+                    pref = superblocks[i - d];
+                    if (pref < j) break;
+                    i -= d;
+                    d <<= 1;
+                }
+                d = std::max<int64_t>(0, i - d);
+                while (d + 1 < i) {
+                    m = (i + d) >> 1;
+                    pref = superblocks[m];
+                    if (pref < j) d = m;
+                    else i = m;
+                }
+                i--;
+            }
+            sb = static_cast<size_t>(i);
         }
 
         uint64_t cur = superblocks[sb];
@@ -109,18 +161,74 @@ public:
     }
 
     inline size_t select0(size_t k) const {
-        size_t low = 0, high = superblocks.size() - 1;
+        if (__builtin_expect(superblocks.empty() || k >= zeros_count, 0)) {
+            return n;
+        }
+
+        size_t num_sb = superblocks.size() - 1;
         size_t sb = 0;
-        while (low <= high) {
-            size_t mid = low + (high - low) / 2;
-            size_t zeros_mid = mid * 512 - superblocks[mid];
-            if (zeros_mid <= k) {
-                sb = mid;
-                low = mid + 1;
-            } else {
-                if (mid == 0) break;
-                high = mid - 1;
+        if (__builtin_expect(num_sb <= 4, 0)) {
+            size_t low = 0, high = num_sb - 1;
+            while (low <= high) {
+                size_t mid = low + (high - low) / 2;
+                size_t zeros_mid = mid * 512 - superblocks[mid];
+                if (zeros_mid <= k) {
+                    sb = mid;
+                    low = mid + 1;
+                } else {
+                    if (mid == 0) break;
+                    high = mid - 1;
+                }
             }
+        } else {
+            uint64_t total = zeros_count;
+            uint64_t j = k + 1; // 1-indexed occurrence: 1 <= j <= total
+            int64_t i = static_cast<int64_t>((static_cast<unsigned __int128>(j) * num_sb) / total);
+            if (i >= static_cast<int64_t>(num_sb)) {
+                i = num_sb - 1;
+            }
+
+            auto get_zeros = [&](int64_t idx) -> uint64_t {
+                return static_cast<uint64_t>(idx) * 512 - superblocks[idx];
+            };
+
+            uint64_t pref = get_zeros(i);
+            int64_t d;
+            uint64_t m;
+
+            if (pref < j) {
+                d = 1;
+                while (i + d < static_cast<int64_t>(num_sb)) {
+                    pref = get_zeros(i + d);
+                    if (pref >= j) break;
+                    i += d;
+                    d <<= 1;
+                }
+                d = std::min(static_cast<int64_t>(num_sb), i + d);
+                while (i + 1 < d) {
+                    m = (i + d) >> 1;
+                    pref = get_zeros(m);
+                    if (pref < j) i = m;
+                    else d = m;
+                }
+            } else {
+                d = 1;
+                while (i - d >= 0) {
+                    pref = get_zeros(i - d);
+                    if (pref < j) break;
+                    i -= d;
+                    d <<= 1;
+                }
+                d = std::max<int64_t>(0, i - d);
+                while (d + 1 < i) {
+                    m = (i + d) >> 1;
+                    pref = get_zeros(m);
+                    if (pref < j) d = m;
+                    else i = m;
+                }
+                i--;
+            }
+            sb = static_cast<size_t>(i);
         }
 
         uint64_t cur = sb * 512 - superblocks[sb];
