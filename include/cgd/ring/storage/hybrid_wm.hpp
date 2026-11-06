@@ -129,8 +129,7 @@ public:
             std::vector<uint64_t> next_arr(n);
             size_t p0 = 0, p1 = zeros;
             for (size_t i = 0; i < n; ++i) {
-                uint8_t bit = bit_data[i];
-                if (bit == 0) next_arr[p0++] = arr[i];
+                if (!bit_data[i]) next_arr[p0++] = arr[i];
                 else next_arr[p1++] = arr[i];
             }
             arr = std::move(next_arr);
@@ -178,20 +177,23 @@ public:
         return idx;
     }
 
-    // Access operator[]: symbol at 0-indexed position idx
-    value_type operator[](size_type idx) const {
+    // Access operator: symbol at 0-indexed position idx
+    inline value_type operator[](size_type idx) const {
+        assert(idx < n);
         value_type val = 0;
         for (int l = 0; l < r_bin; ++l) {
-            uint32_t b = bin_levels[l].access(idx);
-            val = (val << 1) | b;
-            if (b == 0) {
-                idx = bin_levels[l].rank0(idx);
-            } else {
-                idx = bin_levels[l].zeros_count + bin_levels[l].rank1(idx);
+            bool bit = bin_levels[l].get_bit(idx);
+            val = (val << 1) | (bit ? 1 : 0);
+            if (l + 1 < r_bin || k_byte > 0) {
+                if (!bit) {
+                    idx = bin_levels[l].rank0(idx);
+                } else {
+                    idx = bin_levels[l].zeros_count + bin_levels[l].rank1(idx);
+                }
             }
         }
         for (int l = 0; l < k_byte; ++l) {
-            uint8_t byte = byte_levels[l].index.access(idx);
+            uint8_t byte = byte_levels[l].index.data[idx];
             val = (val << 8) | byte;
             if (l + 1 < k_byte) {
                 idx = byte_levels[l].C[byte] + byte_levels[l].index.rank(byte, idx);
@@ -245,7 +247,6 @@ public:
             uint8_t byte = (val >> ((k_byte - 1 - l) * 8)) & 0xFF;
             idx = byte_levels[l].index.select(byte, idx - byte_levels[l].C[byte]);
         }
-
         for (int l = r_bin - 1; l >= 0; --l) {
             uint32_t bit = (val >> (w - 1 - l)) & 1;
             if (bit == 0) {
@@ -301,8 +302,7 @@ public:
 
     // Backward step: single-pass joint tracking of left and right boundaries
     inline std::pair<size_type, size_type> backward_step(size_type left, size_type right, value_type val) const {
-        if (__builtin_expect(val > max_val, 0)) return {0, 0};
-        if (__builtin_expect(left > right, 0)) return {rank(left, val), rank(left, val) - 1};
+        if (__builtin_expect(left > right || val > max_val, 0)) return {1, 0};
         if (__builtin_expect(right >= n, 0)) right = n - 1;
 
         size_type cur_l = left;
@@ -313,12 +313,12 @@ public:
             uint32_t bit = (val >> (w - 1 - l)) & 1;
             if (bit == 0) {
                 start = (start == 0) ? 0 : bin_levels[l].rank0(start);
-                cur_l = (cur_l == 0) ? 0 : bin_levels[l].rank0(cur_l);
-                cur_r = (cur_r == 0) ? 0 : bin_levels[l].rank0(cur_r);
+                cur_l = bin_levels[l].rank0(cur_l);
+                cur_r = bin_levels[l].rank0(cur_r);
             } else {
                 start = bin_levels[l].zeros_count + ((start == 0) ? 0 : bin_levels[l].rank1(start));
-                cur_l = bin_levels[l].zeros_count + ((cur_l == 0) ? 0 : bin_levels[l].rank1(cur_l));
-                cur_r = bin_levels[l].zeros_count + ((cur_r == 0) ? 0 : bin_levels[l].rank1(cur_r));
+                cur_l = bin_levels[l].zeros_count + bin_levels[l].rank1(cur_l);
+                cur_r = bin_levels[l].zeros_count + bin_levels[l].rank1(cur_r);
             }
         }
 
@@ -330,214 +330,240 @@ public:
             cur_r = base_c + (cur_r == 0 ? 0 : byte_levels[l].index.rank(byte, cur_r));
         }
 
-        size_type rnk_l = (cur_l >= start) ? (cur_l - start) : 0;
-        size_type rnk_r = (cur_r >= start) ? (cur_r - start) : 0;
-        return {rnk_l, rnk_r - 1};
+        size_type r_l = (cur_l >= start) ? (cur_l - start) : 0;
+        size_type r_r = (cur_r >= start) ? (cur_r - start) : 0;
+        return {r_l, r_r - 1};
     }
 
-    inline int find_first_symbol_ge(int l_byte, size_type l, size_type r, uint8_t min_c) const {
-        const auto& lvl = byte_levels[l_byte];
-        for (int c = min_c; c < 256; ++c) {
-            if (lvl.C[c + 1] - lvl.C[c] == 0) continue;
-            size_type count = lvl.index.rank(c, r + 1) - lvl.index.rank(c, l);
-            if (count > 0) return c;
+    inline std::pair<uint8_t, std::pair<size_type, size_type>> find_first_symbol_ge(
+        int l_byte, size_type l, size_type r, uint32_t min_target) const {
+        if (min_target > 255) return {255, {0, 0}};
+
+        if (r - l < 64) {
+            const uint8_t* ptr = byte_levels[l_byte].index.data.data();
+            uint32_t best_b = 256;
+            for (size_type i = l; i <= r; ++i) {
+                uint8_t b = ptr[i];
+                if (b >= min_target && b < best_b) {
+                    best_b = b;
+                    if (best_b == min_target) break;
+                }
+            }
+            if (best_b < 256) {
+                uint8_t b = static_cast<uint8_t>(best_b);
+                size_type rl = byte_levels[l_byte].index.rank(b, l);
+                size_type rr = byte_levels[l_byte].index.rank(b, r + 1);
+                return {b, {rl, rr}};
+            }
+            return {255, {0, 0}};
         }
-        return -1;
+
+        for (uint32_t cand = min_target; cand < 256; ++cand) {
+            if (byte_levels[l_byte].C[cand + 1] == byte_levels[l_byte].C[cand]) continue;
+            size_type rl = byte_levels[l_byte].index.rank(cand, l);
+            size_type rr = byte_levels[l_byte].index.rank(cand, r + 1);
+            if (rr > rl) {
+                return {static_cast<uint8_t>(cand), {rl, rr}};
+            }
+        }
+        return {255, {0, 0}};
     }
 
-    bool range_next_value_helper(int l, size_type left, size_type right, value_type target,
-                                 value_type prefix, value_type& result) const {
-        if (left > right) return false;
+    // Range minimum query: minimum value in [l..r]
+    value_type range_minimum_query(size_type l, size_type r) const {
+        if (l > r || l >= n) return 0;
+        if (r >= n) r = n - 1;
+        uint64_t res = 0;
 
-        if (l < r_bin) {
-            int shift = w - 1 - l;
-            uint32_t target_bit = (target >> shift) & 1;
-            const auto& lvl = bin_levels[l];
+        for (int d = 0; d < r_bin; ++d) {
+            size_type z_l = bin_levels[d].rank0(l);
+            size_type z_r = bin_levels[d].rank0(r + 1);
+            if (z_r > z_l) {
+                res = (res << 1);
+                l = z_l;
+                r = z_r - 1;
+            } else {
+                res = (res << 1) | 1;
+                size_type o_l = l - z_l;
+                size_type o_r = r + 1 - z_r;
+                l = bin_levels[d].zeros_count + o_l;
+                r = bin_levels[d].zeros_count + o_r - 1;
+            }
+        }
 
-            if (target_bit == 0) {
-                size_type count0 = lvl.rank0(right + 1) - lvl.rank0(left);
+        for (int d = 0; d < k_byte; ++d) {
+            auto [min_b, ranks] = find_first_symbol_ge(d, l, r, 0);
+            if (ranks.second <= ranks.first) return 0;
+            res = (res << 8) | min_b;
+            l = byte_levels[d].C[min_b] + ranks.first;
+            r = byte_levels[d].C[min_b] + ranks.second - 1;
+        }
+
+        return res;
+    }
+
+private:
+    value_type range_min_from_level(int d, size_type l, size_type r, value_type prefix) const {
+        if (l > r) return 0;
+        value_type res = prefix;
+
+        for (; d < r_bin; ++d) {
+            size_type z_l = bin_levels[d].rank0(l);
+            size_type z_r = bin_levels[d].rank0(r + 1);
+            if (z_r > z_l) {
+                res = (res << 1);
+                l = z_l;
+                r = z_r - 1;
+            } else {
+                res = (res << 1) | 1;
+                size_type o_l = l - z_l;
+                size_type o_r = r + 1 - z_r;
+                l = bin_levels[d].zeros_count + o_l;
+                r = bin_levels[d].zeros_count + o_r - 1;
+            }
+        }
+
+        for (int l_byte = d - r_bin; l_byte < k_byte; ++l_byte) {
+            auto [min_b, ranks] = find_first_symbol_ge(l_byte, l, r, 0);
+            if (ranks.second <= ranks.first) return 0;
+            res = (res << 8) | min_b;
+            l = byte_levels[l_byte].C[min_b] + ranks.first;
+            r = byte_levels[l_byte].C[min_b] + ranks.second - 1;
+        }
+        return res;
+    }
+
+    value_type range_next_value_helper(int d, value_type x, size_type l, size_type r, value_type prefix) const {
+        if (l > r) return 0;
+        if (d == static_cast<int>(total_levels)) return prefix;
+
+        if (d < r_bin) {
+            uint32_t bit = (x >> (w - 1 - d)) & 1;
+            size_type z_l = bin_levels[d].rank0(l);
+            size_type z_r = bin_levels[d].rank0(r + 1);
+            size_type count0 = z_r - z_l;
+            size_type o_l = l - z_l;
+            size_type o_r = r + 1 - z_r;
+            size_type count1 = o_r - o_l;
+
+            if (bit == 0) {
                 if (count0 > 0) {
-                    size_type next_l = lvl.rank0(left);
-                    size_type next_r = next_l + count0 - 1;
-                    if (range_next_value_helper(l + 1, next_l, next_r, target, (prefix << 1), result)) {
-                        return true;
+                    value_type ans = range_next_value_helper(d + 1, x, z_l, z_r - 1, (prefix << 1));
+                    if (ans != 0) return ans;
+                }
+                if (count1 > 0) {
+                    size_type next_l = bin_levels[d].zeros_count + o_l;
+                    size_type next_r = bin_levels[d].zeros_count + o_r - 1;
+                    return range_min_from_level(d + 1, next_l, next_r, (prefix << 1) | 1);
+                }
+                return 0;
+            } else {
+                if (count1 > 0) {
+                    size_type next_l = bin_levels[d].zeros_count + o_l;
+                    size_type next_r = bin_levels[d].zeros_count + o_r - 1;
+                    return range_next_value_helper(d + 1, x, next_l, next_r, (prefix << 1) | 1);
+                }
+                return 0;
+            }
+        } else {
+            int l_byte = d - r_bin;
+            uint8_t target_b = (x >> ((k_byte - 1 - l_byte) * 8)) & 0xFF;
+
+            // Step 1: Check if target_b is present
+            size_type r_l = byte_levels[l_byte].index.rank(target_b, l);
+            size_type r_r = byte_levels[l_byte].index.rank(target_b, r + 1);
+            if (r_r > r_l) {
+                size_type next_l = byte_levels[l_byte].C[target_b] + r_l;
+                size_type next_r = byte_levels[l_byte].C[target_b] + r_r - 1;
+                value_type ans = range_next_value_helper(d + 1, x, next_l, next_r, (prefix << 8) | target_b);
+                if (ans != 0) return ans;
+            }
+
+            // Step 2: Target byte was not present or returned 0.
+            // Find smallest byte strictly greater than target_b in [l..r]
+            if (target_b < 255) {
+                auto [next_b, ranks] = find_first_symbol_ge(l_byte, l, r, static_cast<uint32_t>(target_b) + 1);
+                if (ranks.second > ranks.first) {
+                    size_type next_l = byte_levels[l_byte].C[next_b] + ranks.first;
+                    size_type next_r = byte_levels[l_byte].C[next_b] + ranks.second - 1;
+                    return range_min_from_level(d + 1, next_l, next_r, (prefix << 8) | next_b);
+                }
+            }
+            return 0;
+        }
+    }
+
+    void all_values_helper(int d, size_type l, size_type r, value_type prefix, std::vector<value_type>& out) const {
+        if (l > r) return;
+        if (d == static_cast<int>(total_levels)) {
+            out.push_back(prefix);
+            return;
+        }
+        if (d < r_bin) {
+            size_type z_l = bin_levels[d].rank0(l);
+            size_type z_r = bin_levels[d].rank0(r + 1);
+            if (z_r > z_l) {
+                all_values_helper(d + 1, z_l, z_r - 1, (prefix << 1), out);
+            }
+            size_type o_l = l - z_l;
+            size_type o_r = r + 1 - z_r;
+            if (o_r > o_l) {
+                all_values_helper(d + 1, bin_levels[d].zeros_count + o_l,
+                                  bin_levels[d].zeros_count + o_r - 1, (prefix << 1) | 1, out);
+            }
+        } else {
+            int l_byte = d - r_bin;
+            uint64_t present[4] = {0, 0, 0, 0};
+            const uint8_t* ptr = byte_levels[l_byte].index.data.data();
+            for (size_type i = l; i <= r; ++i) {
+                uint8_t b = ptr[i];
+                present[b / 64] |= (1ULL << (b % 64));
+            }
+            if (d + 1 == static_cast<int>(total_levels)) {
+                for (int word = 0; word < 4; ++word) {
+                    uint64_t mask = present[word];
+                    while (mask) {
+                        int bit = __builtin_ctzll(mask);
+                        uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+                        mask &= mask - 1;
+                        out.push_back((prefix << 8) | b);
                     }
                 }
-                size_type count1 = lvl.rank1(right + 1) - lvl.rank1(left);
-                if (count1 > 0) {
-                    size_type next_l = lvl.zeros_count + lvl.rank1(left);
-                    size_type next_r = next_l + count1 - 1;
-                    return range_min_helper(l + 1, next_l, next_r, (prefix << 1) | 1, result);
-                }
-            } else {
-                size_type count1 = lvl.rank1(right + 1) - lvl.rank1(left);
-                if (count1 > 0) {
-                    size_type next_l = lvl.zeros_count + lvl.rank1(left);
-                    size_type next_r = next_l + count1 - 1;
-                    return range_next_value_helper(l + 1, next_l, next_r, target, (prefix << 1) | 1, result);
-                }
+                return;
             }
-            return false;
-        }
-
-        int l_byte = l - r_bin;
-        if (l_byte == k_byte) {
-            result = prefix;
-            return true;
-        }
-
-        int shift = (k_byte - 1 - l_byte) * 8;
-        uint8_t target_b = (target >> shift) & 0xFF;
-        const auto& lvl = byte_levels[l_byte];
-
-        size_type count_tgt = lvl.index.rank(target_b, right + 1) - lvl.index.rank(target_b, left);
-        if (count_tgt > 0) {
-            size_type next_l = lvl.C[target_b] + lvl.index.rank(target_b, left);
-            size_type next_r = next_l + count_tgt - 1;
-            value_type next_prefix = (prefix << 8) | target_b;
-            if (range_next_value_helper(l + 1, next_l, next_r, target, next_prefix, result)) {
-                return true;
-            }
-        }
-
-        if (target_b < 255) {
-            int b = find_first_symbol_ge(l_byte, left, right, target_b + 1);
-            if (b >= 0) {
-                size_type count = lvl.index.rank(b, right + 1) - lvl.index.rank(b, left);
-                size_type next_l = lvl.C[b] + lvl.index.rank(b, left);
-                size_type next_r = next_l + count - 1;
-                value_type next_prefix = (prefix << 8) | b;
-                return range_min_helper(l + 1, next_l, next_r, next_prefix, result);
-            }
-        }
-
-        return false;
-    }
-
-    bool range_min_helper(int l, size_type left, size_type right, value_type prefix, value_type& result) const {
-        if (left > right) return false;
-
-        if (l < r_bin) {
-            const auto& lvl = bin_levels[l];
-            size_type count0 = lvl.rank0(right + 1) - lvl.rank0(left);
-            if (count0 > 0) {
-                size_type next_l = lvl.rank0(left);
-                size_type next_r = next_l + count0 - 1;
-                return range_min_helper(l + 1, next_l, next_r, (prefix << 1), result);
-            }
-            size_type count1 = lvl.rank1(right + 1) - lvl.rank1(left);
-            if (count1 > 0) {
-                size_type next_l = lvl.zeros_count + lvl.rank1(left);
-                size_type next_r = next_l + count1 - 1;
-                return range_min_helper(l + 1, next_l, next_r, (prefix << 1) | 1, result);
-            }
-            return false;
-        }
-
-        int l_byte = l - r_bin;
-        if (l_byte == k_byte) {
-            result = prefix;
-            return true;
-        }
-
-        const auto& lvl = byte_levels[l_byte];
-        int b = find_first_symbol_ge(l_byte, left, right, 0);
-        if (b >= 0) {
-            size_type count = lvl.index.rank(b, right + 1) - lvl.index.rank(b, left);
-            size_type next_l = lvl.C[b] + lvl.index.rank(b, left);
-            size_type next_r = next_l + count - 1;
-            value_type next_prefix = (prefix << 8) | b;
-            return range_min_helper(l + 1, next_l, next_r, next_prefix, result);
-        }
-        return false;
-    }
-
-    std::pair<bool, value_type> range_next_value(size_type l, size_type r, value_type val) const {
-        if (__builtin_expect(l > r || r >= n, 0)) return {false, 0};
-        value_type result = 0;
-        bool found = range_next_value_helper(0, l, r, val, 0, result);
-        return {found, result};
-    }
-
-    std::pair<bool, value_type> range_minimum_query(size_type l, size_type r) const {
-        if (__builtin_expect(l > r || r >= n, 0)) return {false, 0};
-        value_type result = 0;
-        bool found = range_min_helper(0, l, r, 0, result);
-        return {found, result};
-    }
-
-    void all_values_helper(int l, size_type left, size_type right, value_type prefix,
-                           std::vector<value_type>& res) const {
-        if (left > right) return;
-
-        if (l < r_bin) {
-            const auto& lvl = bin_levels[l];
-            bool is_leaf = (l + 1 == total_levels);
-
-            size_type rank0_l = lvl.rank0(left);
-            size_type rank0_r = lvl.rank0(right + 1);
-            size_type count0 = rank0_r - rank0_l;
-            if (count0 > 0) {
-                value_type next_prefix = (prefix << 1);
-                if (is_leaf) {
-                    res.push_back(next_prefix);
-                } else {
-                    size_type next_l = rank0_l;
-                    size_type next_r = next_l + count0 - 1;
-                    all_values_helper(l + 1, next_l, next_r, next_prefix, res);
-                }
-            }
-
-            size_type rank1_l = lvl.rank1(left);
-            size_type rank1_r = lvl.rank1(right + 1);
-            size_type count1 = rank1_r - rank1_l;
-            if (count1 > 0) {
-                value_type next_prefix = (prefix << 1) | 1;
-                if (is_leaf) {
-                    res.push_back(next_prefix);
-                } else {
-                    size_type next_l = lvl.zeros_count + rank1_l;
-                    size_type next_r = next_l + count1 - 1;
-                    all_values_helper(l + 1, next_l, next_r, next_prefix, res);
-                }
-            }
-            return;
-        }
-
-        int l_byte = l - r_bin;
-        if (l_byte == k_byte) {
-            res.push_back(prefix);
-            return;
-        }
-
-        const auto& lvl = byte_levels[l_byte];
-        bool is_leaf = (l + 1 == total_levels);
-
-        for (int c = 0; c < 256; ++c) {
-            if (lvl.C[c + 1] - lvl.C[c] == 0) continue;
-            size_type rank_l = lvl.index.rank(c, left);
-            size_type rank_r = lvl.index.rank(c, right + 1);
-            size_type count = rank_r - rank_l;
-            if (count > 0) {
-                value_type next_prefix = (prefix << 8) | c;
-                if (is_leaf) {
-                    res.push_back(next_prefix);
-                } else {
-                    size_type next_l = lvl.C[c] + rank_l;
-                    size_type next_r = next_l + count - 1;
-                    all_values_helper(l + 1, next_l, next_r, next_prefix, res);
+            for (int word = 0; word < 4; ++word) {
+                uint64_t mask = present[word];
+                while (mask) {
+                    int bit = __builtin_ctzll(mask);
+                    uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+                    size_type rl = byte_levels[l_byte].index.rank(b, l);
+                    size_type rr = byte_levels[l_byte].index.rank(b, r + 1);
+                    all_values_helper(d + 1, byte_levels[l_byte].C[b] + rl,
+                                      byte_levels[l_byte].C[b] + rr - 1, (prefix << 8) | b, out);
+                    mask &= mask - 1;
                 }
             }
         }
     }
 
+public:
+    // Range next value: smallest value >= x in [l..r]
+    value_type range_next_value(value_type x, size_type l, size_type r) const {
+        if (l > r || l >= n || x > max_val) return 0;
+        if (r >= n) r = n - 1;
+        return range_next_value_helper(0, x, l, r, 0);
+    }
+
+    // All distinct values in [l..r] in ascending order
     std::vector<value_type> all_values_in_range(size_type l, size_type r) const {
         std::vector<value_type> res;
-        if (l > r || r >= n) return res;
+        if (l > r || l >= n) return res;
+        if (r >= n) r = n - 1;
         all_values_helper(0, l, r, 0, res);
         return res;
     }
 
+    // Serialization utilities
     template <class T>
     static size_type write_vec(const std::vector<T>& vec, std::ostream& out,
                                sdsl::structure_tree_node* v = nullptr, std::string name = "") {
@@ -616,6 +642,7 @@ public:
         }
     }
 
+    // Dummy methods for SDSL / VEO template safety
     node_type root() const { return {0, n, 0, 0}; }
     bool is_leaf(const node_type& v) const { return v.level >= max_level; }
 
@@ -626,16 +653,20 @@ public:
         return {left, right};
     }
 
-    std::array<node_type, 2> expand(const node_type&, const sdsl::range_type&) const {
-        return {node_type{}, node_type{}};
+    std::array<sdsl::range_type, 2> expand(const node_type&, const sdsl::range_type&) const {
+        return {sdsl::range_type{1, 0}, sdsl::range_type{1, 0}};
     }
 
     std::array<node_type, 2> my_expand(const node_type& v, const sdsl::range_type&,
                                        sdsl::range_type& left_int, sdsl::range_type& right_int,
-                                       size_type&) const {
+                                       size_type& rank_b) const {
         left_int = {1, 0};
         right_int = {1, 0};
-        return expand(v);
+        rank_b = 0;
+        node_type left = v, right = v;
+        left.level++;
+        right.level++;
+        return {left, right};
     }
 };
 

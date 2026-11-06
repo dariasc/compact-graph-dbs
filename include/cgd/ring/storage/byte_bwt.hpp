@@ -172,13 +172,11 @@ class byte_bwt {
     }
 
     inline uint64_t min_in_range(uint64_t l, uint64_t r) {
-        auto res = m_L.range_minimum_query(l, r);
-        return res.first ? res.second : 0;
+        return m_L.range_minimum_query(l, r);
     }
 
     inline uint64_t range_next_value(uint64_t x, uint64_t l, uint64_t r) {
-        auto res = m_L.range_next_value(l, r, x);
-        return res.first ? res.second : 0;
+        return m_L.range_next_value(x, l, r);
     }
 
     std::vector<uint64_t> values_in_range(uint64_t pos_min, uint64_t pos_max) {
