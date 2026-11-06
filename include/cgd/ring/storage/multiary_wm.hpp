@@ -642,6 +642,39 @@ public:
         return {r_l, r_r - 1};
     }
 
+    inline std::pair<uint8_t, std::pair<size_type, size_type>> find_first_symbol_ge(
+        int l_byte, size_type l, size_type r, uint32_t min_target) const {
+        if (min_target > 255) return {255, {0, 0}};
+
+        if (r - l < 64) {
+            const uint8_t* ptr = byte_levels[l_byte].index.data.data();
+            uint32_t best_b = 256;
+            for (size_type i = l; i <= r; ++i) {
+                uint8_t b = ptr[i];
+                if (b >= min_target && b < best_b) {
+                    best_b = b;
+                    if (best_b == min_target) break;
+                }
+            }
+            if (best_b < 256) {
+                uint8_t b = static_cast<uint8_t>(best_b);
+                size_type rl = byte_levels[l_byte].index.rank(b, l);
+                size_type rr = byte_levels[l_byte].index.rank(b, r + 1);
+                return {b, {rl, rr}};
+            }
+            return {255, {0, 0}};
+        }
+
+        for (uint32_t cand = min_target; cand < 256; ++cand) {
+            size_type rl = byte_levels[l_byte].index.rank(cand, l);
+            size_type rr = byte_levels[l_byte].index.rank(cand, r + 1);
+            if (rr > rl) {
+                return {static_cast<uint8_t>(cand), {rl, rr}};
+            }
+        }
+        return {255, {0, 0}};
+    }
+
     // Range minimum query: minimum value in [l..r]
     value_type range_minimum_query(size_type l, size_type r) const {
         if (l > r || l >= n) return 0;
@@ -665,19 +698,10 @@ public:
         }
 
         for (int d = 0; d < k_byte; ++d) {
-            const uint8_t* ptr = byte_levels[d].index.data.data();
-            uint8_t min_b = ptr[l];
-            for (size_type i = l + 1; i <= r; ++i) {
-                if (ptr[i] < min_b) {
-                    min_b = ptr[i];
-                    if (min_b == 0) break;
-                }
-            }
+            auto [min_b, ranks] = find_first_symbol_ge(d, l, r, 0);
             res = (res << 8) | min_b;
-            size_type rank_l = byte_levels[d].index.rank(min_b, l);
-            size_type rank_r = byte_levels[d].index.rank(min_b, r + 1);
-            l = byte_levels[d].C[min_b] + rank_l;
-            r = byte_levels[d].C[min_b] + rank_r - 1;
+            l = byte_levels[d].C[min_b] + ranks.first;
+            r = byte_levels[d].C[min_b] + ranks.second - 1;
         }
 
         return res;
@@ -705,19 +729,10 @@ private:
         }
 
         for (int l_byte = d - r_bin; l_byte < k_byte; ++l_byte) {
-            const uint8_t* ptr = byte_levels[l_byte].index.data.data();
-            uint8_t min_b = ptr[l];
-            for (size_type i = l + 1; i <= r; ++i) {
-                if (ptr[i] < min_b) {
-                    min_b = ptr[i];
-                    if (min_b == 0) break;
-                }
-            }
+            auto [min_b, ranks] = find_first_symbol_ge(l_byte, l, r, 0);
             res = (res << 8) | min_b;
-            size_type r_l = byte_levels[l_byte].index.rank(min_b, l);
-            size_type r_r = byte_levels[l_byte].index.rank(min_b, r + 1);
-            l = byte_levels[l_byte].C[min_b] + r_l;
-            r = byte_levels[l_byte].C[min_b] + r_r - 1;
+            l = byte_levels[l_byte].C[min_b] + ranks.first;
+            r = byte_levels[l_byte].C[min_b] + ranks.second - 1;
         }
         return res;
     }
@@ -769,23 +784,14 @@ private:
             }
 
             // Step 2: Target byte was not present or returned 0.
-            // Find smallest byte strictly greater than target_b in data[l..r]
-            const uint8_t* ptr = byte_levels[l_byte].index.data.data();
-            uint32_t best_b = 256;
-            for (size_type i = l; i <= r; ++i) {
-                uint8_t b = ptr[i];
-                if (b > target_b && b < best_b) {
-                    best_b = b;
-                    if (best_b == static_cast<uint32_t>(target_b) + 1) break;
+            // Find smallest byte strictly greater than target_b in [l..r]
+            if (target_b < 255) {
+                auto [next_b, ranks] = find_first_symbol_ge(l_byte, l, r, static_cast<uint32_t>(target_b) + 1);
+                if (ranks.second > ranks.first) {
+                    size_type next_l = byte_levels[l_byte].C[next_b] + ranks.first;
+                    size_type next_r = byte_levels[l_byte].C[next_b] + ranks.second - 1;
+                    return range_min_from_level(d + 1, next_l, next_r, (prefix << 8) | next_b);
                 }
-            }
-            if (best_b < 256) {
-                uint8_t next_b = static_cast<uint8_t>(best_b);
-                size_type nb_l = byte_levels[l_byte].index.rank(next_b, l);
-                size_type nb_r = byte_levels[l_byte].index.rank(next_b, r + 1);
-                size_type next_l = byte_levels[l_byte].C[next_b] + nb_l;
-                size_type next_r = byte_levels[l_byte].C[next_b] + nb_r - 1;
-                return range_min_from_level(d + 1, next_l, next_r, (prefix << 8) | next_b);
             }
             return 0;
         }
