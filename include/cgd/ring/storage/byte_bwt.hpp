@@ -34,7 +34,7 @@ class byte_bwt {
     static constexpr bool is_multiary = true;
 
     static constexpr bool uses_scan_select() {
-        return true;
+        return false;
     }
 
   private:
