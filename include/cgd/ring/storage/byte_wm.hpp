@@ -251,22 +251,14 @@ public:
             uint8_t byte = (val >> ((k_byte - 1 - l) * 8)) & 0xFF;
             uint64_t base_c = byte_levels[l].C[byte];
 
-            if (l + 1 < k_byte) {
-                uint8_t next_b = (val >> ((k_byte - 1 - (l + 1)) * 8)) & 0xFF;
-                size_t b_idx = cur_l / 2048;
-                size_t sb_idx = cur_l / 65536;
-                uint32_t est = byte_levels[l].index.superblocks[sb_idx].count[byte] +
-                               byte_levels[l].index.blocks[b_idx].count[byte];
-                size_t est_next = byte_levels[l].C[byte] + est;
-                _mm_prefetch((const char*)&byte_levels[l + 1].index.blocks[est_next / 2048].count[next_b], _MM_HINT_T0);
-                const char* data_ptr = (const char*)&byte_levels[l + 1].index.data[est_next];
-                _mm_prefetch(data_ptr, _MM_HINT_T0);
-                _mm_prefetch(data_ptr + 64, _MM_HINT_T0);
-            }
-
             start = base_c + (start == 0 ? 0 : byte_levels[l].index.rank(byte, start));
-            cur_l = base_c + (cur_l == 0 ? 0 : byte_levels[l].index.rank(byte, cur_l));
-            cur_r = base_c + (cur_r == 0 ? 0 : byte_levels[l].index.rank(byte, cur_r));
+            if (cur_l == cur_r) {
+                cur_l = base_c + (cur_l == 0 ? 0 : byte_levels[l].index.rank(byte, cur_l));
+                cur_r = cur_l;
+            } else {
+                cur_l = base_c + (cur_l == 0 ? 0 : byte_levels[l].index.rank(byte, cur_l));
+                cur_r = base_c + (cur_r == 0 ? 0 : byte_levels[l].index.rank(byte, cur_r));
+            }
         }
 
         size_type r_l = (cur_l >= start) ? (cur_l - start) : 0;
@@ -278,9 +270,28 @@ public:
         int l_byte, size_type l, size_type r, uint32_t min_target) const {
         if (min_target > 255) return {255, {0, 0}};
 
+        size_type len = r - l + 1;
+        if (len <= 8) {
+            const uint8_t* ptr = byte_levels[l_byte].index.data.data();
+            uint32_t best_b = 256;
+            for (size_type i = l; i <= r; ++i) {
+                uint8_t b = ptr[i];
+                if (b >= min_target && b < best_b) {
+                    best_b = b;
+                    if (best_b == min_target) break;
+                }
+            }
+            if (best_b < 256) {
+                uint8_t b = static_cast<uint8_t>(best_b);
+                size_type rl = byte_levels[l_byte].index.rank(b, l);
+                size_type rr = byte_levels[l_byte].index.rank(b, r + 1);
+                return {b, {rl, rr}};
+            }
+            return {255, {0, 0}};
+        }
+
         if (r - l < 64) {
             const uint8_t* ptr = byte_levels[l_byte].index.data.data() + l;
-            size_type len = r - l + 1;
             uint32_t best_b = 256;
 
             if (len <= 32) {
