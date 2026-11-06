@@ -32,7 +32,8 @@
 #include <vector>
 
 #include <cgd/ring/storage/bwt.hpp>
-#include <cgd/ring/storage/multiary_bwt.hpp>
+#include <cgd/ring/storage/byte_bwt.hpp>
+#include <cgd/ring/storage/hybrid_bwt.hpp>
 #include <cgd/ring/storage/interval.hpp>
 #include <cgd/rdf/types.hpp>
 
@@ -725,7 +726,8 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
 
 using compressed_index = index<bwt_rrr, bwt_rrr>;
 using plain_index = index<bwt_plain, bwt_plain>;
-using multiary_index = index<multiary_bwt<>, multiary_bwt<>>;
+using byte_index = index<byte_bwt<>, byte_bwt<>>;
+using hybrid_index = index<hybrid_bwt<>, hybrid_bwt<>>;
 
 } // namespace ring
 

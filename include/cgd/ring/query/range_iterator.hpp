@@ -84,12 +84,41 @@ template <class wt_t> class wavelet_range_iterator {
     }
 };
 
-template <size_t B_SIZE> class multiary_wm;
+template <size_t B_SIZE> class byte_wm;
+template <size_t B_SIZE> class hybrid_wm;
 
 template <size_t B_SIZE>
-class wavelet_range_iterator<multiary_wm<B_SIZE>> {
+class wavelet_range_iterator<byte_wm<B_SIZE>> {
   public:
-    typedef multiary_wm<B_SIZE> wt_type;
+    typedef byte_wm<B_SIZE> wt_type;
+    typedef typename wt_type::size_type size_type;
+    typedef typename wt_type::value_type value_type;
+
+  private:
+    std::vector<value_type> m_values;
+    size_t m_idx = 0;
+
+  public:
+    wavelet_range_iterator() = default;
+
+    wavelet_range_iterator(const wt_type* wt_ptr, const sdsl::range_type& range) {
+        if (wt_ptr && range[0] <= range[1]) {
+            m_values = wt_ptr->all_values_in_range(range[0], range[1]);
+        }
+    }
+
+    value_type next() {
+        if (m_idx < m_values.size()) {
+            return m_values[m_idx++];
+        }
+        return 0;
+    }
+};
+
+template <size_t B_SIZE>
+class wavelet_range_iterator<hybrid_wm<B_SIZE>> {
+  public:
+    typedef hybrid_wm<B_SIZE> wt_type;
     typedef typename wt_type::size_type size_type;
     typedef typename wt_type::value_type value_type;
 

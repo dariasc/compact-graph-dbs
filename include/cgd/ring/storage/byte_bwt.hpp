@@ -1,14 +1,14 @@
 /*
- * multiary_bwt.hpp
+ * byte_bwt.hpp
  *
- * Multiary BWT using the Multiary Wavelet Matrix as drop-in storage
+ * Pure Byte-at-a-Time (Radix-256) BWT using byte_wm as drop-in storage
  * for The Ring compact graph database.
  */
 
-#ifndef CGD_RING_STORAGE_MULTIARY_BWT_HPP
-#define CGD_RING_STORAGE_MULTIARY_BWT_HPP
+#ifndef CGD_RING_STORAGE_BYTE_BWT_HPP
+#define CGD_RING_STORAGE_BYTE_BWT_HPP
 
-#include <cgd/ring/storage/multiary_wm.hpp>
+#include <cgd/ring/storage/byte_wm.hpp>
 
 #include <sdsl/bit_vectors.hpp>
 #include <sdsl/vectors.hpp>
@@ -22,7 +22,7 @@
 namespace cgd::ring {
 
 template <size_t B_SIZE = 2048>
-class multiary_bwt {
+class byte_bwt {
   public:
     typedef uint64_t value_type;
     typedef uint64_t size_type;
@@ -30,7 +30,7 @@ class multiary_bwt {
     typedef sdsl::rank_support_v<> c_rank_type;
     typedef sdsl::select_support_mcl<1> c_select_1_type;
     typedef sdsl::select_support_mcl<0> c_select_0_type;
-    typedef multiary_wm<B_SIZE> wm_type;
+    typedef byte_wm<B_SIZE> wm_type;
     static constexpr bool is_multiary = true;
 
     static constexpr bool uses_scan_select() {
@@ -44,7 +44,7 @@ class multiary_bwt {
     c_select_1_type m_C_select1;
     c_select_0_type m_C_select0;
 
-    void copy(const multiary_bwt& o) {
+    void copy(const byte_bwt& o) {
         m_L = o.m_L;
         m_C = o.m_C;
         m_C_rank = o.m_C_rank;
@@ -56,12 +56,10 @@ class multiary_bwt {
     }
 
   public:
-    multiary_bwt() = default;
+    byte_bwt() = default;
 
-    multiary_bwt(const sdsl::int_vector<>& L, const std::vector<uint64_t>& C) {
-        // Build the multiary wavelet matrix.
+    byte_bwt(const sdsl::int_vector<>& L, const std::vector<uint64_t>& C) {
         m_L.build(L);
-        // Build C and its rank/select supports.
         m_C = c_type(C[C.size() - 1] + 1 + C.size(), 0);
         for (uint64_t i = 0; i < C.size(); i++) {
             m_C[C[i] + i] = 1;
@@ -71,22 +69,22 @@ class multiary_bwt {
         sdsl::util::init_support(m_C_select0, &m_C);
     }
 
-    multiary_bwt(const multiary_bwt& o) {
+    byte_bwt(const byte_bwt& o) {
         copy(o);
     }
 
-    multiary_bwt(multiary_bwt&& o) {
+    byte_bwt(byte_bwt&& o) {
         *this = std::move(o);
     }
 
-    multiary_bwt& operator=(const multiary_bwt& o) {
+    byte_bwt& operator=(const byte_bwt& o) {
         if (this != &o) {
             copy(o);
         }
         return *this;
     }
 
-    multiary_bwt& operator=(multiary_bwt&& o) {
+    byte_bwt& operator=(byte_bwt&& o) {
         if (this != &o) {
             m_L = std::move(o.m_L);
             m_C = std::move(o.m_C);
@@ -100,7 +98,7 @@ class multiary_bwt {
         return *this;
     }
 
-    void swap(multiary_bwt& o) {
+    void swap(byte_bwt& o) {
         std::swap(m_L, o.m_L);
         std::swap(m_C, o.m_C);
         sdsl::util::swap_support(m_C_rank, o.m_C_rank, &m_C, &o.m_C);
@@ -112,7 +110,7 @@ class multiary_bwt {
         size_type size_C = sdsl::size_in_bytes(m_C) + sdsl::size_in_bytes(m_C_rank) + sdsl::size_in_bytes(m_C_select1) +
                            sdsl::size_in_bytes(m_C_select0);
 
-        std::cout << "A (multiary WM levels) : " << m_L.total_levels << std::endl;
+        std::cout << "A (byte WM levels) : " << m_L.total_levels << std::endl;
         std::cout << "C (bytes) : " << size_C << std::endl;
     }
 
@@ -174,28 +172,27 @@ class multiary_bwt {
     }
 
     inline uint64_t min_in_range(uint64_t l, uint64_t r) {
-        return m_L.range_minimum_query(l, r);
+        auto res = m_L.range_minimum_query(l, r);
+        return res.first ? res.second : 0;
     }
 
     inline uint64_t range_next_value(uint64_t x, uint64_t l, uint64_t r) {
-        return m_L.range_next_value(x, l, r);
+        auto res = m_L.range_next_value(l, r, x);
+        return res.first ? res.second : 0;
     }
 
     std::vector<uint64_t> values_in_range(uint64_t pos_min, uint64_t pos_max) {
         return m_L.all_values_in_range(pos_min, pos_max);
     }
 
-    // Backward search for a pattern of length one.
     std::pair<uint64_t, uint64_t> backward_search_1_interval(uint64_t P) const {
         return {get_C(P), get_C(P + 1) - 1};
     }
 
-    // Backward search for a pattern of length one, returning ranks.
     std::pair<uint64_t, uint64_t> backward_search_1_rank(uint64_t P, uint64_t S) const {
         return {m_L.rank(get_C(P), S), m_L.rank(get_C(P + 1), S)};
     }
 
-    // Backward search for a pattern of length two. The result is empty when the pattern is absent.
     std::pair<uint64_t, uint64_t> backward_search_2_interval(uint64_t P, std::pair<uint64_t, uint64_t>& I) const {
         return {get_C(P) + I.first, get_C(P) + I.second - 1};
     }
@@ -221,4 +218,4 @@ class multiary_bwt {
 
 } // namespace cgd::ring
 
-#endif // CGD_RING_STORAGE_MULTIARY_BWT_HPP
+#endif // CGD_RING_STORAGE_BYTE_BWT_HPP

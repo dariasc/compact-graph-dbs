@@ -127,8 +127,11 @@ TEST_CASE("Ring direct subject-predicate descent returns matching objects", "[ri
     SECTION("select-backed Ring") {
         require_subject_predicate_descent<cgd::ring::plain_index>();
     }
-    SECTION("multiary Ring") {
-        require_subject_predicate_descent<cgd::ring::multiary_index>();
+    SECTION("byte Ring") {
+        require_subject_predicate_descent<cgd::ring::byte_index>();
+    }
+    SECTION("hybrid Ring") {
+        require_subject_predicate_descent<cgd::ring::hybrid_index>();
     }
 }
 
@@ -142,8 +145,11 @@ TEST_CASE("Ring direct predicate-object descent returns matching subjects", "[ri
     SECTION("select-backed Ring") {
         require_predicate_object_descent<cgd::ring::plain_index>();
     }
-    SECTION("multiary Ring") {
-        require_predicate_object_descent<cgd::ring::multiary_index>();
+    SECTION("byte Ring") {
+        require_predicate_object_descent<cgd::ring::byte_index>();
+    }
+    SECTION("hybrid Ring") {
+        require_predicate_object_descent<cgd::ring::hybrid_index>();
     }
 }
 
@@ -157,7 +163,10 @@ TEST_CASE("Ring direct object-subject descent returns matching predicates", "[ri
     SECTION("select-backed Ring") {
         require_object_subject_descent<cgd::ring::plain_index>();
     }
-    SECTION("multiary Ring") {
-        require_object_subject_descent<cgd::ring::multiary_index>();
+    SECTION("byte Ring") {
+        require_object_subject_descent<cgd::ring::byte_index>();
+    }
+    SECTION("hybrid Ring") {
+        require_object_subject_descent<cgd::ring::hybrid_index>();
     }
 }
