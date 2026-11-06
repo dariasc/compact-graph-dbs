@@ -325,6 +325,20 @@ public:
         for (int l = 0; l < k_byte; ++l) {
             uint8_t byte = (val >> ((k_byte - 1 - l) * 8)) & 0xFF;
             uint64_t base_c = byte_levels[l].C[byte];
+
+            if (l + 1 < k_byte) {
+                uint8_t next_b = (val >> ((k_byte - 1 - (l + 1)) * 8)) & 0xFF;
+                size_t b_idx = cur_l / 2048;
+                size_t sb_idx = cur_l / 65536;
+                uint32_t est = byte_levels[l].index.superblocks[sb_idx].count[byte] +
+                               byte_levels[l].index.blocks[b_idx].count[byte];
+                size_t est_next = byte_levels[l].C[byte] + est;
+                _mm_prefetch((const char*)&byte_levels[l + 1].index.blocks[est_next / 2048].count[next_b], _MM_HINT_T0);
+                const char* data_ptr = (const char*)&byte_levels[l + 1].index.data[est_next];
+                _mm_prefetch(data_ptr, _MM_HINT_T0);
+                _mm_prefetch(data_ptr + 64, _MM_HINT_T0);
+            }
+
             start = base_c + (start == 0 ? 0 : byte_levels[l].index.rank(byte, start));
             cur_l = base_c + (cur_l == 0 ? 0 : byte_levels[l].index.rank(byte, cur_l));
             cur_r = base_c + (cur_r == 0 ? 0 : byte_levels[l].index.rank(byte, cur_r));
@@ -340,15 +354,61 @@ public:
         if (min_target > 255) return {255, {0, 0}};
 
         if (r - l < 64) {
-            const uint8_t* ptr = byte_levels[l_byte].index.data.data();
+            const uint8_t* ptr = byte_levels[l_byte].index.data.data() + l;
+            size_type len = r - l + 1;
             uint32_t best_b = 256;
-            for (size_type i = l; i <= r; ++i) {
-                uint8_t b = ptr[i];
-                if (b >= min_target && b < best_b) {
-                    best_b = b;
-                    if (best_b == min_target) break;
+
+            if (len <= 32) {
+                alignas(32) uint8_t buf[32];
+                std::memset(buf, 0xFF, 32);
+                std::memcpy(buf, ptr, len);
+                __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(buf));
+                __m256i tgt = _mm256_set1_epi8(static_cast<uint8_t>(min_target));
+                __m256i ge = _mm256_cmpeq_epi8(_mm256_max_epu8(v, tgt), v);
+                __m256i filtered = _mm256_blendv_epi8(_mm256_set1_epi8(0xFF), v, ge);
+
+                __m128i m128 = _mm_min_epu8(_mm256_castsi256_si128(filtered), _mm256_extracti128_si256(filtered, 1));
+                m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 8));
+                m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 4));
+                m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 2));
+                m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 1));
+                uint8_t mb = _mm_extract_epi8(m128, 0);
+                if (mb < 255) {
+                    best_b = mb;
+                } else if (min_target <= 255) {
+                    for (size_type i = 0; i < len; ++i) {
+                        if (ptr[i] == 255) { best_b = 255; break; }
+                    }
+                }
+            } else {
+                alignas(32) uint8_t buf[64];
+                std::memset(buf, 0xFF, 64);
+                std::memcpy(buf, ptr, len);
+                __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(buf));
+                __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(buf + 32));
+                __m256i tgt = _mm256_set1_epi8(static_cast<uint8_t>(min_target));
+
+                __m256i ge0 = _mm256_cmpeq_epi8(_mm256_max_epu8(v0, tgt), v0);
+                __m256i ge1 = _mm256_cmpeq_epi8(_mm256_max_epu8(v1, tgt), v1);
+                __m256i f0 = _mm256_blendv_epi8(_mm256_set1_epi8(0xFF), v0, ge0);
+                __m256i f1 = _mm256_blendv_epi8(_mm256_set1_epi8(0xFF), v1, ge1);
+
+                __m256i v_min = _mm256_min_epu8(f0, f1);
+                __m128i m128 = _mm_min_epu8(_mm256_castsi256_si128(v_min), _mm256_extracti128_si256(v_min, 1));
+                m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 8));
+                m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 4));
+                m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 2));
+                m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 1));
+                uint8_t mb = _mm_extract_epi8(m128, 0);
+                if (mb < 255) {
+                    best_b = mb;
+                } else if (min_target <= 255) {
+                    for (size_type i = 0; i < len; ++i) {
+                        if (ptr[i] == 255) { best_b = 255; break; }
+                    }
                 }
             }
+
             if (best_b < 256) {
                 uint8_t b = static_cast<uint8_t>(best_b);
                 size_type rl = byte_levels[l_byte].index.rank(b, l);
@@ -515,7 +575,15 @@ private:
             int l_byte = d - r_bin;
             uint64_t present[4] = {0, 0, 0, 0};
             const uint8_t* ptr = byte_levels[l_byte].index.data.data();
-            for (size_type i = l; i <= r; ++i) {
+            size_type i = l;
+            for (; i + 4 <= r + 1; i += 4) {
+                uint8_t b0 = ptr[i], b1 = ptr[i+1], b2 = ptr[i+2], b3 = ptr[i+3];
+                present[b0 / 64] |= (1ULL << (b0 % 64));
+                present[b1 / 64] |= (1ULL << (b1 % 64));
+                present[b2 / 64] |= (1ULL << (b2 % 64));
+                present[b3 / 64] |= (1ULL << (b3 % 64));
+            }
+            for (; i <= r; ++i) {
                 uint8_t b = ptr[i];
                 present[b / 64] |= (1ULL << (b % 64));
             }

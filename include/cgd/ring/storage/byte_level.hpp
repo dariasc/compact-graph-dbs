@@ -91,13 +91,22 @@ public:
 
                 size_t scan_len = next_pos - idx;
                 const uint8_t* ptr = data.data() + idx;
-                __m256i accum = _mm256_setzero_si256();
+                __m256i accum0 = _mm256_setzero_si256();
+                __m256i accum1 = _mm256_setzero_si256();
 
                 size_t i = 0;
-                for (; i + 32 <= scan_len; i += 32) {
-                    __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
-                    accum = _mm256_sub_epi8(accum, _mm256_cmpeq_epi8(chunk, tgt));
+                for (; i + 64 <= scan_len; i += 64) {
+                    __m256i chunk0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+                    __m256i chunk1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i + 32));
+                    accum0 = _mm256_sub_epi8(accum0, _mm256_cmpeq_epi8(chunk0, tgt));
+                    accum1 = _mm256_sub_epi8(accum1, _mm256_cmpeq_epi8(chunk1, tgt));
                 }
+                if (i + 32 <= scan_len) {
+                    __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+                    accum0 = _mm256_sub_epi8(accum0, _mm256_cmpeq_epi8(chunk, tgt));
+                    i += 32;
+                }
+                __m256i accum = _mm256_add_epi8(accum0, accum1);
                 __m256i zero = _mm256_setzero_si256();
                 __m256i sums = _mm256_sad_epu8(accum, zero);
                 uint32_t diff = _mm256_extract_epi64(sums, 0) + _mm256_extract_epi64(sums, 1) +
@@ -117,13 +126,22 @@ public:
         size_t sb_idx = idx / S_SIZE;
         uint32_t total = superblocks[sb_idx].count[c] + blocks[b_idx].count[c];
         const uint8_t* ptr = data.data() + block_start;
-        __m256i accum = _mm256_setzero_si256();
+        __m256i accum0 = _mm256_setzero_si256();
+        __m256i accum1 = _mm256_setzero_si256();
 
         size_t i = 0;
-        for (; i + 32 <= offset; i += 32) {
-            __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
-            accum = _mm256_sub_epi8(accum, _mm256_cmpeq_epi8(chunk, tgt));
+        for (; i + 64 <= offset; i += 64) {
+            __m256i chunk0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+            __m256i chunk1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i + 32));
+            accum0 = _mm256_sub_epi8(accum0, _mm256_cmpeq_epi8(chunk0, tgt));
+            accum1 = _mm256_sub_epi8(accum1, _mm256_cmpeq_epi8(chunk1, tgt));
         }
+        if (i + 32 <= offset) {
+            __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+            accum0 = _mm256_sub_epi8(accum0, _mm256_cmpeq_epi8(chunk, tgt));
+            i += 32;
+        }
+        __m256i accum = _mm256_add_epi8(accum0, accum1);
         __m256i zero = _mm256_setzero_si256();
         __m256i sums = _mm256_sad_epu8(accum, zero);
         total += _mm256_extract_epi64(sums, 0) + _mm256_extract_epi64(sums, 1) +
