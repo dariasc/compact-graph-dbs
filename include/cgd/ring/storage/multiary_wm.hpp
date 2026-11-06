@@ -495,16 +495,20 @@ public:
         for (int l = 0; l < r_bin; ++l) {
             bool bit = bin_levels[l].get_bit(idx);
             val = (val << 1) | (bit ? 1 : 0);
-            if (!bit) {
-                idx = bin_levels[l].rank0(idx);
-            } else {
-                idx = bin_levels[l].zeros_count + bin_levels[l].rank1(idx);
+            if (l + 1 < r_bin || k_byte > 0) {
+                if (!bit) {
+                    idx = bin_levels[l].rank0(idx);
+                } else {
+                    idx = bin_levels[l].zeros_count + bin_levels[l].rank1(idx);
+                }
             }
         }
         for (int l = 0; l < k_byte; ++l) {
             uint8_t byte = byte_levels[l].index.data[idx];
             val = (val << 8) | byte;
-            idx = byte_levels[l].C[byte] + byte_levels[l].index.rank(byte, idx);
+            if (l + 1 < k_byte) {
+                idx = byte_levels[l].C[byte] + byte_levels[l].index.rank(byte, idx);
+            }
         }
         return val;
     }
@@ -520,10 +524,10 @@ public:
         for (int l = 0; l < r_bin; ++l) {
             uint32_t bit = (val >> (w - 1 - l)) & 1;
             if (bit == 0) {
-                start = bin_levels[l].rank0(start);
+                start = (start == 0) ? 0 : bin_levels[l].rank0(start);
                 idx = bin_levels[l].rank0(idx);
             } else {
-                start = bin_levels[l].zeros_count + bin_levels[l].rank1(start);
+                start = bin_levels[l].zeros_count + ((start == 0) ? 0 : bin_levels[l].rank1(start));
                 idx = bin_levels[l].zeros_count + bin_levels[l].rank1(idx);
             }
             if (idx == start) return 0;
@@ -576,10 +580,10 @@ public:
             uint32_t bit = (bin_levels[l].bits[cur_pos / 64] >> (cur_pos % 64)) & 1;
             val = (val << 1) | bit;
             if (bit == 0) {
-                start = bin_levels[l].rank0(start);
+                start = (start == 0) ? 0 : bin_levels[l].rank0(start);
                 cur_pos = bin_levels[l].rank0(cur_pos);
             } else {
-                start = bin_levels[l].zeros_count + bin_levels[l].rank1(start);
+                start = bin_levels[l].zeros_count + ((start == 0) ? 0 : bin_levels[l].rank1(start));
                 cur_pos = bin_levels[l].zeros_count + bin_levels[l].rank1(cur_pos);
             }
         }
@@ -619,11 +623,11 @@ public:
         for (int l = 0; l < r_bin; ++l) {
             uint32_t bit = (val >> (w - 1 - l)) & 1;
             if (bit == 0) {
-                start = bin_levels[l].rank0(start);
+                start = (start == 0) ? 0 : bin_levels[l].rank0(start);
                 cur_l = bin_levels[l].rank0(cur_l);
                 cur_r = bin_levels[l].rank0(cur_r);
             } else {
-                start = bin_levels[l].zeros_count + bin_levels[l].rank1(start);
+                start = bin_levels[l].zeros_count + ((start == 0) ? 0 : bin_levels[l].rank1(start));
                 cur_l = bin_levels[l].zeros_count + bin_levels[l].rank1(cur_l);
                 cur_r = bin_levels[l].zeros_count + bin_levels[l].rank1(cur_r);
             }
@@ -822,6 +826,18 @@ private:
             for (size_type i = l; i <= r; ++i) {
                 uint8_t b = ptr[i];
                 present[b / 64] |= (1ULL << (b % 64));
+            }
+            if (d + 1 == total_levels) {
+                for (int word = 0; word < 4; ++word) {
+                    uint64_t mask = present[word];
+                    while (mask) {
+                        int bit = __builtin_ctzll(mask);
+                        uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+                        mask &= mask - 1;
+                        out.push_back((prefix << 8) | b);
+                    }
+                }
+                return;
             }
             for (int word = 0; word < 4; ++word) {
                 uint64_t mask = present[word];
