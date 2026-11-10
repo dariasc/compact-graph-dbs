@@ -13,8 +13,10 @@
 #include <cgd/crpq/compiled_query.hpp>
 #include <cgd/crpq/detail/fixed_ordering.hpp>
 #include <cgd/crpq/detail/mixed_cursor.hpp>
+#include <cgd/crpq/detail/table_cursor.hpp>
 #include <cgd/crpq/detail/triple_veo_trait.hpp>
 #include <cgd/crpq/path_evaluation.hpp>
+#include <cgd/crpq/post_verify_algorithm.hpp>
 #include <cgd/crpq/query.hpp>
 #include <cgd/crpq/veo/adaptive.hpp>
 #include <cgd/crpq/veo/simple.hpp>
@@ -48,6 +50,7 @@ class algorithm {
     ordering_type m_ordering;
     bool m_is_empty = false;
     size_t m_chunk_size = join_kernel_type::default_chunk_size;
+    std::unique_ptr<post_verify_algorithm<index_type, triple_iterator_type>> m_post_verify;
 
     static var_type checked_variable(uint64_t variable) {
         if (variable > static_cast<uint64_t>(std::numeric_limits<var_type>::max())) {
@@ -67,6 +70,9 @@ class algorithm {
     }
 
     template <class Results> completion execute(Results& results, execution_options options) {
+        if (m_post_verify) {
+            return m_post_verify->join(results, std::move(options));
+        }
         cgd::query::execution_context context(std::move(options));
         auto kernel = make_join_kernel();
         kernel.join_filtered(results, context);
@@ -265,9 +271,16 @@ class algorithm {
 
     void build(compiled_query&& plan, index_type& index,
                cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
-               cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional) {
+               cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional,
+               execution_strategy strategy = execution_strategy::streaming) {
         static_assert(std::is_same_v<index_type, typename triple_iterator_type::index_scheme_type>,
                       "CRPQ index and triple iterator index types must match");
+
+        if (strategy == execution_strategy::post_verify) {
+            m_post_verify = std::make_unique<post_verify_algorithm<index_type, triple_iterator_type>>(
+                std::move(plan), index, rpq_evaluation, reachability);
+            return;
+        }
 
         m_cursors.reserve(plan.patterns().size());
         for (auto& pattern : plan.patterns()) {
@@ -281,7 +294,22 @@ class algorithm {
                 auto& path = std::get<compiled_path_pattern>(pattern);
                 const auto subject = path.term_s;
                 const auto object = path.term_o;
-                m_cursors.emplace_back(std::move(path), index, rpq_evaluation, reachability);
+
+                if (strategy == execution_strategy::table_join) {
+                    auto table = detail::table_cursor<var_type, value_type>::build(
+                        std::move(path), index, rpq_evaluation, reachability);
+                    if (table.is_empty()) {
+                        m_is_empty = true;
+                        return;
+                    }
+                    if (!subject.is_variable && !object.is_variable) {
+                        continue;
+                    }
+                    m_cursors.emplace_back(std::move(table));
+                } else {
+                    m_cursors.emplace_back(std::move(path), index, rpq_evaluation, reachability);
+                }
+
                 register_variable(subject, cursor_id);
                 if (!subject.is_variable || !object.is_variable || subject.value != object.value) {
                     register_variable(object, cursor_id);
@@ -311,6 +339,20 @@ class algorithm {
     }
 
     algorithm(const query& source, index_type& index, const predicate_map_type& predicates,
+              execution_strategy strategy,
+              cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
+              cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
+        : algorithm(compiled_query(source, predicates, cgd::rpq::detail::index_predicate_count(index)), index,
+                    strategy, rpq_evaluation, reachability) {}
+
+    algorithm(compiled_query&& plan, index_type& index,
+              execution_strategy strategy,
+              cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
+              cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional) {
+        build(std::move(plan), index, rpq_evaluation, reachability, strategy);
+    }
+
+    algorithm(const query& source, index_type& index, const predicate_map_type& predicates,
               path_evaluation,
               cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
               cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
@@ -329,7 +371,8 @@ class algorithm {
           m_var_to_cursors(std::move(other.m_var_to_cursors)),
           m_ordering(std::move(other.m_ordering)),
           m_is_empty(other.m_is_empty),
-          m_chunk_size(other.m_chunk_size) {
+          m_chunk_size(other.m_chunk_size),
+          m_post_verify(std::move(other.m_post_verify)) {
         rebind_ordering();
     }
 
@@ -340,6 +383,7 @@ class algorithm {
             m_ordering = std::move(other.m_ordering);
             m_is_empty = other.m_is_empty;
             m_chunk_size = other.m_chunk_size;
+            m_post_verify = std::move(other.m_post_verify);
             rebind_ordering();
         }
         return *this;

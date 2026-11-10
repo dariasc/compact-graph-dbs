@@ -6,6 +6,7 @@
 #include <variant>
 
 #include <cgd/crpq/detail/path_cursor.hpp>
+#include <cgd/crpq/detail/table_cursor.hpp>
 #include <cgd/crpq/detail/triple_cursor.hpp>
 #include <cgd/crpq/path_evaluation.hpp>
 
@@ -18,9 +19,10 @@ template <class Index, class TripleIterator> class mixed_cursor {
     using value_type = typename triple_cursor_type::value_type;
     using size_type = typename triple_cursor_type::size_type;
     using path_cursor_type = path_cursor<Index, TripleIterator, var_type, value_type>;
+    using table_cursor_type = table_cursor<var_type, value_type>;
 
   private:
-    std::variant<triple_cursor_type, path_cursor_type> m_cursor;
+    std::variant<triple_cursor_type, path_cursor_type, table_cursor_type> m_cursor;
 
     template <class Function> decltype(auto) visit(Function&& function) {
         return std::visit(std::forward<Function>(function), m_cursor);
@@ -29,6 +31,9 @@ template <class Index, class TripleIterator> class mixed_cursor {
   public:
     mixed_cursor(const cgd::ltj::triple_pattern& pattern, Index& index)
         : m_cursor(std::in_place_type<triple_cursor_type>, pattern, index) {}
+
+    mixed_cursor(table_cursor_type&& table)
+        : m_cursor(std::in_place_type<table_cursor_type>, std::move(table)) {}
 
     mixed_cursor(compiled_path_pattern&& pattern, Index& index,
                  cgd::rpq::evaluation strategy,

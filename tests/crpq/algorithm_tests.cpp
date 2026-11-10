@@ -732,3 +732,216 @@ TEST_CASE("CRPQ adaptive VEO prioritizes selective anchored paths over dense tri
     REQUIRE(normalize(std::move(results.tuples)) == expected);
 }
 
+TEST_CASE("CRPQ table join variant (compact 2-bitvector CSR) agrees with streaming evaluation", "[crpq][table_join]") {
+    auto data = graph();
+    index_type index(data);
+
+    SECTION("joined path atom") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+        };
+
+        const std::vector<tuple_type> expected{
+            {{0, 1}, {1, 10}, {2, 11}},
+            {{0, 1}, {1, 10}, {2, 12}},
+            {{0, 2}, {1, 20}, {2, 21}},
+        };
+
+        // 1. Direct table_join_algorithm
+        cgd::crpq::table_join_algorithm<index_type, iterator_type> direct_algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink direct_results;
+        REQUIRE(direct_algo.join(direct_results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(direct_results.tuples)) == expected);
+
+        // 2. Main algorithm with strategy = execution_strategy::table_join
+        algorithm_type unified_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        result_sink unified_results;
+        REQUIRE(unified_algo.join(unified_results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(unified_results.tuples)) == expected);
+
+        // 3. Limited results
+        result_sink limited_results;
+        REQUIRE(unified_algo.join(limited_results, 1) == cgd::query::completion::result_limit_reached);
+        REQUIRE(limited_results.tuples.size() == 1);
+    }
+
+    SECTION("forward anchored path") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(10), "(<p>)+", variable(2)},
+        };
+
+        const std::vector<tuple_type> expected{
+            {{0, 1}, {1, 10}, {2, 11}},
+            {{0, 1}, {1, 10}, {2, 12}},
+            {{0, 2}, {1, 20}, {2, 11}},
+            {{0, 2}, {1, 20}, {2, 12}},
+            {{0, 3}, {1, 30}, {2, 11}},
+            {{0, 3}, {1, 30}, {2, 12}},
+        };
+
+        algorithm_type algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        result_sink results;
+        algo.join(results);
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("ground path filter") {
+        cgd::crpq::query reachable_source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(10), "(<p>)+", constant(12)},
+        };
+        algorithm_type reach_algo(reachable_source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        result_sink reach_res;
+        reach_algo.join(reach_res);
+        REQUIRE(reach_res.tuples.size() == 3);
+
+        cgd::crpq::query unreachable_source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(10), "(<p>)+", constant(99)},
+        };
+        algorithm_type unreach_algo(unreachable_source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        result_sink unreach_res;
+        unreach_algo.join(unreach_res);
+        REQUIRE(unreach_res.tuples.empty());
+    }
+}
+
+TEST_CASE("CRPQ post-verification variant agrees with streaming evaluation", "[crpq][post_verify]") {
+    auto data = graph();
+    index_type index(data);
+
+    SECTION("joined path atom") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+        };
+
+        const std::vector<tuple_type> expected{
+            {{0, 1}, {1, 10}, {2, 11}},
+            {{0, 1}, {1, 10}, {2, 12}},
+            {{0, 2}, {1, 20}, {2, 21}},
+        };
+
+        // 1. Direct post_verify_algorithm
+        cgd::crpq::post_verify_algorithm<index_type, iterator_type> direct_algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink direct_results;
+        REQUIRE(direct_algo.join(direct_results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(direct_results.tuples)) == expected);
+
+        // 2. Main algorithm with strategy = execution_strategy::post_verify
+        algorithm_type unified_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+        result_sink unified_results;
+        REQUIRE(unified_algo.join(unified_results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(unified_results.tuples)) == expected);
+
+        // 3. Limited results
+        result_sink limited_results;
+        REQUIRE(unified_algo.join(limited_results, 1) == cgd::query::completion::result_limit_reached);
+        REQUIRE(limited_results.tuples.size() == 1);
+    }
+
+    SECTION("pure filter path with bidirectional reachability") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            triple(variable(1), 1, variable(2)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+        };
+
+        algorithm_type bidi_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify,
+                                 cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::bidirectional);
+        result_sink bidi_results;
+        bidi_algo.join(bidi_results);
+
+        const std::vector<tuple_type> expected{
+            {{0, 1}, {1, 10}, {2, 11}},
+            {{0, 2}, {1, 20}, {2, 21}},
+        };
+        REQUIRE(normalize(std::move(bidi_results.tuples)) == expected);
+    }
+
+    SECTION("path-only query without triples") {
+        cgd::crpq::query source{
+            cgd::crpq::path_pattern{variable(0), "(<p>)+", variable(1)},
+        };
+
+        algorithm_type streaming_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::streaming);
+        algorithm_type post_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+
+        result_sink streaming_res;
+        result_sink post_res;
+        streaming_algo.join(streaming_res);
+        post_algo.join(post_res);
+
+        REQUIRE(!streaming_res.tuples.empty());
+        REQUIRE(normalize(std::move(post_res.tuples)) == normalize(std::move(streaming_res.tuples)));
+    }
+
+    SECTION("ground path filter") {
+        cgd::crpq::query unreachable_source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{constant(10), "(<p>)+", constant(99)},
+        };
+        algorithm_type unreach_algo(unreachable_source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+        result_sink unreach_res;
+        unreach_algo.join(unreach_res);
+        REQUIRE(unreach_res.tuples.empty());
+    }
+}
+
+TEST_CASE("CRPQ differential equivalence across streaming, table join, and post-verify strategies", "[crpq][differential]") {
+    auto data = graph();
+    index_type index(data);
+
+    // Multi-atom query
+    cgd::crpq::query source{
+        triple(variable(0), 2, variable(1)),
+        cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+    };
+
+    algorithm_type streaming_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::streaming);
+    algorithm_type table_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+    algorithm_type post_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+
+    result_sink res_streaming;
+    result_sink res_table;
+    result_sink res_post;
+
+    streaming_algo.join(res_streaming);
+    table_algo.join(res_table);
+    post_algo.join(res_post);
+
+    REQUIRE(res_streaming.tuples.size() == 3);
+    REQUIRE(normalize(res_streaming.tuples) == normalize(res_table.tuples));
+    REQUIRE(normalize(res_streaming.tuples) == normalize(res_post.tuples));
+
+    SECTION("equivalence with Ring indexes") {
+        using ring_index_t = cgd::ring::index<>;
+        using ring_iter_t = cgd::ring::iterator<ring_index_t, uint8_t, uint64_t>;
+        using ring_algo_t = cgd::crpq::algorithm<ring_index_t, ring_iter_t>;
+
+        ring_index_t ring_index(data);
+
+        ring_algo_t ring_streaming(source, ring_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::streaming);
+        ring_algo_t ring_table(source, ring_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        ring_algo_t ring_post(source, ring_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+
+        class ring_sink {
+          public:
+            std::vector<ring_algo_t::tuple_type> tuples;
+            void add(const ring_algo_t::tuple_type& tuple) { tuples.push_back(tuple); }
+            std::size_t size() const { return tuples.size(); }
+        };
+
+        ring_sink r_streaming, r_table, r_post;
+        ring_streaming.join(r_streaming);
+        ring_table.join(r_table);
+        ring_post.join(r_post);
+
+        REQUIRE(r_streaming.tuples.size() == 3);
+        REQUIRE(normalize(r_streaming.tuples) == normalize(r_table.tuples));
+        REQUIRE(normalize(r_streaming.tuples) == normalize(r_post.tuples));
+    }
+}
+
