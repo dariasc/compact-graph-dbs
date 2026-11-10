@@ -311,18 +311,26 @@ class table_cursor {
 
     template <class Index>
     static table_cursor build(compiled_path_pattern&& pattern, Index& index,
-                             cgd::rpq::evaluation strategy,
-                             cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional) {
+                             cgd::rpq::evaluation strategy = cgd::rpq::evaluation::nodewise,
+                             cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional,
+                             cgd::query::execution_context* context = nullptr) {
         table_cursor cur;
         cur.m_subject = pattern.term_s;
         cur.m_object = pattern.term_o;
+
+        if (context != nullptr && context->expired()) {
+            context->mark_timed_out();
+            cur.m_is_empty = true;
+            return cur;
+        }
 
         const bool s_var = pattern.s_is_variable();
         const bool o_var = pattern.o_is_variable();
 
         // 1. Ground path (constant -> constant)
         if (!s_var && !o_var) {
-            cgd::query::execution_context ctx;
+            cgd::query::execution_context local_ctx;
+            auto& ctx = context != nullptr ? *context : local_ctx;
             bool reached = false;
             if (reachability == cgd::rpq::reachability_mode::bidirectional) {
                 cgd::rpq::detail::bidirectional_session<Index> bidi(index, pattern.automaton, strategy);
@@ -331,6 +339,11 @@ class table_cursor {
                 cgd::rpq::session<Index> sess(index, pattern.automaton, cgd::rpq::direction::forward,
                                               pattern.term_s.value, strategy);
                 reached = sess.contains(pattern.term_o.value, ctx);
+            }
+            if (context != nullptr && context->expired()) {
+                context->mark_timed_out();
+                cur.m_is_empty = true;
+                return cur;
             }
             if (!reached) {
                 cur.m_is_empty = true;
@@ -345,8 +358,14 @@ class table_cursor {
             cgd::rpq::algorithm<Index> algo(index, std::move(pattern.automaton));
             cgd::rpq::options opts;
             opts.strategy = strategy;
+            opts.context = context;
             auto res = algo.query(cgd::rpq::term::variable(pattern.term_s.value),
                                   cgd::rpq::term::variable(pattern.term_s.value), opts);
+            if (context != nullptr && (context->expired() || res.status == cgd::rpq::completion::timed_out)) {
+                context->mark_timed_out();
+                cur.m_is_empty = true;
+                return cur;
+            }
             std::vector<value_type> nodes;
             nodes.reserve(res.pairs.size());
             for (const auto& [u, v] : res.pairs) {
@@ -375,10 +394,21 @@ class table_cursor {
             cur.m_unary_var = static_cast<var_type>(pattern.term_o.value);
             cgd::rpq::session<Index> sess(index, pattern.automaton, cgd::rpq::direction::forward,
                                           pattern.term_s.value, strategy);
-            cgd::query::execution_context ctx;
+            cgd::query::execution_context local_ctx;
+            auto& ctx = context != nullptr ? *context : local_ctx;
             std::vector<value_type> nodes;
             for (auto node = sess.next(ctx); node != 0; node = sess.next(ctx)) {
+                if (context != nullptr && context->expired()) {
+                    context->mark_timed_out();
+                    cur.m_is_empty = true;
+                    return cur;
+                }
                 nodes.push_back(node);
+            }
+            if (context != nullptr && context->expired()) {
+                context->mark_timed_out();
+                cur.m_is_empty = true;
+                return cur;
             }
             std::sort(nodes.begin(), nodes.end());
             nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
@@ -401,10 +431,21 @@ class table_cursor {
             cur.m_unary_var = static_cast<var_type>(pattern.term_s.value);
             cgd::rpq::session<Index> sess(index, pattern.automaton, cgd::rpq::direction::backward,
                                           pattern.term_o.value, strategy);
-            cgd::query::execution_context ctx;
+            cgd::query::execution_context local_ctx;
+            auto& ctx = context != nullptr ? *context : local_ctx;
             std::vector<value_type> nodes;
             for (auto node = sess.next(ctx); node != 0; node = sess.next(ctx)) {
+                if (context != nullptr && context->expired()) {
+                    context->mark_timed_out();
+                    cur.m_is_empty = true;
+                    return cur;
+                }
                 nodes.push_back(node);
+            }
+            if (context != nullptr && context->expired()) {
+                context->mark_timed_out();
+                cur.m_is_empty = true;
+                return cur;
             }
             std::sort(nodes.begin(), nodes.end());
             nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
@@ -425,8 +466,14 @@ class table_cursor {
         cgd::rpq::algorithm<Index> algo(index, std::move(pattern.automaton));
         cgd::rpq::options opts;
         opts.strategy = strategy;
+        opts.context = context;
         auto res = algo.query(cgd::rpq::term::variable(pattern.term_s.value),
                               cgd::rpq::term::variable(pattern.term_o.value), opts);
+        if (context != nullptr && (context->expired() || res.status == cgd::rpq::completion::timed_out)) {
+            context->mark_timed_out();
+            cur.m_is_empty = true;
+            return cur;
+        }
         if (res.pairs.empty()) {
             cur.m_is_empty = true;
             return cur;
@@ -653,11 +700,19 @@ class table_cursor {
     }
 
     value_type next_candidate(var_type variable, bool first, value_type previous,
-                              cgd::query::execution_context&) {
+                              cgd::query::execution_context& context) {
+        if (context.expired()) {
+            context.mark_timed_out();
+            return 0;
+        }
         return first ? leap(variable, 0) : leap(variable, previous + 1);
     }
 
-    bool supports(var_type variable, value_type candidate, cgd::query::execution_context&) {
+    bool supports(var_type variable, value_type candidate, cgd::query::execution_context& context) {
+        if (context.expired()) {
+            context.mark_timed_out();
+            return false;
+        }
         if (m_is_empty) {
             return false;
         }
@@ -691,7 +746,10 @@ class table_cursor {
 
     void candidate_done(var_type) {}
 
-    bool valid(cgd::query::execution_context&) const {
+    bool valid(cgd::query::execution_context& context) const {
+        if (context.expired()) {
+            return false;
+        }
         return !m_is_empty;
     }
 

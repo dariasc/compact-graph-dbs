@@ -18,6 +18,7 @@
 #include <cgd/crpq/path_evaluation.hpp>
 #include <cgd/crpq/post_verify_algorithm.hpp>
 #include <cgd/crpq/query.hpp>
+#include <cgd/crpq/table_join_algorithm.hpp>
 #include <cgd/crpq/veo/adaptive.hpp>
 #include <cgd/crpq/veo/simple.hpp>
 #include <cgd/ltj/join.hpp>
@@ -51,6 +52,7 @@ class algorithm {
     bool m_is_empty = false;
     size_t m_chunk_size = join_kernel_type::default_chunk_size;
     std::unique_ptr<post_verify_algorithm<index_type, triple_iterator_type>> m_post_verify;
+    std::unique_ptr<table_join_algorithm<index_type, triple_iterator_type, VariableOrdering>> m_table_join;
 
     static var_type checked_variable(uint64_t variable) {
         if (variable > static_cast<uint64_t>(std::numeric_limits<var_type>::max())) {
@@ -72,6 +74,9 @@ class algorithm {
     template <class Results> completion execute(Results& results, execution_options options) {
         if (m_post_verify) {
             return m_post_verify->join(results, std::move(options));
+        }
+        if (m_table_join) {
+            return m_table_join->join(results, std::move(options));
         }
         cgd::query::execution_context context(std::move(options));
         auto kernel = make_join_kernel();
@@ -264,6 +269,9 @@ class algorithm {
     }
 
     void rebind_ordering() {
+        if (m_post_verify || m_table_join) {
+            return;
+        }
         if constexpr (requires { m_ordering.rebind(&m_cursors, &m_var_to_cursors); }) {
             m_ordering.rebind(&m_cursors, &m_var_to_cursors);
         }
@@ -282,6 +290,12 @@ class algorithm {
             return;
         }
 
+        if (strategy == execution_strategy::table_join) {
+            m_table_join = std::make_unique<table_join_algorithm<index_type, triple_iterator_type, VariableOrdering>>(
+                std::move(plan), index, rpq_evaluation, reachability);
+            return;
+        }
+
         m_cursors.reserve(plan.patterns().size());
         for (auto& pattern : plan.patterns()) {
             const auto cursor_id = m_cursors.size();
@@ -295,20 +309,7 @@ class algorithm {
                 const auto subject = path.term_s;
                 const auto object = path.term_o;
 
-                if (strategy == execution_strategy::table_join) {
-                    auto table = detail::table_cursor<var_type, value_type>::build(
-                        std::move(path), index, rpq_evaluation, reachability);
-                    if (table.is_empty()) {
-                        m_is_empty = true;
-                        return;
-                    }
-                    if (!subject.is_variable && !object.is_variable) {
-                        continue;
-                    }
-                    m_cursors.emplace_back(std::move(table));
-                } else {
-                    m_cursors.emplace_back(std::move(path), index, rpq_evaluation, reachability);
-                }
+                m_cursors.emplace_back(std::move(path), index, rpq_evaluation, reachability);
 
                 register_variable(subject, cursor_id);
                 if (!subject.is_variable || !object.is_variable || subject.value != object.value) {
@@ -372,7 +373,8 @@ class algorithm {
           m_ordering(std::move(other.m_ordering)),
           m_is_empty(other.m_is_empty),
           m_chunk_size(other.m_chunk_size),
-          m_post_verify(std::move(other.m_post_verify)) {
+          m_post_verify(std::move(other.m_post_verify)),
+          m_table_join(std::move(other.m_table_join)) {
         rebind_ordering();
     }
 
@@ -384,6 +386,7 @@ class algorithm {
             m_is_empty = other.m_is_empty;
             m_chunk_size = other.m_chunk_size;
             m_post_verify = std::move(other.m_post_verify);
+            m_table_join = std::move(other.m_table_join);
             rebind_ordering();
         }
         return *this;

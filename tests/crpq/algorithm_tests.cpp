@@ -806,6 +806,27 @@ TEST_CASE("CRPQ table join variant (compact 2-bitvector CSR) agrees with streami
         unreach_algo.join(unreach_res);
         REQUIRE(unreach_res.tuples.empty());
     }
+
+    SECTION("deadline propagation during table construction and join") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+        };
+
+        // 1. Direct table_join_algorithm with expired deadline
+        cgd::crpq::table_join_algorithm<index_type, iterator_type> direct_algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        cgd::query::execution_options options;
+        options.deadline = cgd::query::execution_options::clock_type::now();
+        result_sink direct_results;
+        REQUIRE(direct_algo.join(direct_results, options) == cgd::query::completion::timed_out);
+        REQUIRE(direct_results.tuples.empty());
+
+        // 2. Main algorithm with strategy = execution_strategy::table_join and expired deadline
+        algorithm_type unified_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        result_sink unified_results;
+        REQUIRE(unified_algo.join(unified_results, options) == cgd::query::completion::timed_out);
+        REQUIRE(unified_results.tuples.empty());
+    }
 }
 
 TEST_CASE("CRPQ post-verification variant agrees with streaming evaluation", "[crpq][post_verify]") {
