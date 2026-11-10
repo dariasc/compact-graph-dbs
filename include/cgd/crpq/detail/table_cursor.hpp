@@ -384,7 +384,7 @@ class table_cursor {
             for (const auto node : nodes) {
                 cur.m_unary_bv[node] = 1;
             }
-            cur.m_unary_succ.set_vector(&cur.m_unary_bv);
+            cur.m_unary_succ = cgd::cltj::detail::succ_support_v<1>(&cur.m_unary_bv);
             return cur;
         }
 
@@ -421,7 +421,7 @@ class table_cursor {
             for (const auto node : nodes) {
                 cur.m_unary_bv[node] = 1;
             }
-            cur.m_unary_succ.set_vector(&cur.m_unary_bv);
+            cur.m_unary_succ = cgd::cltj::detail::succ_support_v<1>(&cur.m_unary_bv);
             return cur;
         }
 
@@ -458,7 +458,7 @@ class table_cursor {
             for (const auto node : nodes) {
                 cur.m_unary_bv[node] = 1;
             }
-            cur.m_unary_succ.set_vector(&cur.m_unary_bv);
+            cur.m_unary_succ = cgd::cltj::detail::succ_support_v<1>(&cur.m_unary_bv);
             return cur;
         }
 

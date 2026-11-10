@@ -827,6 +827,31 @@ TEST_CASE("CRPQ table join variant (compact 2-bitvector CSR) agrees with streami
         REQUIRE(unified_algo.join(unified_results, options) == cgd::query::completion::timed_out);
         REQUIRE(unified_results.tuples.empty());
     }
+
+    SECTION("anchored backward path with large node IDs joined with triples (Query 106 pattern)") {
+        std::vector<cgd::rdf::triple> large_data = {
+            {{1000, 1, 35409}},
+            {{1000, 2, 2000}},
+            {{2000, 2, 28319}},
+            {{3000, 2, 28319}},
+        };
+        index_type large_index(large_data);
+
+        cgd::crpq::query q106_source{
+            triple(variable(0), 1, constant(35409)),
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)*", constant(28319)},
+        };
+
+        algorithm_type algo(q106_source, large_index, {{"<p>", 2}}, cgd::crpq::execution_strategy::table_join);
+        result_sink res;
+        REQUIRE(algo.join(res) == cgd::query::completion::complete);
+        REQUIRE(res.tuples.size() == 1);
+        const std::vector<tuple_type> expected{
+            {{0, 1000}, {1, 2000}},
+        };
+        REQUIRE(normalize(std::move(res.tuples)) == expected);
+    }
 }
 
 TEST_CASE("CRPQ post-verification variant agrees with streaming evaluation", "[crpq][post_verify]") {
