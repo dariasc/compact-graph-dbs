@@ -1056,6 +1056,19 @@ TEST_CASE("CRPQ post-verification variant agrees with streaming evaluation", "[c
         REQUIRE(normalize(p_res.tuples) == normalize(t_res.tuples));
         REQUIRE(normalize(p_res.tuples) == normalize(b_res.tuples));
     }
+
+    SECTION("disconnected unanchored path with result limit (Query 147 shape)") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(2), "(<p>)+", variable(3)},
+        };
+
+        algorithm_type post_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+        result_sink limited_results;
+        const auto status = post_algo.join(limited_results, 2);
+        REQUIRE(status == cgd::query::completion::result_limit_reached);
+        REQUIRE(limited_results.tuples.size() == 2);
+    }
 }
 
 TEST_CASE("CRPQ differential equivalence across streaming, table join, and post-verify strategies", "[crpq][differential]") {

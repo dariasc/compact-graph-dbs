@@ -60,6 +60,7 @@ class post_verify_algorithm {
 
     std::optional<bgp_algorithm_type> m_ltj;
     bool m_is_empty = false;
+    bool m_has_pure_filter = false;
 
     static var_type checked_variable(uint64_t variable) {
         if (variable > static_cast<uint64_t>(std::numeric_limits<var_type>::max())) {
@@ -151,6 +152,9 @@ class post_verify_algorithm {
 
             if (best_idx >= 0) {
                 path_used[best_idx] = true;
+                if (best_priority == 0) {
+                    m_has_pure_filter = true;
+                }
                 if (non_ground_paths[best_idx].term_s.is_variable) known_vars[checked_variable(non_ground_paths[best_idx].term_s.value)] = true;
                 if (non_ground_paths[best_idx].term_o.is_variable) known_vars[checked_variable(non_ground_paths[best_idx].term_o.value)] = true;
                 ordered_paths.push_back(std::move(non_ground_paths[best_idx]));
@@ -207,7 +211,8 @@ class post_verify_algorithm {
             };
 
             buffer_sink bgp_results;
-            m_ltj->join(bgp_results, 0, timeout_seconds);
+            const uint64_t bgp_limit = m_has_pure_filter ? 0 : options.result_limit;
+            m_ltj->join(bgp_results, bgp_limit, timeout_seconds);
 
             if (context.expired()) {
                 context.mark_timed_out();
@@ -364,6 +369,10 @@ class post_verify_algorithm {
                     }
                 }
 
+                if (context.expired()) {
+                    break;
+                }
+
                 std::vector<tuple_type> next_tuples;
                 for (std::size_t i = 0; i < current_tuples.size(); ++i) {
                     if (survived[i]) {
@@ -388,7 +397,11 @@ class post_verify_algorithm {
                     std::vector<value_type> targets;
                     while (const auto target = sess.next(context)) {
                         targets.push_back(target);
+                        if (is_last_path && options.result_limit > 0 && targets.size() >= options.result_limit) {
+                            break;
+                        }
                     }
+                    if (context.expired()) break;
                     if (targets.empty()) {
                         continue;
                     }
@@ -397,6 +410,12 @@ class post_verify_algorithm {
                             auto new_tuple = current_tuples[row_idx];
                             new_tuple.emplace_back(o_var, target);
                             next_tuples.push_back(std::move(new_tuple));
+                            if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
+                                break;
+                            }
+                        }
+                        if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
+                            break;
                         }
                     }
                     if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
@@ -421,7 +440,11 @@ class post_verify_algorithm {
                     std::vector<value_type> sources;
                     while (const auto source = sess.next(context)) {
                         sources.push_back(source);
+                        if (is_last_path && options.result_limit > 0 && sources.size() >= options.result_limit) {
+                            break;
+                        }
                     }
+                    if (context.expired()) break;
                     if (sources.empty()) {
                         continue;
                     }
@@ -430,6 +453,12 @@ class post_verify_algorithm {
                             auto new_tuple = current_tuples[row_idx];
                             new_tuple.emplace_back(s_var, source);
                             next_tuples.push_back(std::move(new_tuple));
+                            if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
+                                break;
+                            }
+                        }
+                        if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
+                            break;
                         }
                     }
                     if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
@@ -445,18 +474,36 @@ class post_verify_algorithm {
                 cgd::rpq::options rpq_opts;
                 rpq_opts.strategy = m_strategy;
                 rpq_opts.context = &context;
-                if (timeout_seconds > 0) {
-                    rpq_opts.timeout_seconds = timeout_seconds;
+                if (options.deadline) {
+                    const auto now = execution_options::clock_type::now();
+                    if (*options.deadline <= now) {
+                        context.mark_timed_out();
+                        break;
+                    }
+                    rpq_opts.timeout_seconds = std::chrono::duration_cast<std::chrono::seconds>(*options.deadline - now).count();
+                    if (rpq_opts.timeout_seconds == 0) {
+                        rpq_opts.timeout_seconds = 1;
+                    }
+                }
+                if (options.result_limit > 0) {
+                    const uint64_t n_tuples = current_tuples.empty() ? 1 : current_tuples.size();
+                    rpq_opts.result_limit = (options.result_limit + n_tuples - 1) / n_tuples;
                 }
 
                 const auto rpq_res = m_rpq_algos[path_idx].query(left_term, right_term, rpq_opts);
+                if (context.expired() || rpq_res.status == cgd::rpq::completion::timed_out) {
+                    context.mark_timed_out();
+                    break;
+                }
                 if (rpq_res.pairs.empty()) {
                     current_tuples.clear();
                     break;
                 }
 
+                const bool is_last_path = (path_idx == m_paths.size() - 1);
                 std::vector<tuple_type> next_tuples;
                 for (const auto& tuple : current_tuples) {
+                    if (context.expired()) break;
                     for (const auto& [u, v] : rpq_res.pairs) {
                         auto new_tuple = tuple;
                         if (s_is_var && o_is_var && s_var == o_var) {
@@ -466,6 +513,12 @@ class post_verify_algorithm {
                             if (o_is_var) new_tuple.emplace_back(o_var, v);
                         }
                         next_tuples.push_back(std::move(new_tuple));
+                        if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
+                            break;
+                        }
+                    }
+                    if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
+                        break;
                     }
                 }
                 current_tuples = std::move(next_tuples);
