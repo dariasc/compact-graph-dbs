@@ -29,7 +29,8 @@ endfunction()
 
 add_compact_graph_dbs_test(compact-graph-dbs-index-tests
     index/index_tests.cpp
-    ring/ring_descent_tests.cpp)
+    ring/ring_descent_tests.cpp
+    ring/multiary_bwt_tests.cpp)
 target_include_directories(compact-graph-dbs-index-tests PRIVATE support)
 target_link_libraries(compact-graph-dbs-index-tests PRIVATE
     compact_graph_dbs_cltj

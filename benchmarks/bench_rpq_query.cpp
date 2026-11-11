@@ -75,6 +75,7 @@ std::string dictionary_path(const std::string& index_path, const std::string& di
         return adjacent;
     }
     const std::string index_suffixes[]{".c-uring", ".ring-sel", ".uncltj", ".xcltj",
+                                       ".b-uring", ".b-ring", ".h-uring", ".h-ring",
                                        ".uring",   ".c-ring",   ".ring",   ".cltj"};
     for (const auto& index_suffix : index_suffixes) {
         if (index_path.size() >= index_suffix.size() &&
@@ -164,6 +165,18 @@ int dispatch(const std::string& index_path, const std::string& query_path, const
     }
     if (index_kind == "c-uring") {
         return run_queries<cgd::ring::compressed_unidirectional_index>(index_path, query_path, limit, timeout, evaluation);
+    }
+    if (index_kind == "b-ring") {
+        return run_queries<cgd::ring::byte_index>(index_path, query_path, limit, timeout, evaluation);
+    }
+    if (index_kind == "b-uring") {
+        return run_queries<cgd::ring::byte_unidirectional_index>(index_path, query_path, limit, timeout, evaluation);
+    }
+    if (index_kind == "h-ring") {
+        return run_queries<cgd::ring::hybrid_index>(index_path, query_path, limit, timeout, evaluation);
+    }
+    if (index_kind == "h-uring") {
+        return run_queries<cgd::ring::hybrid_unidirectional_index>(index_path, query_path, limit, timeout, evaluation);
     }
     std::cerr << "Unsupported RPQ index kind: " << index_kind << std::endl;
     return 1;
