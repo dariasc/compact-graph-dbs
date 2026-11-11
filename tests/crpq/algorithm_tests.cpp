@@ -852,6 +852,33 @@ TEST_CASE("CRPQ table join variant (compact 2-bitvector CSR) agrees with streami
         };
         REQUIRE(normalize(std::move(res.tuples)) == expected);
     }
+
+    SECTION("sparse binary table with large node IDs joined with triples") {
+        std::vector<cgd::rdf::triple> large_data = {
+            {{100000, 1, 200000}},
+            {{200000, 2, 300000}},
+            {{300000, 2, 400000}},
+            {{100000, 1, 500000}},
+            {{500000, 2, 600000}},
+        };
+        index_type large_index(large_data);
+
+        cgd::crpq::query sparse_source{
+            triple(variable(0), 1, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+        };
+
+        algorithm_type algo(sparse_source, large_index, {{"<p>", 2}}, cgd::crpq::execution_strategy::table_join);
+        result_sink res;
+        REQUIRE(algo.join(res) == cgd::query::completion::complete);
+        REQUIRE(res.tuples.size() == 3);
+        const std::vector<tuple_type> expected{
+            {{0, 100000}, {1, 200000}, {2, 300000}},
+            {{0, 100000}, {1, 200000}, {2, 400000}},
+            {{0, 100000}, {1, 500000}, {2, 600000}},
+        };
+        REQUIRE(normalize(std::move(res.tuples)) == expected);
+    }
 }
 
 TEST_CASE("CRPQ post-verification variant agrees with streaming evaluation", "[crpq][post_verify]") {
@@ -933,6 +960,101 @@ TEST_CASE("CRPQ post-verification variant agrees with streaming evaluation", "[c
         result_sink unreach_res;
         unreach_algo.join(unreach_res);
         REQUIRE(unreach_res.tuples.empty());
+    }
+
+    SECTION("grouped duplicate endpoints batch evaluation") {
+        std::vector<cgd::rdf::triple> dup_data{
+            {{1, 2, 10}}, {{2, 2, 10}}, {{3, 2, 10}},
+            {{10, 1, 11}}, {{11, 1, 12}},
+        };
+        index_type dup_index(dup_data);
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+        };
+
+        algorithm_type streaming_algo(source, dup_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::streaming);
+        algorithm_type table_algo(source, dup_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        algorithm_type post_algo(source, dup_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+
+        result_sink s_res, t_res, p_res;
+        streaming_algo.join(s_res);
+        table_algo.join(t_res);
+        post_algo.join(p_res);
+
+        REQUIRE(p_res.tuples.size() == 6);
+        REQUIRE(normalize(p_res.tuples) == normalize(s_res.tuples));
+        REQUIRE(normalize(p_res.tuples) == normalize(t_res.tuples));
+    }
+
+    SECTION("backward generator path") {
+        cgd::crpq::query source{
+            triple(variable(0), 1, variable(2)), // binds ?0 and ?2
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)}, // ?1 is free, ?2 is bound
+        };
+
+        algorithm_type streaming_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::streaming);
+        algorithm_type table_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        algorithm_type post_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+
+        result_sink s_res, t_res, p_res;
+        streaming_algo.join(s_res);
+        table_algo.join(t_res);
+        post_algo.join(p_res);
+
+        REQUIRE(!p_res.tuples.empty());
+        REQUIRE(normalize(p_res.tuples) == normalize(s_res.tuples));
+        REQUIRE(normalize(p_res.tuples) == normalize(t_res.tuples));
+    }
+
+    SECTION("multiple RPQ paths") {
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+            cgd::crpq::path_pattern{variable(2), "(<p>)+", variable(3)},
+        };
+
+        algorithm_type streaming_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::streaming);
+        algorithm_type table_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        algorithm_type post_algo(source, index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+
+        result_sink s_res, t_res, p_res;
+        streaming_algo.join(s_res);
+        table_algo.join(t_res);
+        post_algo.join(p_res);
+
+        REQUIRE(!p_res.tuples.empty());
+        REQUIRE(normalize(p_res.tuples) == normalize(s_res.tuples));
+        REQUIRE(normalize(p_res.tuples) == normalize(t_res.tuples));
+    }
+
+    SECTION("direction-adaptive filter path (fewer objects than subjects)") {
+        std::vector<cgd::rdf::triple> many_s_data{
+            {{1, 2, 11}}, {{2, 2, 11}}, {{3, 2, 11}},
+            {{1, 1, 10}}, {{10, 1, 11}},
+        };
+        index_type many_s_index(many_s_data);
+        cgd::crpq::query source{
+            triple(variable(0), 2, variable(1)),
+            cgd::crpq::path_pattern{variable(0), "(<p>)+", variable(1)},
+        };
+
+        algorithm_type streaming_algo(source, many_s_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::streaming);
+        algorithm_type table_algo(source, many_s_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::table_join);
+        algorithm_type post_algo(source, many_s_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify);
+        algorithm_type bidi_algo(source, many_s_index, {{"<p>", 1}, {"<q>", 2}}, cgd::crpq::execution_strategy::post_verify,
+                                 cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::bidirectional);
+
+        result_sink s_res, t_res, p_res, b_res;
+        streaming_algo.join(s_res);
+        table_algo.join(t_res);
+        post_algo.join(p_res);
+        bidi_algo.join(b_res);
+
+        REQUIRE(p_res.tuples.size() == 1);
+        REQUIRE(normalize(p_res.tuples) == normalize(s_res.tuples));
+        REQUIRE(normalize(p_res.tuples) == normalize(t_res.tuples));
+        REQUIRE(normalize(p_res.tuples) == normalize(b_res.tuples));
     }
 }
 

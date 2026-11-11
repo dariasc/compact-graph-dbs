@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <absl/container/flat_hash_map.h>
+#include <absl/container/flat_hash_set.h>
 
 #include <cgd/crpq/compiled_query.hpp>
 #include <cgd/crpq/detail/triple_veo_trait.hpp>
@@ -60,10 +61,6 @@ class post_verify_algorithm {
     std::optional<bgp_algorithm_type> m_ltj;
     bool m_is_empty = false;
 
-    // Per-path bidirectional sessions and memoization caches
-    mutable std::vector<std::unique_ptr<cgd::rpq::detail::bidirectional_session<index_type>>> m_bidi_sessions;
-    mutable std::vector<absl::flat_hash_map<std::pair<value_type, value_type>, bool>> m_reachability_cache;
-
     static var_type checked_variable(uint64_t variable) {
         if (variable > static_cast<uint64_t>(std::numeric_limits<var_type>::max())) {
             throw std::invalid_argument("CRPQ variable identifier does not fit the triple iterator variable type");
@@ -71,144 +68,18 @@ class post_verify_algorithm {
         return static_cast<var_type>(variable);
     }
 
-    bool check_reachability(std::size_t path_idx, value_type s_val, value_type o_val,
-                            cgd::query::execution_context& context) const {
-        const auto key = std::make_pair(s_val, o_val);
-        auto it = m_reachability_cache[path_idx].find(key);
-        if (it != m_reachability_cache[path_idx].end()) {
-            return it->second;
+    static inline value_type get_var(const tuple_type& t, var_type v) {
+        for (const auto& [var, val] : t) {
+            if (var == v) return val;
         }
-
-        bool reached = false;
-        if (m_reachability == cgd::rpq::reachability_mode::bidirectional) {
-            if (!m_bidi_sessions[path_idx]) {
-                m_bidi_sessions[path_idx] = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
-                    *m_index, m_rpq_algos[path_idx].machine(), m_strategy);
-            }
-            reached = m_bidi_sessions[path_idx]->contains(s_val, o_val, context);
-        } else {
-            cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
-                                               cgd::rpq::direction::forward, s_val, m_strategy);
-            reached = sess.contains(o_val, context);
-        }
-        m_reachability_cache[path_idx].emplace(key, reached);
-        return reached;
+        return 0;
     }
 
-    template <class Results>
-    void execute_paths(std::size_t path_idx,
-                       std::array<value_type, 256>& bindings,
-                       std::array<bool, 256>& is_bound,
-                       Results& results,
-                       cgd::query::execution_context& context) const {
-        if (context.should_stop(results.size())) {
-            return;
+    static inline bool has_var(const tuple_type& t, var_type v) {
+        for (const auto& [var, val] : t) {
+            if (var == v) return true;
         }
-
-        if (path_idx == m_paths.size()) {
-            tuple_type tuple;
-            tuple.reserve(m_query_variables.size());
-            for (const auto v : m_query_variables) {
-                tuple.push_back({v, bindings[v]});
-            }
-            results.add(tuple);
-            return;
-        }
-
-        const auto& path = m_paths[path_idx];
-        const bool s_is_var = path.term_s.is_variable;
-        const bool o_is_var = path.term_o.is_variable;
-
-        const value_type s_val = s_is_var ? bindings[path.term_s.value] : path.term_s.value;
-        const bool s_bound = !s_is_var || is_bound[path.term_s.value];
-
-        const value_type o_val = o_is_var ? bindings[path.term_o.value] : path.term_o.value;
-        const bool o_bound = !o_is_var || is_bound[path.term_o.value];
-
-        // Case 1: Both endpoints bound -> Boolean reachability check
-        if (s_bound && o_bound) {
-            if (s_is_var && o_is_var && path.term_s.value == path.term_o.value) {
-                // Repeated variable: ?x (<p>)* ?x
-                cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
-                                                   cgd::rpq::direction::forward, s_val, m_strategy);
-                if (sess.contains(s_val, context)) {
-                    execute_paths(path_idx + 1, bindings, is_bound, results, context);
-                }
-            } else {
-                if (check_reachability(path_idx, s_val, o_val, context)) {
-                    execute_paths(path_idx + 1, bindings, is_bound, results, context);
-                }
-            }
-            return;
-        }
-
-        // Case 2: Subject bound, object free -> Forward traversal
-        if (s_bound && !o_bound) {
-            const auto obj_var = static_cast<var_type>(path.term_o.value);
-            cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
-                                               cgd::rpq::direction::forward, s_val, m_strategy);
-            for (auto node = sess.next(context); node != 0; node = sess.next(context)) {
-                if (context.should_stop(results.size())) {
-                    return;
-                }
-                bindings[obj_var] = node;
-                is_bound[obj_var] = true;
-                execute_paths(path_idx + 1, bindings, is_bound, results, context);
-                is_bound[obj_var] = false;
-            }
-            return;
-        }
-
-        // Case 3: Object bound, subject free -> Backward traversal
-        if (!s_bound && o_bound) {
-            const auto subj_var = static_cast<var_type>(path.term_s.value);
-            cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
-                                               cgd::rpq::direction::backward, o_val, m_strategy);
-            for (auto node = sess.next(context); node != 0; node = sess.next(context)) {
-                if (context.should_stop(results.size())) {
-                    return;
-                }
-                bindings[subj_var] = node;
-                is_bound[subj_var] = true;
-                execute_paths(path_idx + 1, bindings, is_bound, results, context);
-                is_bound[subj_var] = false;
-            }
-            return;
-        }
-
-        // Case 4: Neither bound -> Full RPQ query
-        cgd::rpq::options opts;
-        opts.strategy = m_strategy;
-        opts.context = &context;
-        const auto left_term = s_is_var ? cgd::rpq::term::variable(path.term_s.value)
-                                         : cgd::rpq::term::constant(path.term_s.value);
-        const auto right_term = o_is_var ? cgd::rpq::term::variable(path.term_o.value)
-                                          : cgd::rpq::term::constant(path.term_o.value);
-        auto res = m_rpq_algos[path_idx].query(left_term, right_term, opts);
-
-        const auto subj_var = static_cast<var_type>(path.term_s.value);
-        const auto obj_var = static_cast<var_type>(path.term_o.value);
-
-        for (const auto& [u, v] : res.pairs) {
-            if (context.should_stop(results.size())) {
-                return;
-            }
-            if (s_is_var) {
-                bindings[subj_var] = u;
-                is_bound[subj_var] = true;
-            }
-            if (o_is_var) {
-                bindings[obj_var] = v;
-                is_bound[obj_var] = true;
-            }
-            execute_paths(path_idx + 1, bindings, is_bound, results, context);
-            if (s_is_var) {
-                is_bound[subj_var] = false;
-            }
-            if (o_is_var) {
-                is_bound[obj_var] = false;
-            }
-        }
+        return false;
     }
 
     void build(compiled_query&& plan) {
@@ -295,9 +166,6 @@ class post_verify_algorithm {
             m_rpq_algos.emplace_back(*m_index, std::move(path.automaton));
         }
 
-        m_bidi_sessions.resize(m_paths.size());
-        m_reachability_cache.resize(m_paths.size());
-
         if (!m_triples.empty()) {
             m_ltj.emplace(&m_triples, m_index);
             // If any triple iterator was empty, ltj will produce 0 results
@@ -311,34 +179,8 @@ class post_verify_algorithm {
             return context.status();
         }
 
-        if (m_triples.empty()) {
-            std::array<value_type, 256> bindings{};
-            std::array<bool, 256> is_bound{};
-            execute_paths(0, bindings, is_bound, results, context);
-            return context.status();
-        }
+        std::vector<tuple_type> current_tuples;
 
-        struct proxy_sink {
-            const post_verify_algorithm* self;
-            Results& results;
-            cgd::query::execution_context& context;
-
-            void add(const tuple_type& bgp_tuple) {
-                std::array<value_type, 256> bindings{};
-                std::array<bool, 256> is_bound{};
-                for (const auto& [var, val] : bgp_tuple) {
-                    bindings[var] = val;
-                    is_bound[var] = true;
-                }
-                self->execute_paths(0, bindings, is_bound, results, context);
-            }
-
-            std::size_t size() const {
-                return results.size();
-            }
-        };
-
-        proxy_sink sink{this, results, context};
         uint64_t timeout_seconds = 0;
         if (options.deadline) {
             const auto now = execution_options::clock_type::now();
@@ -351,7 +193,308 @@ class post_verify_algorithm {
                 timeout_seconds = 1;
             }
         }
-        m_ltj->join(sink, options.result_limit, timeout_seconds);
+
+        // Stage 1: Materialize all candidate BGP tuples from Leapfrog Triejoin
+        if (!m_triples.empty()) {
+            struct buffer_sink {
+                std::vector<tuple_type> tuples;
+                void add(const tuple_type& tuple) {
+                    tuples.push_back(tuple);
+                }
+                std::size_t size() const {
+                    return tuples.size();
+                }
+            };
+
+            buffer_sink bgp_results;
+            m_ltj->join(bgp_results, 0, timeout_seconds);
+
+            if (context.expired()) {
+                context.mark_timed_out();
+                return context.status();
+            }
+
+            if (bgp_results.tuples.empty()) {
+                return context.status();
+            }
+
+            current_tuples = std::move(bgp_results.tuples);
+        } else {
+            // No triples in query; start with 1 empty tuple to be extended/filtered by paths
+            current_tuples.emplace_back();
+        }
+
+        // Stage 2: Evaluate RPQs sequentially as grouped batch operators
+        for (std::size_t path_idx = 0; path_idx < m_paths.size(); ++path_idx) {
+            if (current_tuples.empty() || context.expired()) {
+                break;
+            }
+
+            const auto& path = m_paths[path_idx];
+            const bool s_is_var = path.term_s.is_variable;
+            const bool o_is_var = path.term_o.is_variable;
+            const var_type s_var = s_is_var ? checked_variable(path.term_s.value) : 0;
+            const var_type o_var = o_is_var ? checked_variable(path.term_o.value) : 0;
+
+            const bool s_bound = !s_is_var || has_var(current_tuples[0], s_var);
+            const bool o_bound = !o_is_var || has_var(current_tuples[0], o_var);
+
+            if (s_bound && o_bound) {
+                // Case 1: Both endpoints bound -> filter surviving candidate tuples
+                std::vector<bool> survived(current_tuples.size(), false);
+
+                if (s_is_var && o_is_var && s_var == o_var) {
+                    // Repeated variable: ?x (<p>)+ ?x
+                    absl::flat_hash_map<value_type, std::vector<std::size_t>> groups;
+                    for (std::size_t i = 0; i < current_tuples.size(); ++i) {
+                        groups[get_var(current_tuples[i], s_var)].push_back(i);
+                    }
+                    for (const auto& [node, row_indices] : groups) {
+                        if (context.expired()) break;
+                        cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
+                                                           cgd::rpq::direction::forward, node, m_strategy);
+                        if (sess.contains(node, context)) {
+                            for (const auto idx : row_indices) {
+                                survived[idx] = true;
+                            }
+                        }
+                    }
+                } else {
+                    // Direction-adaptive grouping: group by whichever endpoint has fewer distinct
+                    // candidate values to minimize the total number of BFS traversals.
+                    bool group_by_s = true;
+                    absl::flat_hash_map<value_type, std::vector<std::size_t>> s_groups;
+                    absl::flat_hash_map<value_type, std::vector<std::size_t>> o_groups;
+
+                    if (!s_is_var && o_is_var) {
+                        group_by_s = true;
+                        for (std::size_t i = 0; i < current_tuples.size(); ++i) {
+                            s_groups[path.term_s.value].push_back(i);
+                        }
+                    } else if (s_is_var && !o_is_var) {
+                        group_by_s = false;
+                        for (std::size_t i = 0; i < current_tuples.size(); ++i) {
+                            o_groups[path.term_o.value].push_back(i);
+                        }
+                    } else {
+                        // Both endpoints are variables
+                        for (std::size_t i = 0; i < current_tuples.size(); ++i) {
+                            s_groups[get_var(current_tuples[i], s_var)].push_back(i);
+                            o_groups[get_var(current_tuples[i], o_var)].push_back(i);
+                        }
+                        group_by_s = (s_groups.size() <= o_groups.size());
+                        if (group_by_s) {
+                            o_groups.clear();
+                        } else {
+                            s_groups.clear();
+                        }
+                    }
+
+                    if (group_by_s) {
+                        for (const auto& [s_val, row_indices] : s_groups) {
+                            if (context.expired()) break;
+                            absl::flat_hash_map<value_type, bool> group_cache;
+
+                            if (m_reachability == cgd::rpq::reachability_mode::bidirectional) {
+                                cgd::rpq::detail::bidirectional_session<index_type> bidi(
+                                    *m_index, m_rpq_algos[path_idx].machine(), m_strategy);
+                                for (const auto row_idx : row_indices) {
+                                    if (context.expired()) break;
+                                    const auto o_val = o_is_var ? get_var(current_tuples[row_idx], o_var) : path.term_o.value;
+                                    auto [it, inserted] = group_cache.try_emplace(o_val, false);
+                                    if (inserted) {
+                                        it->second = bidi.contains(s_val, o_val, context);
+                                    }
+                                    if (it->second) {
+                                        survived[row_idx] = true;
+                                    }
+                                }
+                            } else {
+                                cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
+                                                                   cgd::rpq::direction::forward, s_val, m_strategy);
+                                for (const auto row_idx : row_indices) {
+                                    if (context.expired()) break;
+                                    const auto o_val = o_is_var ? get_var(current_tuples[row_idx], o_var) : path.term_o.value;
+                                    auto [it, inserted] = group_cache.try_emplace(o_val, false);
+                                    if (inserted) {
+                                        it->second = sess.contains(o_val, context);
+                                    }
+                                    if (it->second) {
+                                        survived[row_idx] = true;
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Group by o_val (backward traversal from object)
+                        for (const auto& [o_val, row_indices] : o_groups) {
+                            if (context.expired()) break;
+                            absl::flat_hash_map<value_type, bool> group_cache;
+
+                            if (m_reachability == cgd::rpq::reachability_mode::bidirectional) {
+                                cgd::rpq::detail::bidirectional_session<index_type> bidi(
+                                    *m_index, m_rpq_algos[path_idx].machine(), m_strategy);
+                                for (const auto row_idx : row_indices) {
+                                    if (context.expired()) break;
+                                    const auto s_val = s_is_var ? get_var(current_tuples[row_idx], s_var) : path.term_s.value;
+                                    auto [it, inserted] = group_cache.try_emplace(s_val, false);
+                                    if (inserted) {
+                                        it->second = bidi.contains(s_val, o_val, context);
+                                    }
+                                    if (it->second) {
+                                        survived[row_idx] = true;
+                                    }
+                                }
+                            } else {
+                                cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
+                                                                   cgd::rpq::direction::backward, o_val, m_strategy);
+                                for (const auto row_idx : row_indices) {
+                                    if (context.expired()) break;
+                                    const auto s_val = s_is_var ? get_var(current_tuples[row_idx], s_var) : path.term_s.value;
+                                    auto [it, inserted] = group_cache.try_emplace(s_val, false);
+                                    if (inserted) {
+                                        it->second = sess.contains(s_val, context);
+                                    }
+                                    if (it->second) {
+                                        survived[row_idx] = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                std::vector<tuple_type> next_tuples;
+                for (std::size_t i = 0; i < current_tuples.size(); ++i) {
+                    if (survived[i]) {
+                        next_tuples.push_back(std::move(current_tuples[i]));
+                    }
+                }
+                current_tuples = std::move(next_tuples);
+            } else if (s_bound && !o_bound) {
+                // Case 2: Subject bound, object free -> Forward generator grouped by s_val
+                absl::flat_hash_map<value_type, std::vector<std::size_t>> groups;
+                for (std::size_t i = 0; i < current_tuples.size(); ++i) {
+                    const auto s_val = s_is_var ? get_var(current_tuples[i], s_var) : path.term_s.value;
+                    groups[s_val].push_back(i);
+                }
+
+                const bool is_last_path = (path_idx == m_paths.size() - 1);
+                std::vector<tuple_type> next_tuples;
+                for (const auto& [s_val, row_indices] : groups) {
+                    if (context.expired()) break;
+                    cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
+                                                       cgd::rpq::direction::forward, s_val, m_strategy);
+                    std::vector<value_type> targets;
+                    while (const auto target = sess.next(context)) {
+                        targets.push_back(target);
+                    }
+                    if (targets.empty()) {
+                        continue;
+                    }
+                    for (const auto row_idx : row_indices) {
+                        for (const auto target : targets) {
+                            auto new_tuple = current_tuples[row_idx];
+                            new_tuple.emplace_back(o_var, target);
+                            next_tuples.push_back(std::move(new_tuple));
+                        }
+                    }
+                    if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
+                        break;
+                    }
+                }
+                current_tuples = std::move(next_tuples);
+            } else if (!s_bound && o_bound) {
+                // Case 3: Object bound, subject free -> Backward generator grouped by o_val
+                absl::flat_hash_map<value_type, std::vector<std::size_t>> groups;
+                for (std::size_t i = 0; i < current_tuples.size(); ++i) {
+                    const auto o_val = o_is_var ? get_var(current_tuples[i], o_var) : path.term_o.value;
+                    groups[o_val].push_back(i);
+                }
+
+                const bool is_last_path = (path_idx == m_paths.size() - 1);
+                std::vector<tuple_type> next_tuples;
+                for (const auto& [o_val, row_indices] : groups) {
+                    if (context.expired()) break;
+                    cgd::rpq::session<index_type> sess(*m_index, m_rpq_algos[path_idx].machine(),
+                                                       cgd::rpq::direction::backward, o_val, m_strategy);
+                    std::vector<value_type> sources;
+                    while (const auto source = sess.next(context)) {
+                        sources.push_back(source);
+                    }
+                    if (sources.empty()) {
+                        continue;
+                    }
+                    for (const auto row_idx : row_indices) {
+                        for (const auto source : sources) {
+                            auto new_tuple = current_tuples[row_idx];
+                            new_tuple.emplace_back(s_var, source);
+                            next_tuples.push_back(std::move(new_tuple));
+                        }
+                    }
+                    if (is_last_path && options.result_limit > 0 && next_tuples.size() >= options.result_limit) {
+                        break;
+                    }
+                }
+                current_tuples = std::move(next_tuples);
+            } else {
+                // Case 4: Neither bound -> Full RPQ query and Cartesian product
+                cgd::rpq::term left_term = s_is_var ? cgd::rpq::term::variable(s_var) : cgd::rpq::term::constant(path.term_s.value);
+                cgd::rpq::term right_term = o_is_var ? cgd::rpq::term::variable(o_var) : cgd::rpq::term::constant(path.term_o.value);
+
+                cgd::rpq::options rpq_opts;
+                rpq_opts.strategy = m_strategy;
+                rpq_opts.context = &context;
+                if (timeout_seconds > 0) {
+                    rpq_opts.timeout_seconds = timeout_seconds;
+                }
+
+                const auto rpq_res = m_rpq_algos[path_idx].query(left_term, right_term, rpq_opts);
+                if (rpq_res.pairs.empty()) {
+                    current_tuples.clear();
+                    break;
+                }
+
+                std::vector<tuple_type> next_tuples;
+                for (const auto& tuple : current_tuples) {
+                    for (const auto& [u, v] : rpq_res.pairs) {
+                        auto new_tuple = tuple;
+                        if (s_is_var && o_is_var && s_var == o_var) {
+                            new_tuple.emplace_back(s_var, u);
+                        } else {
+                            if (s_is_var) new_tuple.emplace_back(s_var, u);
+                            if (o_is_var) new_tuple.emplace_back(o_var, v);
+                        }
+                        next_tuples.push_back(std::move(new_tuple));
+                    }
+                }
+                current_tuples = std::move(next_tuples);
+            }
+        }
+
+        // Stage 3: Project to query variables and emit surviving tuples
+        if (context.expired()) {
+            context.mark_timed_out();
+            return context.status();
+        }
+
+        for (const auto& tuple : current_tuples) {
+            if (context.expired()) {
+                context.mark_timed_out();
+                break;
+            }
+            if (context.should_stop(results.size())) {
+                break;
+            }
+
+            tuple_type projected;
+            projected.reserve(m_query_variables.size());
+            for (const auto v : m_query_variables) {
+                projected.emplace_back(v, get_var(tuple, v));
+            }
+            results.add(projected);
+        }
+
         context.should_stop(results.size());
         return context.status();
     }

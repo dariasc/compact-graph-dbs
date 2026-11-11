@@ -9,10 +9,8 @@
 #include <utility>
 #include <vector>
 
-#include <sdsl/bit_vectors.hpp>
-#include <sdsl/select_support_mcl.hpp>
+#include <sdsl/sd_vector.hpp>
 
-#include <cgd/cltj/detail/successor.hpp>
 #include <cgd/crpq/compiled_query.hpp>
 #include <cgd/ltj/triple_pattern.hpp>
 #include <cgd/query/execution.hpp>
@@ -23,9 +21,9 @@
 namespace cgd::crpq::detail {
 
 // Compact relation table representing an upfront-materialized RPQ.
-// Uses a single bitvector per direction (1 0^{l_1} 1 0^{l_2} ... 1 0^{l_M} 1)
-// with rank and select support to find target ranges and perform Leapfrog leaps
-// in O(1) time without storing range pairs or duplicating data.
+// Uses an Elias-Fano compressed CSR structure (sd_vector for keys and offsets,
+// flat sorted arrays for targets). Provides O(log(U/m)) leaps on keys and O(1)
+// neighbor slice indexing with optimal succinct space in all sparsity regimes.
 template <class Var = uint8_t, class Value = uint64_t>
 class table_cursor {
   public:
@@ -48,31 +46,32 @@ class table_cursor {
     bool m_is_empty = false;
     bool m_is_unary = false;
     var_type m_unary_var = 0;
+    size_type m_unary_count = 0;
 
-    // Unary table (e.g. one endpoint constant or repeated variable)
-    sdsl::bit_vector m_unary_bv;
-    cgd::cltj::detail::succ_support_v<1> m_unary_succ;
-    std::vector<value_type> m_unary_values;
+    // Unary table: Elias-Fano compressed bitvector over universe [0, max_node_id]
+    sdsl::sd_vector<> m_unary_sd;
+    sdsl::sd_vector<>::select_1_type m_unary_select;
+    sdsl::sd_vector<>::rank_1_type m_unary_rank;
 
     // Binary table: Forward direction (subject -> object)
-    // Single bitvector encoding: 1 0^{l_1} 1 0^{l_2} ... 1 0^{l_M} 1 (sentinel)
-    sdsl::bit_vector m_bv_fwd;
-    sdsl::select_support_mcl<1> m_select1_fwd;
-    sdsl::rank_support_v<1> m_rank1_fwd;
-    sdsl::select_support_mcl<0> m_select0_fwd;
-    std::vector<value_type> m_targets_fwd;
-    value_type m_max_key_fwd = 0;
+    sdsl::sd_vector<> m_keys_sd_fwd;
+    sdsl::sd_vector<>::select_1_type m_keys_select_fwd;
+    sdsl::sd_vector<>::rank_1_type m_keys_rank_fwd;
     size_type m_distinct_fwd = 0;
 
+    sdsl::sd_vector<> m_offsets_sd_fwd;
+    sdsl::sd_vector<>::select_1_type m_offsets_select_fwd;
+    std::vector<value_type> m_targets_fwd;
+
     // Binary table: Backward direction (object -> subject)
-    // Single bitvector encoding: 1 0^{l_1} 1 0^{l_2} ... 1 0^{l_M} 1 (sentinel)
-    sdsl::bit_vector m_bv_bwd;
-    sdsl::select_support_mcl<1> m_select1_bwd;
-    sdsl::rank_support_v<1> m_rank1_bwd;
-    sdsl::select_support_mcl<0> m_select0_bwd;
-    std::vector<value_type> m_targets_bwd;
-    value_type m_max_key_bwd = 0;
+    sdsl::sd_vector<> m_keys_sd_bwd;
+    sdsl::sd_vector<>::select_1_type m_keys_select_bwd;
+    sdsl::sd_vector<>::rank_1_type m_keys_rank_bwd;
     size_type m_distinct_bwd = 0;
+
+    sdsl::sd_vector<> m_offsets_sd_bwd;
+    sdsl::sd_vector<>::select_1_type m_offsets_select_bwd;
+    std::vector<value_type> m_targets_bwd;
 
     // Current navigation state
     std::array<bool, 2> m_is_bound{false, false};
@@ -90,18 +89,19 @@ class table_cursor {
     }
 
     void rebind_supports() {
-        if (!m_unary_bv.empty()) {
-            m_unary_succ.set_vector(&m_unary_bv);
+        if (m_unary_sd.size() > 0 && m_unary_count > 0) {
+            m_unary_select.set_vector(&m_unary_sd);
+            m_unary_rank.set_vector(&m_unary_sd);
         }
-        if (!m_bv_fwd.empty()) {
-            m_select1_fwd.set_vector(&m_bv_fwd);
-            m_rank1_fwd.set_vector(&m_bv_fwd);
-            m_select0_fwd.set_vector(&m_bv_fwd);
+        if (m_keys_sd_fwd.size() > 0 && m_distinct_fwd > 0) {
+            m_keys_select_fwd.set_vector(&m_keys_sd_fwd);
+            m_keys_rank_fwd.set_vector(&m_keys_sd_fwd);
+            m_offsets_select_fwd.set_vector(&m_offsets_sd_fwd);
         }
-        if (!m_bv_bwd.empty()) {
-            m_select1_bwd.set_vector(&m_bv_bwd);
-            m_rank1_bwd.set_vector(&m_bv_bwd);
-            m_select0_bwd.set_vector(&m_bv_bwd);
+        if (m_keys_sd_bwd.size() > 0 && m_distinct_bwd > 0) {
+            m_keys_select_bwd.set_vector(&m_keys_sd_bwd);
+            m_keys_rank_bwd.set_vector(&m_keys_sd_bwd);
+            m_offsets_select_bwd.set_vector(&m_offsets_sd_bwd);
         }
     }
 
@@ -111,26 +111,19 @@ class table_cursor {
         m_is_empty = o.m_is_empty;
         m_is_unary = o.m_is_unary;
         m_unary_var = o.m_unary_var;
+        m_unary_count = o.m_unary_count;
 
-        m_unary_bv = o.m_unary_bv;
-        m_unary_succ = o.m_unary_succ;
-        m_unary_values = o.m_unary_values;
+        m_unary_sd = o.m_unary_sd;
 
-        m_bv_fwd = o.m_bv_fwd;
-        m_select1_fwd = o.m_select1_fwd;
-        m_rank1_fwd = o.m_rank1_fwd;
-        m_select0_fwd = o.m_select0_fwd;
-        m_targets_fwd = o.m_targets_fwd;
-        m_max_key_fwd = o.m_max_key_fwd;
+        m_keys_sd_fwd = o.m_keys_sd_fwd;
         m_distinct_fwd = o.m_distinct_fwd;
+        m_offsets_sd_fwd = o.m_offsets_sd_fwd;
+        m_targets_fwd = o.m_targets_fwd;
 
-        m_bv_bwd = o.m_bv_bwd;
-        m_select1_bwd = o.m_select1_bwd;
-        m_rank1_bwd = o.m_rank1_bwd;
-        m_select0_bwd = o.m_select0_bwd;
-        m_targets_bwd = o.m_targets_bwd;
-        m_max_key_bwd = o.m_max_key_bwd;
+        m_keys_sd_bwd = o.m_keys_sd_bwd;
         m_distinct_bwd = o.m_distinct_bwd;
+        m_offsets_sd_bwd = o.m_offsets_sd_bwd;
+        m_targets_bwd = o.m_targets_bwd;
 
         m_is_bound = o.m_is_bound;
         m_bound_values = o.m_bound_values;
@@ -143,86 +136,72 @@ class table_cursor {
         rebind_supports();
     }
 
-    // Build single-bitvector representation: 1 0^{l_1} 1 0^{l_2} ... 1 0^{l_M} 1
+    // Build direction representation using Elias-Fano sd_vectors for keys and offsets
     static void build_direction(const std::vector<std::pair<value_type, value_type>>& pairs,
-                                sdsl::bit_vector& bv,
-                                sdsl::select_support_mcl<1>& select1,
-                                sdsl::rank_support_v<1>& rank1,
-                                sdsl::select_support_mcl<0>& select0,
+                                sdsl::sd_vector<>& keys_sd,
+                                sdsl::sd_vector<>::select_1_type& keys_select,
+                                sdsl::sd_vector<>::rank_1_type& keys_rank,
+                                sdsl::sd_vector<>& offsets_sd,
+                                sdsl::sd_vector<>::select_1_type& offsets_select,
                                 std::vector<value_type>& targets,
-                                value_type& max_key,
                                 size_type& distinct_count) {
         if (pairs.empty()) {
             distinct_count = 0;
-            max_key = 0;
             return;
         }
 
-        max_key = 0;
-        for (const auto& p : pairs) {
-            if (p.first > max_key) {
-                max_key = p.first;
-            }
-        }
-
-        // Single bitvector: 1 0^{l_1} 1 0^{l_2} ... 1 0^{l_M} 1 (sentinel)
-        // Total ones: max_key + 1
-        // Total zeros: pairs.size()
-        const std::size_t total_bits = max_key + 1 + pairs.size();
-        bv = sdsl::bit_vector(total_bits, 1);
+        std::vector<value_type> keys;
+        std::vector<size_type> offsets;
+        offsets.push_back(0);
         targets.resize(pairs.size());
-        distinct_count = 0;
 
-        std::size_t bit_pos = 0;
-        std::size_t pair_idx = 0;
-        for (value_type u = 1; u <= max_key; ++u) {
-            bv[bit_pos++] = 1;
-            bool has_target = false;
-            while (pair_idx < pairs.size() && pairs[pair_idx].first == u) {
-                targets[pair_idx] = pairs[pair_idx].second;
-                bv[bit_pos++] = 0;
-                ++pair_idx;
-                has_target = true;
-            }
-            if (has_target) {
-                ++distinct_count;
+        value_type cur_key = pairs[0].first;
+        keys.push_back(cur_key);
+        for (std::size_t i = 0; i < pairs.size(); ++i) {
+            targets[i] = pairs[i].second;
+            if (pairs[i].first != cur_key) {
+                offsets.push_back(i);
+                cur_key = pairs[i].first;
+                keys.push_back(cur_key);
             }
         }
-        // Sentinel node max_key + 1
-        bv[bit_pos++] = 1;
+        offsets.push_back(pairs.size());
+        distinct_count = keys.size();
 
-        sdsl::util::init_support(select1, &bv);
-        sdsl::util::init_support(rank1, &bv);
-        sdsl::util::init_support(select0, &bv);
+        const uint64_t max_key = keys.back();
+        sdsl::sd_vector_builder keys_builder(max_key + 1, distinct_count);
+        for (const auto k : keys) {
+            keys_builder.set(k);
+        }
+        keys_sd = sdsl::sd_vector<>(keys_builder);
+        keys_select = sdsl::sd_vector<>::select_1_type(&keys_sd);
+        keys_rank = sdsl::sd_vector<>::rank_1_type(&keys_sd);
+
+        sdsl::sd_vector_builder offsets_builder(pairs.size() + 1, offsets.size());
+        for (const auto o : offsets) {
+            offsets_builder.set(o);
+        }
+        offsets_sd = sdsl::sd_vector<>(offsets_builder);
+        offsets_select = sdsl::sd_vector<>::select_1_type(&offsets_sd);
     }
 
     std::pair<std::size_t, std::size_t> get_forward_slice(value_type val) const {
-        if (val < 1 || val > m_max_key_fwd) {
+        if (val >= m_keys_sd_fwd.size() || m_keys_sd_fwd[val] == 0) {
             return {0, 0};
         }
-        const std::size_t pos_u = m_select1_fwd(val);
-        const std::size_t pos_next = m_select1_fwd(val + 1);
-        const std::size_t degree = pos_next - pos_u - 1;
-        if (degree == 0) {
-            return {0, 0};
-        }
-        const std::size_t start = pos_u - val + 1;
-        const std::size_t end = start + degree;
+        const auto key_idx = m_keys_rank_fwd(val) + 1;
+        const auto start = m_offsets_select_fwd(key_idx);
+        const auto end = m_offsets_select_fwd(key_idx + 1);
         return {start, end};
     }
 
     std::pair<std::size_t, std::size_t> get_backward_slice(value_type val) const {
-        if (val < 1 || val > m_max_key_bwd) {
+        if (val >= m_keys_sd_bwd.size() || m_keys_sd_bwd[val] == 0) {
             return {0, 0};
         }
-        const std::size_t pos_u = m_select1_bwd(val);
-        const std::size_t pos_next = m_select1_bwd(val + 1);
-        const std::size_t degree = pos_next - pos_u - 1;
-        if (degree == 0) {
-            return {0, 0};
-        }
-        const std::size_t start = pos_u - val + 1;
-        const std::size_t end = start + degree;
+        const auto key_idx = m_keys_rank_bwd(val) + 1;
+        const auto start = m_offsets_select_bwd(key_idx);
+        const auto end = m_offsets_select_bwd(key_idx + 1);
         return {start, end};
     }
 
@@ -246,23 +225,16 @@ class table_cursor {
           m_is_empty(o.m_is_empty),
           m_is_unary(o.m_is_unary),
           m_unary_var(o.m_unary_var),
-          m_unary_bv(std::move(o.m_unary_bv)),
-          m_unary_succ(std::move(o.m_unary_succ)),
-          m_unary_values(std::move(o.m_unary_values)),
-          m_bv_fwd(std::move(o.m_bv_fwd)),
-          m_select1_fwd(std::move(o.m_select1_fwd)),
-          m_rank1_fwd(std::move(o.m_rank1_fwd)),
-          m_select0_fwd(std::move(o.m_select0_fwd)),
-          m_targets_fwd(std::move(o.m_targets_fwd)),
-          m_max_key_fwd(o.m_max_key_fwd),
+          m_unary_count(o.m_unary_count),
+          m_unary_sd(std::move(o.m_unary_sd)),
+          m_keys_sd_fwd(std::move(o.m_keys_sd_fwd)),
           m_distinct_fwd(o.m_distinct_fwd),
-          m_bv_bwd(std::move(o.m_bv_bwd)),
-          m_select1_bwd(std::move(o.m_select1_bwd)),
-          m_rank1_bwd(std::move(o.m_rank1_bwd)),
-          m_select0_bwd(std::move(o.m_select0_bwd)),
-          m_targets_bwd(std::move(o.m_targets_bwd)),
-          m_max_key_bwd(o.m_max_key_bwd),
+          m_offsets_sd_fwd(std::move(o.m_offsets_sd_fwd)),
+          m_targets_fwd(std::move(o.m_targets_fwd)),
+          m_keys_sd_bwd(std::move(o.m_keys_sd_bwd)),
           m_distinct_bwd(o.m_distinct_bwd),
+          m_offsets_sd_bwd(std::move(o.m_offsets_sd_bwd)),
+          m_targets_bwd(std::move(o.m_targets_bwd)),
           m_is_bound(o.m_is_bound),
           m_bound_values(o.m_bound_values),
           m_stack(std::move(o.m_stack)),
@@ -280,23 +252,16 @@ class table_cursor {
             m_is_empty = o.m_is_empty;
             m_is_unary = o.m_is_unary;
             m_unary_var = o.m_unary_var;
-            m_unary_bv = std::move(o.m_unary_bv);
-            m_unary_succ = std::move(o.m_unary_succ);
-            m_unary_values = std::move(o.m_unary_values);
-            m_bv_fwd = std::move(o.m_bv_fwd);
-            m_select1_fwd = std::move(o.m_select1_fwd);
-            m_rank1_fwd = std::move(o.m_rank1_fwd);
-            m_select0_fwd = std::move(o.m_select0_fwd);
-            m_targets_fwd = std::move(o.m_targets_fwd);
-            m_max_key_fwd = o.m_max_key_fwd;
+            m_unary_count = o.m_unary_count;
+            m_unary_sd = std::move(o.m_unary_sd);
+            m_keys_sd_fwd = std::move(o.m_keys_sd_fwd);
             m_distinct_fwd = o.m_distinct_fwd;
-            m_bv_bwd = std::move(o.m_bv_bwd);
-            m_select1_bwd = std::move(o.m_select1_bwd);
-            m_rank1_bwd = std::move(o.m_rank1_bwd);
-            m_select0_bwd = std::move(o.m_select0_bwd);
-            m_targets_bwd = std::move(o.m_targets_bwd);
-            m_max_key_bwd = o.m_max_key_bwd;
+            m_offsets_sd_fwd = std::move(o.m_offsets_sd_fwd);
+            m_targets_fwd = std::move(o.m_targets_fwd);
+            m_keys_sd_bwd = std::move(o.m_keys_sd_bwd);
             m_distinct_bwd = o.m_distinct_bwd;
+            m_offsets_sd_bwd = std::move(o.m_offsets_sd_bwd);
+            m_targets_bwd = std::move(o.m_targets_bwd);
             m_is_bound = o.m_is_bound;
             m_bound_values = o.m_bound_values;
             m_stack = std::move(o.m_stack);
@@ -379,12 +344,14 @@ class table_cursor {
                 cur.m_is_empty = true;
                 return cur;
             }
-            cur.m_unary_values = nodes;
-            cur.m_unary_bv = sdsl::bit_vector(nodes.back() + 2, 0);
+            cur.m_unary_count = nodes.size();
+            sdsl::sd_vector_builder builder(nodes.back() + 1, nodes.size());
             for (const auto node : nodes) {
-                cur.m_unary_bv[node] = 1;
+                builder.set(node);
             }
-            cur.m_unary_succ = cgd::cltj::detail::succ_support_v<1>(&cur.m_unary_bv);
+            cur.m_unary_sd = sdsl::sd_vector<>(builder);
+            cur.m_unary_select = sdsl::sd_vector<>::select_1_type(&cur.m_unary_sd);
+            cur.m_unary_rank = sdsl::sd_vector<>::rank_1_type(&cur.m_unary_sd);
             return cur;
         }
 
@@ -416,12 +383,14 @@ class table_cursor {
                 cur.m_is_empty = true;
                 return cur;
             }
-            cur.m_unary_values = nodes;
-            cur.m_unary_bv = sdsl::bit_vector(nodes.back() + 2, 0);
+            cur.m_unary_count = nodes.size();
+            sdsl::sd_vector_builder builder(nodes.back() + 1, nodes.size());
             for (const auto node : nodes) {
-                cur.m_unary_bv[node] = 1;
+                builder.set(node);
             }
-            cur.m_unary_succ = cgd::cltj::detail::succ_support_v<1>(&cur.m_unary_bv);
+            cur.m_unary_sd = sdsl::sd_vector<>(builder);
+            cur.m_unary_select = sdsl::sd_vector<>::select_1_type(&cur.m_unary_sd);
+            cur.m_unary_rank = sdsl::sd_vector<>::rank_1_type(&cur.m_unary_sd);
             return cur;
         }
 
@@ -453,12 +422,14 @@ class table_cursor {
                 cur.m_is_empty = true;
                 return cur;
             }
-            cur.m_unary_values = nodes;
-            cur.m_unary_bv = sdsl::bit_vector(nodes.back() + 2, 0);
+            cur.m_unary_count = nodes.size();
+            sdsl::sd_vector_builder builder(nodes.back() + 1, nodes.size());
             for (const auto node : nodes) {
-                cur.m_unary_bv[node] = 1;
+                builder.set(node);
             }
-            cur.m_unary_succ = cgd::cltj::detail::succ_support_v<1>(&cur.m_unary_bv);
+            cur.m_unary_sd = sdsl::sd_vector<>(builder);
+            cur.m_unary_select = sdsl::sd_vector<>::select_1_type(&cur.m_unary_sd);
+            cur.m_unary_rank = sdsl::sd_vector<>::rank_1_type(&cur.m_unary_sd);
             return cur;
         }
 
@@ -483,8 +454,8 @@ class table_cursor {
         auto pairs_fwd = res.pairs;
         std::sort(pairs_fwd.begin(), pairs_fwd.end());
         pairs_fwd.erase(std::unique(pairs_fwd.begin(), pairs_fwd.end()), pairs_fwd.end());
-        build_direction(pairs_fwd, cur.m_bv_fwd, cur.m_select1_fwd, cur.m_rank1_fwd,
-                        cur.m_select0_fwd, cur.m_targets_fwd, cur.m_max_key_fwd, cur.m_distinct_fwd);
+        build_direction(pairs_fwd, cur.m_keys_sd_fwd, cur.m_keys_select_fwd, cur.m_keys_rank_fwd,
+                        cur.m_offsets_sd_fwd, cur.m_offsets_select_fwd, cur.m_targets_fwd, cur.m_distinct_fwd);
 
         // Sort backward (v, u)
         std::vector<std::pair<value_type, value_type>> pairs_bwd;
@@ -494,8 +465,8 @@ class table_cursor {
         }
         std::sort(pairs_bwd.begin(), pairs_bwd.end());
         pairs_bwd.erase(std::unique(pairs_bwd.begin(), pairs_bwd.end()), pairs_bwd.end());
-        build_direction(pairs_bwd, cur.m_bv_bwd, cur.m_select1_bwd, cur.m_rank1_bwd,
-                        cur.m_select0_bwd, cur.m_targets_bwd, cur.m_max_key_bwd, cur.m_distinct_bwd);
+        build_direction(pairs_bwd, cur.m_keys_sd_bwd, cur.m_keys_select_bwd, cur.m_keys_rank_bwd,
+                        cur.m_offsets_sd_bwd, cur.m_offsets_select_bwd, cur.m_targets_bwd, cur.m_distinct_bwd);
 
         return cur;
     }
@@ -517,7 +488,11 @@ class table_cursor {
             return results;
         }
         if (m_is_unary) {
-            return m_unary_values;
+            results.resize(m_unary_count);
+            for (size_type i = 1; i <= m_unary_count; ++i) {
+                results[i - 1] = m_unary_select(i);
+            }
+            return results;
         }
         if (m_has_active_slice) {
             const auto& t = m_slice_is_forward ? m_targets_fwd : m_targets_bwd;
@@ -527,26 +502,16 @@ class table_cursor {
             return results;
         }
         if (matches(m_subject, variable)) {
-            results.reserve(m_distinct_fwd);
-            value_type last_node = 0;
-            for (std::size_t z = 1; z <= m_targets_fwd.size(); ++z) {
-                const auto node = m_rank1_fwd(m_select0_fwd(z));
-                if (node != last_node) {
-                    results.push_back(node);
-                    last_node = node;
-                }
+            results.resize(m_distinct_fwd);
+            for (size_type i = 1; i <= m_distinct_fwd; ++i) {
+                results[i - 1] = m_keys_select_fwd(i);
             }
             return results;
         }
         if (matches(m_object, variable)) {
-            results.reserve(m_distinct_bwd);
-            value_type last_node = 0;
-            for (std::size_t z = 1; z <= m_targets_bwd.size(); ++z) {
-                const auto node = m_rank1_bwd(m_select0_bwd(z));
-                if (node != last_node) {
-                    results.push_back(node);
-                    last_node = node;
-                }
+            results.resize(m_distinct_bwd);
+            for (size_type i = 1; i <= m_distinct_bwd; ++i) {
+                results[i - 1] = m_keys_select_bwd(i);
             }
             return results;
         }
@@ -558,51 +523,41 @@ class table_cursor {
             return 0;
         }
         if (m_is_unary) {
-            if (lower_bound >= m_unary_bv.size()) {
+            if (lower_bound >= m_unary_sd.size()) {
                 return 0;
             }
-            const auto next = m_unary_succ(lower_bound);
-            return (next < m_unary_bv.size()) ? next : 0;
+            const auto r = m_unary_rank(lower_bound);
+            if (r >= m_unary_count) {
+                return 0;
+            }
+            return m_unary_select(r + 1);
         }
 
         if (!m_is_bound[0] && !m_is_bound[1]) {
-            if (lower_bound == 0) {
-                lower_bound = 1;
-            }
             if (matches(m_subject, variable)) {
-                if (lower_bound > m_max_key_fwd) {
+                if (lower_bound >= m_keys_sd_fwd.size()) {
                     return 0;
                 }
-                const auto pos = m_select1_fwd(lower_bound);
-                if (m_bv_fwd[pos + 1] == 0) {
-                    return lower_bound;
-                }
-                const auto num_zeros = (pos + 1) - lower_bound;
-                if (num_zeros >= m_targets_fwd.size()) {
+                const auto r = m_keys_rank_fwd(lower_bound);
+                if (r >= m_distinct_fwd) {
                     return 0;
                 }
-                const auto next_zero_pos = m_select0_fwd(num_zeros + 1);
-                return m_rank1_fwd(next_zero_pos);
+                return m_keys_select_fwd(r + 1);
             }
             if (matches(m_object, variable)) {
-                if (lower_bound > m_max_key_bwd) {
+                if (lower_bound >= m_keys_sd_bwd.size()) {
                     return 0;
                 }
-                const auto pos = m_select1_bwd(lower_bound);
-                if (m_bv_bwd[pos + 1] == 0) {
-                    return lower_bound;
-                }
-                const auto num_zeros = (pos + 1) - lower_bound;
-                if (num_zeros >= m_targets_bwd.size()) {
+                const auto r = m_keys_rank_bwd(lower_bound);
+                if (r >= m_distinct_bwd) {
                     return 0;
                 }
-                const auto next_zero_pos = m_select0_bwd(num_zeros + 1);
-                return m_rank1_bwd(next_zero_pos);
+                return m_keys_select_bwd(r + 1);
             }
             return 0;
         }
 
-        // One variable is bound: search active slice in O(log(degree))
+        // Active slice leap
         if (m_slice_begin >= m_slice_end) {
             return 0;
         }
@@ -678,7 +633,7 @@ class table_cursor {
             return 0;
         }
         if (m_is_unary) {
-            return m_is_bound[0] ? 1 : m_unary_values.size();
+            return m_is_bound[0] ? 1 : m_unary_count;
         }
         if (m_is_bound[0] && m_is_bound[1]) {
             return 1;
@@ -717,7 +672,7 @@ class table_cursor {
             return false;
         }
         if (m_is_unary) {
-            return candidate < m_unary_bv.size() && m_unary_bv[candidate] == 1;
+            return candidate < m_unary_sd.size() && m_unary_sd[candidate] == 1;
         }
         if (m_is_bound[0] && m_is_bound[1]) {
             return true;
@@ -730,16 +685,10 @@ class table_cursor {
             return std::binary_search(t.begin() + m_slice_begin, t.begin() + m_slice_end, candidate);
         }
         if (matches(m_subject, variable)) {
-            if (candidate < 1 || candidate > m_max_key_fwd) {
-                return false;
-            }
-            return m_bv_fwd[m_select1_fwd(candidate) + 1] == 0;
+            return candidate < m_keys_sd_fwd.size() && m_keys_sd_fwd[candidate] == 1;
         }
         if (matches(m_object, variable)) {
-            if (candidate < 1 || candidate > m_max_key_bwd) {
-                return false;
-            }
-            return m_bv_bwd[m_select1_bwd(candidate) + 1] == 0;
+            return candidate < m_keys_sd_bwd.size() && m_keys_sd_bwd[candidate] == 1;
         }
         return false;
     }
