@@ -60,7 +60,7 @@ class post_verify_algorithm {
 
     std::optional<bgp_algorithm_type> m_ltj;
     bool m_is_empty = false;
-    bool m_has_pure_filter = false;
+    bool m_paths_connected_to_bgp = false;
 
     static var_type checked_variable(uint64_t variable) {
         if (variable > static_cast<uint64_t>(std::numeric_limits<var_type>::max())) {
@@ -152,9 +152,6 @@ class post_verify_algorithm {
 
             if (best_idx >= 0) {
                 path_used[best_idx] = true;
-                if (best_priority == 0) {
-                    m_has_pure_filter = true;
-                }
                 if (non_ground_paths[best_idx].term_s.is_variable) known_vars[checked_variable(non_ground_paths[best_idx].term_s.value)] = true;
                 if (non_ground_paths[best_idx].term_o.is_variable) known_vars[checked_variable(non_ground_paths[best_idx].term_o.value)] = true;
                 ordered_paths.push_back(std::move(non_ground_paths[best_idx]));
@@ -166,6 +163,12 @@ class post_verify_algorithm {
         m_paths.reserve(ordered_paths.size());
         m_rpq_algos.reserve(ordered_paths.size());
         for (auto& path : ordered_paths) {
+            if (path.term_s.is_variable && known_vars[checked_variable(path.term_s.value)]) {
+                m_paths_connected_to_bgp = true;
+            }
+            if (path.term_o.is_variable && known_vars[checked_variable(path.term_o.value)]) {
+                m_paths_connected_to_bgp = true;
+            }
             m_paths.push_back({path.term_s, path.term_o});
             m_rpq_algos.emplace_back(*m_index, std::move(path.automaton));
         }
@@ -211,7 +214,11 @@ class post_verify_algorithm {
             };
 
             buffer_sink bgp_results;
-            const uint64_t bgp_limit = m_has_pure_filter ? 0 : options.result_limit;
+            // If any path is connected to BGP, it may filter or drop tuples with 0 reachable endpoints,
+            // so BGP must produce candidate tuples without premature capping.
+            // If paths are completely disconnected from BGP (or empty), every BGP tuple survives,
+            // so BGP can safely be bounded by result_limit.
+            const uint64_t bgp_limit = m_paths_connected_to_bgp ? 0 : options.result_limit;
             m_ltj->join(bgp_results, bgp_limit, timeout_seconds);
 
             if (context.expired()) {
@@ -485,7 +492,8 @@ class post_verify_algorithm {
                         rpq_opts.timeout_seconds = 1;
                     }
                 }
-                if (options.result_limit > 0) {
+                const bool is_last_path = (path_idx == m_paths.size() - 1);
+                if (is_last_path && options.result_limit > 0) {
                     const uint64_t n_tuples = current_tuples.empty() ? 1 : current_tuples.size();
                     rpq_opts.result_limit = (options.result_limit + n_tuples - 1) / n_tuples;
                 }
@@ -500,7 +508,6 @@ class post_verify_algorithm {
                     break;
                 }
 
-                const bool is_last_path = (path_idx == m_paths.size() - 1);
                 std::vector<tuple_type> next_tuples;
                 for (const auto& tuple : current_tuples) {
                     if (context.expired()) break;
