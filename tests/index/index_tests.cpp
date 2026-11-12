@@ -297,11 +297,33 @@ TEST_CASE("CLTJ and Ring indices handle boundary datasets", "[construction]") {
         REQUIRE(test_support::run_query_on_data<cgd::ring::unidirectional_index<>, uring_iterator, iuring_veo>(data, query) == expected);
         using byte_iterator = cgd::ring::iterator<cgd::ring::byte_index, uint8_t, uint64_t>;
         using byte_veo = cgd::ltj::veo::adaptive<byte_iterator, cgd::ring::util::trait_size>;
+        using byte_iring_veo =
+            cgd::ring::veo::adaptive_intersection<byte_iterator,
+                                                 cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>;
         REQUIRE(test_support::run_query_on_data<cgd::ring::byte_index, byte_iterator, byte_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::byte_index, byte_iterator, byte_iring_veo>(data, query) == expected);
 
         using hybrid_iterator = cgd::ring::iterator<cgd::ring::hybrid_index, uint8_t, uint64_t>;
         using hybrid_veo = cgd::ltj::veo::adaptive<hybrid_iterator, cgd::ring::util::trait_size>;
+        using hybrid_iring_veo =
+            cgd::ring::veo::adaptive_intersection<hybrid_iterator,
+                                                 cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>;
         REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_index, hybrid_iterator, hybrid_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_index, hybrid_iterator, hybrid_iring_veo>(data, query) == expected);
+
+        using byte_uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::byte_unidirectional_index, uint8_t, uint64_t>;
+        using byte_uring_veo = cgd::ltj::veo::adaptive<byte_uring_iterator, cgd::ring::util::trait_size>;
+        using byte_iuring_veo = cgd::ring::veo::adaptive_intersection<
+            byte_uring_iterator, cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::byte_unidirectional_index, byte_uring_iterator, byte_uring_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::byte_unidirectional_index, byte_uring_iterator, byte_iuring_veo>(data, query) == expected);
+
+        using hybrid_uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::hybrid_unidirectional_index, uint8_t, uint64_t>;
+        using hybrid_uring_veo = cgd::ltj::veo::adaptive<hybrid_uring_iterator, cgd::ring::util::trait_size>;
+        using hybrid_iuring_veo = cgd::ring::veo::adaptive_intersection<
+            hybrid_uring_iterator, cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_unidirectional_index, hybrid_uring_iterator, hybrid_uring_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_unidirectional_index, hybrid_uring_iterator, hybrid_iuring_veo>(data, query) == expected);
     };
 
     SECTION("empty graph") {

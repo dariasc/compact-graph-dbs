@@ -192,6 +192,11 @@ template <class Iterator, class Trait = util::trait_intersect<3>> class adaptive
         }
 
         version_type version;
+        if (m_not_bound.size() <= 1) {
+            m_versions.push(std::move(version));
+            return;
+        }
+
         const size_type last_position = m_bound.top();
         for (const variable_type related : m_variables[last_position].related) {
             const size_type position = m_positions.at(related);

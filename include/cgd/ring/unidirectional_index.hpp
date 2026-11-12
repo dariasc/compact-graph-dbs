@@ -35,6 +35,7 @@
 #include <cgd/ring/storage/byte_bwt.hpp>
 #include <cgd/ring/storage/hybrid_bwt.hpp>
 #include <cgd/ring/storage/interval.hpp>
+#include <cgd/ring/query/approx_intersect.hpp>
 #include <cgd/rdf/types.hpp>
 
 namespace cgd::ring {
@@ -659,31 +660,7 @@ template <class bwt_t = bwt<>> class unidirectional_index {
     template <class BWT>
     void approx_intersect_bwd(const size_type k, const bwt_interval& I, const BWT& bwt_tgt,
                               std::vector<size_type>& res) {
-        typedef typename BWT::wm_type::node_type node_type;
-        struct nr_type {
-            node_type node;
-            sdsl::range_type range;
-        };
-
-        nr_type v;
-        sdsl::range_type left_range, right_range;
-        size_type rnk = 0, i = 0;
-
-        const auto& wm = bwt_tgt.get_wm();
-        assert(k <= wm.max_level && "intersection depth exceeds wavelet-matrix depth");
-        std::queue<nr_type> nodes;
-        nodes.emplace(nr_type{wm.root(), {I.left(), I.right()}});
-        while (!nodes.empty()) {
-            v = nodes.front();
-            nodes.pop();
-            if (v.node.level < k) {
-                auto children = wm.my_expand(v.node, v.range, left_range, right_range, rnk);
-                nodes.emplace(nr_type{children[0], left_range});
-                nodes.emplace(nr_type{children[1], right_range});
-            } else {
-                res[i++] = sdsl::size(v.range);
-            }
-        }
+        cgd::ring::detail::approx_intersect_bwd(k, I, bwt_tgt, res);
     }
 
     inline std::vector<size_type> ai_bwd_S(const size_type k, const bwt_interval& I) {
