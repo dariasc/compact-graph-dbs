@@ -479,14 +479,14 @@ TEST_CASE("bidirectional reachability agrees with unidirectional reachability", 
         data.push_back({{202, 3, 2002}});
         data.push_back({{300, 3, 3000}});
 
-        int id = 10;
-        for (uint64_t x3 : {200ULL, 201ULL, 202ULL, 300ULL}) {
+        uint32_t id = 10;
+        for (uint32_t x3 : {200U, 201U, 202U, 300U}) {
             for (int i = 0; i < 3; ++i) {
-                uint64_t x2 = id++;
+                uint32_t x2 = id++;
                 data.push_back({{x2, 2, x3}});
                 data.push_back({{x2, 3, x2 * 10}});
                 for (int j = 0; j < 3; ++j) {
-                    uint64_t x1 = id++;
+                    uint32_t x1 = id++;
                     data.push_back({{x1, 1, 100}});
                     data.push_back({{x1, 2, x2}});
                     data.push_back({{x1, 3, x1 * 10}});
@@ -1125,4 +1125,114 @@ TEST_CASE("CRPQ differential equivalence across streaming, table join, and post-
         REQUIRE(normalize(r_streaming.tuples) == normalize(r_post.tuples));
     }
 }
+
+TEST_CASE("CRPQ iring algorithm evaluates mixed queries and agrees with standard CRPQ", "[crpq][iring]") {
+    auto data = graph();
+    cgd::crpq::query source{
+        triple(variable(0), 2, variable(1)),
+        cgd::crpq::path_pattern{variable(1), "(<p>)+", variable(2)},
+    };
+    const std::vector<tuple_type> expected{
+        {{0, 1}, {1, 10}, {2, 11}},
+        {{0, 1}, {1, 10}, {2, 12}},
+        {{0, 2}, {1, 20}, {2, 21}},
+    };
+
+    SECTION("binary ring") {
+        using ring_index_t = cgd::ring::index<>;
+        using ring_iter_t = cgd::ring::iterator<ring_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<ring_index_t, ring_iter_t>;
+
+        ring_index_t index(data);
+        iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        REQUIRE(algo.join(results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("byte ring (b-ring)") {
+        using bring_index_t = cgd::ring::byte_index;
+        using bring_iter_t = cgd::ring::iterator<bring_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<bring_index_t, bring_iter_t>;
+
+        bring_index_t index(data);
+        iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        REQUIRE(algo.join(results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("hybrid ring (h-ring)") {
+        using hring_index_t = cgd::ring::hybrid_index;
+        using hring_iter_t = cgd::ring::iterator<hring_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<hring_index_t, hring_iter_t>;
+
+        hring_index_t index(data);
+        iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        REQUIRE(algo.join(results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("unidirectional ring (u-ring)") {
+        using uring_index_t = cgd::ring::unidirectional_index<>;
+        using uring_iter_t = cgd::ring::unidirectional_iterator<uring_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<uring_index_t, uring_iter_t>;
+
+        uring_index_t index(data);
+        iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        REQUIRE(algo.join(results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("byte unidirectional ring (b-uring)") {
+        using buring_index_t = cgd::ring::byte_unidirectional_index;
+        using buring_iter_t = cgd::ring::unidirectional_iterator<buring_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<buring_index_t, buring_iter_t>;
+
+        buring_index_t index(data);
+        iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        REQUIRE(algo.join(results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
+    SECTION("hybrid unidirectional ring (h-uring)") {
+        using huring_index_t = cgd::ring::hybrid_unidirectional_index;
+        using huring_iter_t = cgd::ring::unidirectional_iterator<huring_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<huring_index_t, huring_iter_t>;
+
+        huring_index_t index(data);
+        iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        REQUIRE(algo.join(results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+}
+
+TEST_CASE("CRPQ iring VEO prioritizes disjoint triple intersections", "[crpq][iring][veo]") {
+    std::vector<cgd::rdf::triple> skewed_data{
+        {{1, 2, 10}}, {{2, 2, 20}},
+        {{100, 3, 1000}}, {{200, 3, 2000}},
+        {{10, 1, 11}}, {{11, 1, 12}},
+    };
+
+    using ring_index_t = cgd::ring::index<>;
+    using ring_iter_t = cgd::ring::iterator<ring_index_t, uint8_t, uint64_t>;
+    using iring_algo_t = cgd::crpq::iring_algorithm<ring_index_t, ring_iter_t>;
+
+    ring_index_t index(skewed_data);
+    cgd::crpq::query source{
+        triple(variable(0), 2, variable(1)),
+        triple(variable(1), 3, variable(2)),
+        cgd::crpq::path_pattern{variable(2), "(<p>)+", variable(3)},
+    };
+
+    iring_algo_t algo(source, index, {{"<p>", 1}});
+    result_sink results;
+    REQUIRE(algo.join(results) == cgd::query::completion::complete);
+    REQUIRE(results.tuples.empty());
+}
+
 

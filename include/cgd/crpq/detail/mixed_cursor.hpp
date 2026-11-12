@@ -47,6 +47,18 @@ template <class Index, class TripleIterator> class mixed_cursor {
         : m_cursor(std::in_place_type<path_cursor_type>, std::move(pattern), index, strategy,
                    reachability) {}
 
+    bool is_triple() const {
+        return std::holds_alternative<triple_cursor_type>(m_cursor);
+    }
+
+    const triple_cursor_type* as_triple() const {
+        return std::get_if<triple_cursor_type>(&m_cursor);
+    }
+
+    triple_cursor_type* as_triple() {
+        return std::get_if<triple_cursor_type>(&m_cursor);
+    }
+
     bool is_empty() {
         return visit([](auto& cursor) { return cursor.is_empty(); });
     }

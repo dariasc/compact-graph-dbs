@@ -9,6 +9,7 @@
 #include <cgd/crpq/query.hpp>
 #include <cgd/crpq/table_join_algorithm.hpp>
 #include <cgd/crpq/veo/adaptive.hpp>
+#include <cgd/crpq/veo/iring.hpp>
 #include <cgd/crpq/veo/simple.hpp>
 
 #endif // CGD_CRPQ_HPP

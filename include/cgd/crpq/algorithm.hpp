@@ -20,6 +20,7 @@
 #include <cgd/crpq/query.hpp>
 #include <cgd/crpq/table_join_algorithm.hpp>
 #include <cgd/crpq/veo/adaptive.hpp>
+#include <cgd/crpq/veo/iring.hpp>
 #include <cgd/crpq/veo/simple.hpp>
 #include <cgd/ltj/join.hpp>
 #include <cgd/ltj/veo/simple.hpp>
@@ -424,6 +425,9 @@ class algorithm {
         return m_chunk_size;
     }
 };
+
+template <class Index, class TripleIterator, uint64_t Depth = 3>
+using iring_algorithm = algorithm<Index, TripleIterator, veo::iring<Index, TripleIterator, Depth>>;
 
 } // namespace cgd::crpq
 
