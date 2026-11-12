@@ -268,15 +268,36 @@ TEST_CASE("RPQ answers agree across index variants", "[rpq][differential][layout
     SECTION("uncompressed CLTJ") {
         compare_layout_subset_with_oracle<cgd::cltj::uncompressed_index>(data);
     }
+    SECTION("byte Ring") {
+        compare_layout_subset_with_oracle<cgd::ring::byte_index>(data);
+    }
+    SECTION("hybrid Ring") {
+        compare_layout_subset_with_oracle<cgd::ring::hybrid_index>(data);
+    }
+    SECTION("byte uRing") {
+        compare_layout_subset_with_oracle<cgd::ring::byte_unidirectional_index>(data);
+    }
+    SECTION("hybrid uRing") {
+        compare_layout_subset_with_oracle<cgd::ring::hybrid_unidirectional_index>(data);
+    }
 }
 
 TEST_CASE("wavelet subtree pruning matches an oracle on a dense graph", "[rpq][differential][pruning]") {
     const auto data = dense_generated_graph();
     compare_layout_subset_with_oracle<cgd::ring::index<>>(data);
     compare_layout_subset_with_oracle<cgd::ring::unidirectional_index<>>(data);
+    compare_layout_subset_with_oracle<cgd::ring::byte_index>(data);
 }
 
 TEST_CASE("uRing batched evaluation matches an oracle on a deterministic random graph",
           "[rpq][differential][batch][random]") {
-    compare_layout_with_oracle<cgd::ring::unidirectional_index<>>(pseudo_random_graph(1));
+    SECTION("binary uRing") {
+        compare_layout_with_oracle<cgd::ring::unidirectional_index<>>(pseudo_random_graph(1));
+    }
+    SECTION("byte uRing") {
+        compare_layout_with_oracle<cgd::ring::byte_unidirectional_index>(pseudo_random_graph(1));
+    }
+    SECTION("hybrid uRing") {
+        compare_layout_with_oracle<cgd::ring::hybrid_unidirectional_index>(pseudo_random_graph(1));
+    }
 }

@@ -20,20 +20,17 @@ struct is_multiary_bwt<T, std::void_t<decltype(T::is_multiary)>> : std::integral
 template <class Index> struct supports_wavelet_evaluation : std::false_type {};
 
 template <class bwt_so_t, class bwt_p_t>
-struct supports_wavelet_evaluation<cgd::ring::index<bwt_so_t, bwt_p_t>>
-    : std::integral_constant<bool, !is_multiary_bwt<bwt_so_t>::value && !is_multiary_bwt<bwt_p_t>::value> {};
+struct supports_wavelet_evaluation<cgd::ring::index<bwt_so_t, bwt_p_t>> : std::true_type {};
 
 template <class bwt_t>
-struct supports_wavelet_evaluation<cgd::ring::unidirectional_index<bwt_t>>
-    : std::integral_constant<bool, !is_multiary_bwt<bwt_t>::value> {};
+struct supports_wavelet_evaluation<cgd::ring::unidirectional_index<bwt_t>> : std::true_type {};
 
 template <class Index> inline constexpr bool supports_wavelet_evaluation_v = supports_wavelet_evaluation<Index>::value;
 
 template <class Index> struct supports_batched_evaluation : std::false_type {};
 
 template <class bwt_t>
-struct supports_batched_evaluation<cgd::ring::unidirectional_index<bwt_t>>
-    : std::integral_constant<bool, !is_multiary_bwt<bwt_t>::value> {};
+struct supports_batched_evaluation<cgd::ring::unidirectional_index<bwt_t>> : std::true_type {};
 
 template <class Index> inline constexpr bool supports_batched_evaluation_v = supports_batched_evaluation<Index>::value;
 

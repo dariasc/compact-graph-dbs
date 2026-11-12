@@ -70,9 +70,15 @@ template <class Index, class Frontier> class wavelet_session {
         const auto current = m_frontier.front();
         m_frontier.pop_front();
         auto emit = [&](uint64_t node, uint64_t states) { m_workspace.merge_pending(node, states); };
-        auto target_allowed = [&](uint32_t level, uint64_t position, uint64_t states) {
-            return m_workspace.target_allowed(level, position, states);
-        };
+        struct target_allow_checker {
+            wavelet_workspace* workspace;
+            inline bool operator()(uint32_t level, uint64_t position, uint64_t states) const {
+                return workspace->target_allowed(level, position, states);
+            }
+            inline void prefetch(uint32_t level, uint64_t position, uint64_t = 0) const {
+                workspace->prefetch_target(level, position);
+            }
+        } target_allowed{&m_workspace};
 
         if constexpr (Frontier::uses_predicate_pruning) {
             Frontier::template expand<access_type, index_type, Direction>(

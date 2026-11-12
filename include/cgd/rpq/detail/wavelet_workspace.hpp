@@ -105,11 +105,33 @@ struct visited_mask_tree {
     }
 
     bool covered(uint32_t source_level, uint64_t position, uint64_t states) const {
+        if (states == 0) {
+            return false;
+        }
         const auto depth = static_cast<uint32_t>(63U - __builtin_clzll(position));
+        if (source_level > level && depth < (source_level - level)) {
+            const auto prefix = position - (uint64_t{1} << depth);
+            if (prefix != 0) {
+                return false;
+            }
+            return (mask(1) & states) == states;
+        }
         const auto prefix = position - (uint64_t{1} << depth);
         const auto normalized_depth = level - source_level + depth;
         const auto normalized_position = (uint64_t{1} << normalized_depth) | prefix;
-        return states != 0 && (mask(normalized_position) & states) == states;
+        return (mask(normalized_position) & states) == states;
+    }
+
+    void prefetch(uint32_t source_level, uint64_t position) const {
+        const auto depth = static_cast<uint32_t>(63U - __builtin_clzll(position));
+        if (source_level > level && depth < (source_level - level)) {
+            masks.prefetch(1);
+            return;
+        }
+        const auto prefix = position - (uint64_t{1} << depth);
+        const auto normalized_depth = level - source_level + depth;
+        const auto normalized_position = (uint64_t{1} << normalized_depth) | prefix;
+        masks.prefetch(normalized_position);
     }
 };
 
@@ -159,6 +181,10 @@ struct wavelet_workspace {
 
     bool target_allowed(uint32_t level, uint64_t position, uint64_t states) const {
         return !visited_targets.covered(level, position, states);
+    }
+
+    void prefetch_target(uint32_t level, uint64_t position) const {
+        visited_targets.prefetch(level, position);
     }
 };
 

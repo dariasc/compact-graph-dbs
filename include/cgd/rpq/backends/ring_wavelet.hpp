@@ -9,6 +9,7 @@
 
 #include <cgd/ring/index.hpp>
 #include <cgd/ring/unidirectional_index.hpp>
+#include <cgd/rpq/backends/capabilities.hpp>
 
 namespace cgd::rpq {
 namespace detail {
@@ -31,6 +32,400 @@ void visit_wavelet_range(const WaveletMatrix& wavelet, const typename WaveletMat
     visit_wavelet_range(wavelet, children[1], child_ranges[1], (tree_position << 1U) | 1U, allow, callback);
 }
 
+template <size_t B_SIZE, class Allow, class Callback>
+void visit_byte_wm_level(const cgd::ring::byte_wm<B_SIZE>& wm, int d, uint64_t l, uint64_t r,
+                         uint64_t prefix, uint64_t bit_depth, Allow& allow, Callback& callback) {
+    if (l > r) return;
+    int l_byte = d;
+    uint64_t present[4] = {0, 0, 0, 0};
+    const uint8_t* ptr = wm.byte_levels[l_byte].index.data.data();
+    size_t i = l;
+    for (; i + 4 <= r + 1; i += 4) {
+        uint8_t b0 = ptr[i], b1 = ptr[i+1], b2 = ptr[i+2], b3 = ptr[i+3];
+        present[b0 / 64] |= (1ULL << (b0 % 64));
+        present[b1 / 64] |= (1ULL << (b1 % 64));
+        present[b2 / 64] |= (1ULL << (b2 % 64));
+        present[b3 / 64] |= (1ULL << (b3 % 64));
+        if (__builtin_expect((i & 255) == 0, 0)) {
+            if ((present[0] & present[1] & present[2] & present[3]) == ~0ULL) {
+                break;
+            }
+        }
+    }
+    if ((present[0] & present[1] & present[2] & present[3]) != ~0ULL) {
+        for (; i <= r; ++i) {
+            uint8_t b = ptr[i];
+            present[b / 64] |= (1ULL << (b % 64));
+        }
+    }
+
+    if (d + 1 == static_cast<int>(wm.total_levels)) {
+        struct leaf_cand {
+            uint64_t sym;
+            uint64_t leaf_pos;
+        };
+        std::array<leaf_cand, 256> cands;
+        size_t n_cands = 0;
+        for (int word = 0; word < 4; ++word) {
+            uint64_t mask = present[word];
+            while (mask) {
+                int bit = __builtin_ctzll(mask);
+                uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+                uint64_t sym = (prefix << 8U) | b;
+                uint64_t leaf_pos = (1ULL << wm.w) | sym;
+                cands[n_cands++] = {sym, leaf_pos};
+                mask &= mask - 1;
+            }
+        }
+        constexpr size_t PREFETCH_DIST = 8;
+        for (size_t j = 0; j < n_cands; ++j) {
+            if constexpr (requires { allow.prefetch(wm.w, cands[j + PREFETCH_DIST].leaf_pos); }) {
+                if (j + PREFETCH_DIST < n_cands) {
+                    allow.prefetch(wm.w, cands[j + PREFETCH_DIST].leaf_pos);
+                }
+            }
+            if (allow(wm.w, cands[j].leaf_pos)) {
+                callback(cands[j].sym, l, r);
+            }
+        }
+        return;
+    }
+
+    struct child_cand {
+        uint8_t b;
+        uint64_t child_prefix;
+        uint64_t child_bit_depth;
+        uint64_t child_pos;
+    };
+    std::array<child_cand, 256> cands;
+    size_t n_cands = 0;
+    for (int word = 0; word < 4; ++word) {
+        uint64_t mask = present[word];
+        while (mask) {
+            int bit = __builtin_ctzll(mask);
+            uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+            uint64_t child_prefix = (prefix << 8U) | b;
+            uint64_t child_bit_depth = bit_depth + 8;
+            uint64_t child_pos = (1ULL << child_bit_depth) | child_prefix;
+            cands[n_cands++] = {b, child_prefix, child_bit_depth, child_pos};
+            mask &= mask - 1;
+        }
+    }
+
+    std::array<child_cand, 256> allowed_cands;
+    size_t n_allowed = 0;
+    constexpr size_t PREFETCH_DIST = 8;
+    for (size_t j = 0; j < n_cands; ++j) {
+        if constexpr (requires { allow.prefetch(wm.w, cands[j + PREFETCH_DIST].child_pos); }) {
+            if (j + PREFETCH_DIST < n_cands) {
+                allow.prefetch(wm.w, cands[j + PREFETCH_DIST].child_pos);
+            }
+        }
+        if (allow(wm.w, cands[j].child_pos)) {
+            allowed_cands[n_allowed++] = cands[j];
+        }
+    }
+
+    for (size_t j = 0; j < n_allowed; ++j) {
+        auto [rl, rr] = wm.byte_levels[l_byte].index.rank_pair(allowed_cands[j].b, l, r + 1);
+        if (rr > rl) {
+            visit_byte_wm_level(wm, d + 1, wm.byte_levels[l_byte].C[allowed_cands[j].b] + rl,
+                                wm.byte_levels[l_byte].C[allowed_cands[j].b] + rr - 1,
+                                allowed_cands[j].child_prefix, allowed_cands[j].child_bit_depth, allow, callback);
+        }
+    }
+}
+
+template <size_t B_SIZE, class Allow, class Callback>
+void visit_byte_wm_bfs(const cgd::ring::byte_wm<B_SIZE>& wm, uint64_t left, uint64_t right,
+                       Allow& allow, Callback& callback) {
+    if (left > right || wm.n == 0) return;
+    if (!allow(wm.w, 1)) return;
+
+    struct level_entry {
+        uint64_t l;
+        uint64_t r;
+        uint64_t prefix;
+        uint64_t bit_depth;
+    };
+
+    std::vector<level_entry> current_level;
+    std::vector<level_entry> next_level;
+    current_level.push_back({left, right, 0, 0});
+
+    const size_t total_levels = wm.total_levels;
+
+    for (size_t d = 0; d < total_levels; ++d) {
+        if (current_level.empty()) break;
+        const bool is_leaf = (d + 1 == total_levels);
+        const auto& byte_level = wm.byte_levels[d];
+        const uint8_t* ptr = byte_level.index.data.data();
+
+        if (is_leaf) {
+            struct leaf_cand {
+                uint64_t sym;
+                uint64_t leaf_pos;
+                uint64_t l;
+                uint64_t r;
+            };
+            std::vector<leaf_cand> leaves;
+            for (const auto& entry : current_level) {
+                uint64_t present[4] = {0, 0, 0, 0};
+                size_t i = entry.l;
+                for (; i + 4 <= entry.r + 1; i += 4) {
+                    uint8_t b0 = ptr[i], b1 = ptr[i+1], b2 = ptr[i+2], b3 = ptr[i+3];
+                    present[b0 / 64] |= (1ULL << (b0 % 64));
+                    present[b1 / 64] |= (1ULL << (b1 % 64));
+                    present[b2 / 64] |= (1ULL << (b2 % 64));
+                    present[b3 / 64] |= (1ULL << (b3 % 64));
+                }
+                for (; i <= entry.r; ++i) {
+                    uint8_t b = ptr[i];
+                    present[b / 64] |= (1ULL << (b % 64));
+                }
+                for (int word = 0; word < 4; ++word) {
+                    uint64_t mask = present[word];
+                    while (mask) {
+                        int bit = __builtin_ctzll(mask);
+                        uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+                        uint64_t sym = (entry.prefix << 8U) | b;
+                        uint64_t leaf_pos = (1ULL << wm.w) | sym;
+                        leaves.push_back({sym, leaf_pos, entry.l, entry.r});
+                        mask &= mask - 1;
+                    }
+                }
+            }
+
+            constexpr size_t PREFETCH_DIST = 16;
+            const size_t n_leaves = leaves.size();
+            for (size_t j = 0; j < n_leaves; ++j) {
+                if constexpr (requires { allow.prefetch(wm.w, leaves[j + PREFETCH_DIST].leaf_pos); }) {
+                    if (j + PREFETCH_DIST < n_leaves) {
+                        allow.prefetch(wm.w, leaves[j + PREFETCH_DIST].leaf_pos);
+                    }
+                }
+                if (allow(wm.w, leaves[j].leaf_pos)) {
+                    callback(leaves[j].sym, leaves[j].l, leaves[j].r);
+                }
+            }
+            break;
+        }
+
+        struct child_query {
+            uint64_t l;
+            uint64_t r;
+            uint8_t b;
+            uint64_t child_prefix;
+            uint64_t child_bit_depth;
+            uint64_t child_pos;
+        };
+        std::vector<child_query> candidate_children;
+
+        for (const auto& entry : current_level) {
+            uint64_t present[4] = {0, 0, 0, 0};
+            size_t i = entry.l;
+            for (; i + 4 <= entry.r + 1; i += 4) {
+                uint8_t b0 = ptr[i], b1 = ptr[i+1], b2 = ptr[i+2], b3 = ptr[i+3];
+                present[b0 / 64] |= (1ULL << (b0 % 64));
+                present[b1 / 64] |= (1ULL << (b1 % 64));
+                present[b2 / 64] |= (1ULL << (b2 % 64));
+                present[b3 / 64] |= (1ULL << (b3 % 64));
+            }
+            for (; i <= entry.r; ++i) {
+                uint8_t b = ptr[i];
+                present[b / 64] |= (1ULL << (b % 64));
+            }
+            for (int word = 0; word < 4; ++word) {
+                uint64_t mask = present[word];
+                while (mask) {
+                    int bit = __builtin_ctzll(mask);
+                    uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+                    uint64_t child_prefix = (entry.prefix << 8U) | b;
+                    uint64_t child_bit_depth = entry.bit_depth + 8;
+                    uint64_t child_pos = (1ULL << child_bit_depth) | child_prefix;
+                    candidate_children.push_back({entry.l, entry.r, b, child_prefix, child_bit_depth, child_pos});
+                    mask &= mask - 1;
+                }
+            }
+        }
+
+        next_level.clear();
+        constexpr size_t PREFETCH_DIST = 16;
+        const size_t n_cands = candidate_children.size();
+        for (size_t j = 0; j < n_cands; ++j) {
+            if constexpr (requires { allow.prefetch(wm.w, candidate_children[j + PREFETCH_DIST].child_pos); }) {
+                if (j + PREFETCH_DIST < n_cands) {
+                    allow.prefetch(wm.w, candidate_children[j + PREFETCH_DIST].child_pos);
+                }
+            }
+            if (allow(wm.w, candidate_children[j].child_pos)) {
+                auto [rl, rr] = byte_level.index.rank_pair(candidate_children[j].b,
+                                                           candidate_children[j].l,
+                                                           candidate_children[j].r + 1);
+                if (rr > rl) {
+                    next_level.push_back({byte_level.C[candidate_children[j].b] + rl,
+                                          byte_level.C[candidate_children[j].b] + rr - 1,
+                                          candidate_children[j].child_prefix,
+                                          candidate_children[j].child_bit_depth});
+                }
+            }
+        }
+
+        current_level = std::move(next_level);
+    }
+}
+
+template <size_t B_SIZE, class Allow, class Callback>
+void visit_bwt_range(const cgd::ring::byte_bwt<B_SIZE>& bwt, uint64_t left, uint64_t right,
+                     Allow&& allow, Callback&& callback) {
+    if (left > right) return;
+    const auto& wm = bwt.get_wm();
+    if (wm.n == 0) return;
+    if (!allow(wm.w, 1)) return;
+    visit_byte_wm_level(wm, 0, left, right, 0, 0, allow, callback);
+}
+
+template <size_t B_SIZE, class Allow, class Callback>
+void visit_hybrid_wm_level(const cgd::ring::hybrid_wm<B_SIZE>& wm, int d, uint64_t l, uint64_t r,
+                           uint64_t prefix, uint64_t bit_depth, Allow& allow, Callback& callback) {
+    if (l > r) return;
+    if (d == static_cast<int>(wm.total_levels)) {
+        callback(prefix, l, r);
+        return;
+    }
+
+    if (d < wm.r_bin) {
+        uint64_t z_l = wm.bin_levels[d].rank0(l);
+        uint64_t z_r = wm.bin_levels[d].rank0(r + 1);
+        if (z_r > z_l) {
+            uint64_t c0_prefix = (prefix << 1U);
+            uint64_t c0_pos = (1ULL << (bit_depth + 1)) | c0_prefix;
+            if (allow(wm.w, c0_pos)) {
+                visit_hybrid_wm_level(wm, d + 1, z_l, z_r - 1, c0_prefix, bit_depth + 1, allow, callback);
+            }
+        }
+        uint64_t o_l = l - z_l;
+        uint64_t o_r = r + 1 - z_r;
+        if (o_r > o_l) {
+            uint64_t c1_prefix = (prefix << 1U) | 1U;
+            uint64_t c1_pos = (1ULL << (bit_depth + 1)) | c1_prefix;
+            if (allow(wm.w, c1_pos)) {
+                visit_hybrid_wm_level(wm, d + 1, wm.bin_levels[d].zeros_count + o_l,
+                                      wm.bin_levels[d].zeros_count + o_r - 1, c1_prefix, bit_depth + 1, allow, callback);
+            }
+        }
+    } else {
+        int l_byte = d - wm.r_bin;
+        uint64_t present[4] = {0, 0, 0, 0};
+        const uint8_t* ptr = wm.byte_levels[l_byte].index.data.data();
+        size_t i = l;
+        for (; i + 4 <= r + 1; i += 4) {
+            uint8_t b0 = ptr[i], b1 = ptr[i+1], b2 = ptr[i+2], b3 = ptr[i+3];
+            present[b0 / 64] |= (1ULL << (b0 % 64));
+            present[b1 / 64] |= (1ULL << (b1 % 64));
+            present[b2 / 64] |= (1ULL << (b2 % 64));
+            present[b3 / 64] |= (1ULL << (b3 % 64));
+            if (__builtin_expect((i & 255) == 0, 0)) {
+                if ((present[0] & present[1] & present[2] & present[3]) == ~0ULL) {
+                    break;
+                }
+            }
+        }
+        if ((present[0] & present[1] & present[2] & present[3]) != ~0ULL) {
+            for (; i <= r; ++i) {
+                uint8_t b = ptr[i];
+                present[b / 64] |= (1ULL << (b % 64));
+            }
+        }
+
+        if (d + 1 == static_cast<int>(wm.total_levels)) {
+            struct leaf_cand {
+                uint64_t sym;
+                uint64_t leaf_pos;
+            };
+            std::array<leaf_cand, 256> cands;
+            size_t n_cands = 0;
+            for (int word = 0; word < 4; ++word) {
+                uint64_t mask = present[word];
+                while (mask) {
+                    int bit = __builtin_ctzll(mask);
+                    uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+                    uint64_t sym = (prefix << 8U) | b;
+                    uint64_t leaf_pos = (1ULL << wm.w) | sym;
+                    cands[n_cands++] = {sym, leaf_pos};
+                    mask &= mask - 1;
+                }
+            }
+            constexpr size_t PREFETCH_DIST = 8;
+            for (size_t j = 0; j < n_cands; ++j) {
+                if constexpr (requires { allow.prefetch(wm.w, cands[j + PREFETCH_DIST].leaf_pos); }) {
+                    if (j + PREFETCH_DIST < n_cands) {
+                        allow.prefetch(wm.w, cands[j + PREFETCH_DIST].leaf_pos);
+                    }
+                }
+                if (allow(wm.w, cands[j].leaf_pos)) {
+                    callback(cands[j].sym, l, r);
+                }
+            }
+            return;
+        }
+
+        struct child_cand {
+            uint8_t b;
+            uint64_t child_prefix;
+            uint64_t child_bit_depth;
+            uint64_t child_pos;
+        };
+        std::array<child_cand, 256> cands;
+        size_t n_cands = 0;
+        for (int word = 0; word < 4; ++word) {
+            uint64_t mask = present[word];
+            while (mask) {
+                int bit = __builtin_ctzll(mask);
+                uint8_t b = static_cast<uint8_t>(word * 64 + bit);
+                uint64_t child_prefix = (prefix << 8U) | b;
+                uint64_t child_bit_depth = bit_depth + 8;
+                uint64_t child_pos = (1ULL << child_bit_depth) | child_prefix;
+                cands[n_cands++] = {b, child_prefix, child_bit_depth, child_pos};
+                mask &= mask - 1;
+            }
+        }
+
+        std::array<child_cand, 256> allowed_cands;
+        size_t n_allowed = 0;
+        constexpr size_t PREFETCH_DIST = 8;
+        for (size_t j = 0; j < n_cands; ++j) {
+            if constexpr (requires { allow.prefetch(wm.w, cands[j + PREFETCH_DIST].child_pos); }) {
+                if (j + PREFETCH_DIST < n_cands) {
+                    allow.prefetch(wm.w, cands[j + PREFETCH_DIST].child_pos);
+                }
+            }
+            if (allow(wm.w, cands[j].child_pos)) {
+                allowed_cands[n_allowed++] = cands[j];
+            }
+        }
+
+        for (size_t j = 0; j < n_allowed; ++j) {
+            auto [rl, rr] = wm.byte_levels[l_byte].index.rank_pair(allowed_cands[j].b, l, r + 1);
+            if (rr > rl) {
+                visit_hybrid_wm_level(wm, d + 1, wm.byte_levels[l_byte].C[allowed_cands[j].b] + rl,
+                                      wm.byte_levels[l_byte].C[allowed_cands[j].b] + rr - 1,
+                                      allowed_cands[j].child_prefix, allowed_cands[j].child_bit_depth, allow, callback);
+            }
+        }
+    }
+}
+
+template <size_t B_SIZE, class Allow, class Callback>
+void visit_bwt_range(const cgd::ring::hybrid_bwt<B_SIZE>& bwt, uint64_t left, uint64_t right,
+                     Allow&& allow, Callback&& callback) {
+    if (left > right) return;
+    const auto& wm = bwt.get_wm();
+    if (wm.n == 0) return;
+    if (!allow(wm.w, 1)) return;
+    visit_hybrid_wm_level(wm, 0, left, right, 0, 0, allow, callback);
+}
+
 template <class Bwt, class Allow, class Callback>
 void visit_bwt_range(const Bwt& bwt, uint64_t left, uint64_t right, Allow&& allow, Callback&& callback) {
     if (left > right) {
@@ -40,19 +435,45 @@ void visit_bwt_range(const Bwt& bwt, uint64_t left, uint64_t right, Allow&& allo
     visit_wavelet_range(wavelet, wavelet.root(), sdsl::range_type{{left, right}}, 1, allow, callback);
 }
 
+template <class TargetAllow>
+struct target_allow_adapter {
+    TargetAllow target_allow;
+    uint64_t states;
+
+    inline bool operator()(uint32_t level, uint64_t position) const {
+        return target_allow(level, position, states);
+    }
+    inline void prefetch(uint32_t level, uint64_t position) const {
+        if constexpr (requires { target_allow.prefetch(level, position, states); }) {
+            target_allow.prefetch(level, position, states);
+        }
+    }
+};
+
 template <class FirstBwt, class SecondBwt, class PredicateAllow, class TargetAllow, class Transition, class Emit>
 void predicate_first_range(const FirstBwt& predicates, const SecondBwt& targets, uint64_t left, uint64_t right,
                            PredicateAllow&& predicate_allow, TargetAllow&& target_allow, Transition&& transition,
                            Emit&& emit) {
+    if (left > right) {
+        return;
+    }
     auto visit_predicate = [&](uint64_t predicate, uint64_t rank_left, uint64_t rank_right) {
         const auto states = transition(predicate);
         if (states == 0) {
             return;
         }
         auto visit_target = [&](uint64_t target, uint64_t, uint64_t) { emit(target, states); };
-        auto allow_target = [&](uint32_t level, uint64_t position) { return target_allow(level, position, states); };
-        const auto target_base = targets.get_C(predicate);
-        visit_bwt_range(targets, target_base + rank_left, target_base + rank_right, allow_target, visit_target);
+        target_allow_adapter<TargetAllow&> allow_target{target_allow, states};
+        if constexpr (is_multiary_bwt<FirstBwt>::value) {
+            const auto [r_l, r_r] = predicates.backward_step(left, right, predicate);
+            if (r_l <= r_r) {
+                const auto target_base = targets.get_C(predicate);
+                visit_bwt_range(targets, target_base + r_l, target_base + r_r, allow_target, visit_target);
+            }
+        } else {
+            const auto target_base = targets.get_C(predicate);
+            visit_bwt_range(targets, target_base + rank_left, target_base + rank_right, allow_target, visit_target);
+        }
     };
     visit_bwt_range(predicates, left, right, predicate_allow, visit_predicate);
 }
@@ -75,9 +496,7 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
             }
             const auto [left, right] = index.init_SP(subject, active.predicate);
             if (left <= right) {
-                auto allow_target = [&](uint32_t level, uint64_t position) {
-                    return target_allow(level, position, active.states);
-                };
+                target_allow_adapter<TargetAllow&> allow_target{target_allow, active.states};
                 auto visit_target = [&](uint64_t target, uint64_t, uint64_t) {
                     emit(target, active.states);
                 };
@@ -104,9 +523,7 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
             const auto [rank_left, rank_right] = index.p_spo().backward_step(left, right, active.predicate);
             if (rank_left <= rank_right) {
                 const auto target_base = index.s_spo().get_C(active.predicate);
-                auto allow_target = [&](uint32_t level, uint64_t position) {
-                    return target_allow(level, position, active.states);
-                };
+                target_allow_adapter<TargetAllow&> allow_target{target_allow, active.states};
                 auto visit_target = [&](uint64_t target, uint64_t, uint64_t) {
                     emit(target, active.states);
                 };
@@ -117,7 +534,11 @@ template <class bwt_so_t, class bwt_p_t> struct ring_wavelet_access<cgd::ring::i
     }
 
     static uint32_t predicate_level(const index_type& index) {
-        return index.p_spo().get_wm().max_level;
+        if constexpr (requires { index.p_spo().get_wm().w; }) {
+            return index.p_spo().get_wm().w;
+        } else {
+            return index.p_spo().get_wm().max_level;
+        }
     }
 
     static uint64_t predicate_cardinality(const index_type& index, uint64_t predicate) {
@@ -146,9 +567,7 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
             const auto [rank_left, rank_right] = index.p_ops().backward_step(left, right, active.predicate);
             if (rank_left <= rank_right) {
                 const auto target_base = index.o_ops().get_C(active.predicate);
-                auto allow_target = [&](uint32_t level, uint64_t position) {
-                    return target_allow(level, position, active.states);
-                };
+                target_allow_adapter<TargetAllow&> allow_target{target_allow, active.states};
                 auto visit_target = [&](uint64_t target, uint64_t, uint64_t) {
                     emit(target, active.states);
                 };
@@ -176,9 +595,7 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
             const auto [rank_left, rank_right] = index.p_spo().backward_step(left, right, active.predicate);
             if (rank_left <= rank_right) {
                 const auto target_base = index.s_spo().get_C(active.predicate);
-                auto allow_target = [&](uint32_t level, uint64_t position) {
-                    return target_allow(level, position, active.states);
-                };
+                target_allow_adapter<TargetAllow&> allow_target{target_allow, active.states};
                 auto visit_target = [&](uint64_t target, uint64_t, uint64_t) {
                     emit(target, active.states);
                 };
@@ -217,7 +634,11 @@ template <class bwt_t> struct ring_wavelet_access<cgd::ring::unidirectional_inde
     }
 
     static uint32_t predicate_level(const index_type& index) {
-        return index.p_spo().get_wm().max_level;
+        if constexpr (requires { index.p_spo().get_wm().w; }) {
+            return index.p_spo().get_wm().w;
+        } else {
+            return index.p_spo().get_wm().max_level;
+        }
     }
 
     static uint64_t predicate_cardinality(const index_type& index, uint64_t predicate) {
