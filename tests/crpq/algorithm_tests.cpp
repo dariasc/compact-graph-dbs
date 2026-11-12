@@ -1235,4 +1235,51 @@ TEST_CASE("CRPQ iring VEO prioritizes disjoint triple intersections", "[crpq][ir
     REQUIRE(results.tuples.empty());
 }
 
+TEST_CASE("CRPQ adaptive iring algorithm evaluates mixed queries and agrees with standard CRPQ", "[crpq][iring][adaptive]") {
+    std::vector<cgd::rdf::triple> data{
+        {{1, 1, 2}},
+        {{2, 1, 3}},
+        {{3, 2, 4}},
+        {{1, 2, 4}},
+        {{4, 1, 5}},
+    };
+
+    cgd::crpq::query source{
+        triple(variable(0), 1, variable(1)),
+        cgd::crpq::path_pattern{variable(1), "(<q>)+", variable(2)},
+    };
+
+    using ring_index_t = cgd::ring::index<>;
+    using ring_iter_t = cgd::ring::iterator<ring_index_t, uint8_t, uint64_t>;
+    using adaptive_algo_t = cgd::crpq::algorithm<ring_index_t, ring_iter_t>;
+    using iring_adaptive_algo_t = cgd::crpq::iring_adaptive_algorithm<ring_index_t, ring_iter_t>;
+
+    ring_index_t index(data);
+    adaptive_algo_t ref_algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+    iring_adaptive_algo_t test_algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+
+    result_sink ref_results;
+    result_sink test_results;
+    REQUIRE(ref_algo.join(ref_results) == cgd::query::completion::complete);
+    REQUIRE(test_algo.join(test_results) == cgd::query::completion::complete);
+
+    auto expected = normalize(std::move(ref_results.tuples));
+    auto actual = normalize(std::move(test_results.tuples));
+    REQUIRE(actual == expected);
+    REQUIRE_FALSE(actual.empty());
+
+    SECTION("byte ring (b-ring) with adaptive iring") {
+        using bring_index_t = cgd::ring::byte_index;
+        using bring_iter_t = cgd::ring::iterator<bring_index_t, uint8_t, uint64_t>;
+        using bring_iring_adaptive_t = cgd::crpq::iring_adaptive_algorithm<bring_index_t, bring_iter_t>;
+
+        bring_index_t bring_idx(data);
+        bring_iring_adaptive_t bring_algo(source, bring_idx, {{"<p>", 1}, {"<q>", 2}});
+        result_sink bring_results;
+        REQUIRE(bring_algo.join(bring_results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(bring_results.tuples)) == expected);
+    }
+}
+
+
 

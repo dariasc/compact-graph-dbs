@@ -429,6 +429,9 @@ class algorithm {
 template <class Index, class TripleIterator, uint64_t Depth = 3>
 using iring_algorithm = algorithm<Index, TripleIterator, veo::iring<Index, TripleIterator, Depth>>;
 
+template <class Index, class TripleIterator, uint64_t Depth = 3>
+using iring_adaptive_algorithm = algorithm<Index, TripleIterator, veo::iring_adaptive<Index, TripleIterator, Depth>>;
+
 } // namespace cgd::crpq
 
 #endif // CGD_CRPQ_ALGORITHM_HPP
