@@ -158,7 +158,7 @@ std::pair<bool, cgd::ltj::triple_pattern> get_triple_pattern(::cgd::rdf::string_
 
 static const std::regex regex("(?:\".*\"|[^[:space:]])+");
 
-static ::cgd::rdf::string_triple get_triple(const std::string& str) {
+inline ::cgd::rdf::string_triple get_triple(const std::string& str) {
     std::sregex_iterator reg_it(str.begin(), str.end(), regex);
     ::cgd::rdf::string_triple vec;
     for (auto i = 0; i < 3; ++i) {
@@ -168,7 +168,7 @@ static ::cgd::rdf::string_triple get_triple(const std::string& str) {
     return vec;
 }
 
-static std::vector<::cgd::rdf::string_triple> get_query(const std::string& str) {
+inline std::vector<::cgd::rdf::string_triple> get_query(const std::string& str) {
     std::sregex_iterator reg_it(str.begin(), str.end(), regex);
     std::sregex_iterator reg_end;
     std::vector<::cgd::rdf::string_triple> vec;

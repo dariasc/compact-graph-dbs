@@ -67,3 +67,9 @@ vcpkg_installed/
 Testing/
 .cache/
 
+# Local data and scratch
+data/
+tmp/
+external/binfuse/
+external/mum-hash/
+
