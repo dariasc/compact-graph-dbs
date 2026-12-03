@@ -71,6 +71,29 @@ class bwt {
         m_C_select0.set_vector(&m_C);
     }
 
+    template <class Callback>
+    bool for_each_value_in_range_helper(typename wm_type::node_type v, sdsl::range_type r, Callback& cb) const {
+        if (std::get<0>(r) > std::get<1>(r)) {
+            return true;
+        }
+        if (v.level == m_L.max_level) {
+            return cb(v.sym);
+        }
+        auto c_v = m_L.expand(v);
+        auto c_r = m_L.expand(v, r);
+        if (!sdsl::empty(std::get<0>(c_r))) {
+            if (!for_each_value_in_range_helper(std::get<0>(c_v), std::get<0>(c_r), cb)) {
+                return false;
+            }
+        }
+        if (!sdsl::empty(std::get<1>(c_r))) {
+            if (!for_each_value_in_range_helper(std::get<1>(c_v), std::get<1>(c_r), cb)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
   public:
     bwt() = default;
 
@@ -166,7 +189,7 @@ class bwt {
         return get_C(val + 1) - get_C(val);
     }
 
-    std::pair<uint64_t, uint64_t> backward_step(uint64_t left_end, uint64_t right_end, uint64_t value) {
+    std::pair<uint64_t, uint64_t> backward_step(uint64_t left_end, uint64_t right_end, uint64_t value) const {
         return {m_L.rank(left_end, value), m_L.rank(right_end + 1, value) - 1};
     }
 
@@ -198,6 +221,17 @@ class bwt {
         return m_L.range_next_value(x, l, r);
     }
 
+    template <class Callback>
+    bool for_each_value_in_range(uint64_t pos_min, uint64_t pos_max, Callback&& cb) const {
+        if (pos_min > pos_max || pos_min >= m_L.size()) {
+            return true;
+        }
+        if (pos_max >= m_L.size()) {
+            pos_max = m_L.size() - 1;
+        }
+        return for_each_value_in_range_helper(m_L.root(), {pos_min, pos_max}, cb);
+    }
+
     std::vector<uint64_t> values_in_range(uint64_t pos_min, uint64_t pos_max) {
         return m_L.all_values_in_range(pos_min, pos_max);
     }
@@ -210,6 +244,10 @@ class bwt {
     // Backward search for a pattern of length one, returning ranks.
     std::pair<uint64_t, uint64_t> backward_search_1_rank(uint64_t P, uint64_t S) const {
         return {m_L.rank(get_C(P), S), m_L.rank(get_C(P + 1), S)};
+    }
+
+    uint64_t backward_search_1_count(uint64_t P, uint64_t S) const {
+        return m_L.rank(get_C(P + 1), S) - m_L.rank(get_C(P), S);
     }
 
     // Backward search for a pattern of length two. The result is empty when the pattern is absent.

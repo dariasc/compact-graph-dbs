@@ -31,9 +31,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <sdsl/wt_helper.hpp>
 
+#include <algorithm>
 #include <array>
 #include <stack>
 #include <utility>
+#include <vector>
 
 namespace cgd::ring {
 
@@ -79,6 +81,106 @@ template <class wt_t> class wavelet_range_iterator {
                     m_stack.emplace(std::move(child[0]), child_ranges[0]);
                 }
             }
+        }
+        return 0;
+    }
+};
+
+template <size_t B_SIZE> class byte_wm;
+template <size_t B_SIZE> class hybrid_wm;
+
+template <size_t B_SIZE>
+class wavelet_range_iterator<byte_wm<B_SIZE>> {
+  public:
+    typedef byte_wm<B_SIZE> wt_type;
+    typedef typename wt_type::size_type size_type;
+    typedef typename wt_type::value_type value_type;
+
+  private:
+    struct frame {
+        int d;
+        size_type l;
+        size_type r;
+        value_type prefix;
+        uint64_t present[4];
+        int word_idx;
+    };
+
+    const wt_type* m_wt_ptr = nullptr;
+    std::array<frame, 8> m_stack;
+    int m_sp = 0;
+
+    void push_node(int d, size_type l, size_type r, value_type prefix) {
+        if (l > r) return;
+        frame& f = m_stack[m_sp++];
+        f.d = d;
+        f.l = l;
+        f.r = r;
+        f.prefix = prefix;
+        f.word_idx = 0;
+        m_wt_ptr->byte_levels[d].index.collect_present_bytes(l, r, f.present);
+    }
+
+  public:
+    wavelet_range_iterator() = default;
+
+    wavelet_range_iterator(const wt_type* wt_ptr, const sdsl::range_type& range) : m_wt_ptr(wt_ptr) {
+        if (m_wt_ptr && !m_wt_ptr->empty() && range[0] <= range[1] && range[0] < m_wt_ptr->size()) {
+            size_type r = std::min<size_type>(range[1], m_wt_ptr->size() - 1);
+            push_node(0, range[0], r, 0);
+        }
+    }
+
+    value_type next() {
+        while (m_sp > 0) {
+            frame& f = m_stack[m_sp - 1];
+            while (f.word_idx < 4 && f.present[f.word_idx] == 0) {
+                ++f.word_idx;
+            }
+            if (f.word_idx == 4) {
+                --m_sp;
+                continue;
+            }
+            uint64_t& mask = f.present[f.word_idx];
+            int bit = __builtin_ctzll(mask);
+            uint8_t b = static_cast<uint8_t>(f.word_idx * 64 + bit);
+            mask &= mask - 1;
+
+            value_type next_prefix = (f.prefix << 8) | b;
+            if (f.d + 1 == static_cast<int>(m_wt_ptr->total_levels)) {
+                return next_prefix;
+            }
+            const auto& lvl = m_wt_ptr->byte_levels[f.d];
+            auto [rl, rr] = lvl.index.rank_pair(b, f.l, f.r + 1);
+            push_node(f.d + 1, lvl.C[b] + rl, lvl.C[b] + rr - 1, next_prefix);
+        }
+        return 0;
+    }
+};
+
+template <size_t B_SIZE>
+class wavelet_range_iterator<hybrid_wm<B_SIZE>> {
+  public:
+    typedef hybrid_wm<B_SIZE> wt_type;
+    typedef typename wt_type::size_type size_type;
+    typedef typename wt_type::value_type value_type;
+
+  private:
+    std::vector<value_type> m_values;
+    size_t m_idx = 0;
+
+  public:
+    wavelet_range_iterator() = default;
+
+    wavelet_range_iterator(const wt_type* wt_ptr, const sdsl::range_type& range) {
+        if (wt_ptr && range[0] <= range[1]) {
+            m_values = wt_ptr->all_values_in_range(range[0], range[1]);
+        }
+    }
+
+    value_type next() {
+        if (m_idx < m_values.size()) {
+            return m_values[m_idx++];
         }
         return 0;
     }

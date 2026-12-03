@@ -32,7 +32,10 @@
 #include <vector>
 
 #include <cgd/ring/storage/bwt.hpp>
+#include <cgd/ring/storage/byte_bwt.hpp>
+#include <cgd/ring/storage/hybrid_bwt.hpp>
 #include <cgd/ring/storage/interval.hpp>
+#include <cgd/ring/query/approx_intersect.hpp>
 #include <cgd/rdf/types.hpp>
 
 namespace cgd::ring {
@@ -330,7 +333,7 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
     }
 
     bwt_interval down_P_S(bwt_interval& p_int, uint64_t s) {
-        auto I = m_bwt_s.backward_step(p_int.left(), p_int.right(), s);
+        auto I = p_int.backward_step(s, m_bwt_s);
         uint64_t c = m_bwt_o.get_C(s);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -367,12 +370,25 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
         return m_bwt_o.values_in_range(I.left(), I.right());
     }
 
+    template <class Callback>
+    bool for_each_O_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_o.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_o.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            const auto values = m_bwt_o.values_in_range(I.left(), I.right());
+            for (const auto v : values) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
+    }
+
     bwt_interval open_OPS() {
         return bwt_interval(1, m_n_triples);
     }
 
     bwt_interval down_O_P(bwt_interval& o_int, uint64_t p) {
-        auto I = m_bwt_p.backward_step(o_int.left(), o_int.right(), p);
+        auto I = o_int.backward_step(p, m_bwt_p);
         uint64_t c = m_bwt_s.get_C(p);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -409,12 +425,25 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
         return m_bwt_s.values_in_range(I.left(), I.right());
     }
 
+    template <class Callback>
+    bool for_each_S_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_s.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_s.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            const auto values = m_bwt_s.values_in_range(I.left(), I.right());
+            for (const auto v : values) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
+    }
+
     bwt_interval open_SOP() {
         return bwt_interval(1, m_n_triples);
     }
 
     bwt_interval down_S_O(bwt_interval& s_int, uint64_t o) {
-        std::pair<uint64_t, uint64_t> I = m_bwt_o.backward_step(s_int.left(), s_int.right(), o);
+        std::pair<uint64_t, uint64_t> I = s_int.backward_step(o, m_bwt_o);
         uint64_t c = m_bwt_p.get_C(o);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -451,6 +480,19 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
         return m_bwt_p.values_in_range(I.left(), I.right());
     }
 
+    template <class Callback>
+    bool for_each_P_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_p.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_p.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            const auto values = m_bwt_p.values_in_range(I.left(), I.right());
+            for (const auto v : values) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
+    }
+
     bwt_interval open_SPO() {
         return bwt_interval(1, m_n_triples);
     }
@@ -478,8 +520,11 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
             const auto interval = init_SP(s_value, p_value);
             return bwt_interval(interval.first, interval.second);
         }
-        uint64_t nE = m_bwt_s.rank(b + 1, s_value) - m_bwt_s.rank(b, s_value);
         uint64_t start = q.second;
+        if (start + 1 == s_int.size()) {
+            return bwt_interval(s_int.right(), s_int.right());
+        }
+        uint64_t nE = m_bwt_s.backward_search_1_count(b, s_value);
 
         return bwt_interval(s_int.left() + start, s_int.left() + start + nE - 1);
     }
@@ -533,8 +578,11 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
             const auto interval = init_PO(p_value, o_value);
             return bwt_interval(interval.first, interval.second);
         }
-        uint64_t nE = m_bwt_p.rank(b + 1, p_value) - m_bwt_p.rank(b, p_value);
         uint64_t start = q.second;
+        if (start + 1 == p_int.size()) {
+            return bwt_interval(p_int.right(), p_int.right());
+        }
+        uint64_t nE = m_bwt_p.backward_search_1_count(b, p_value);
 
         return bwt_interval(p_int.left() + start, p_int.left() + start + nE - 1);
     }
@@ -592,8 +640,11 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
             const auto interval = init_SO(s_value, o_value);
             return bwt_interval(interval.first, interval.second);
         }
-        uint64_t nE = m_bwt_o.rank(b + 1, o_value) - m_bwt_o.rank(b, o_value);
         uint64_t start = q.second;
+        if (start + 1 == o_int.size()) {
+            return bwt_interval(o_int.right(), o_int.right());
+        }
+        uint64_t nE = m_bwt_o.backward_search_1_count(b, o_value);
 
         return bwt_interval(o_int.left() + start, o_int.left() + start + nE - 1);
     }
@@ -623,66 +674,13 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
     template <class BWT>
     void approx_intersect_bwd(const size_type k, const bwt_interval& I, const BWT& bwt_tgt,
                               std::vector<size_type>& res) {
-        typedef typename BWT::wm_type::node_type node_type;
-        struct nr_type {
-            node_type node;
-            sdsl::range_type range;
-        };
-
-        nr_type v;
-        sdsl::range_type left_range, right_range;
-        size_type rnk = 0, i = 0;
-
-        const auto& wm = bwt_tgt.get_wm();
-        assert(k <= wm.max_level && "intersection depth exceeds wavelet-matrix depth");
-        std::queue<nr_type> nodes;
-        nodes.emplace(nr_type{wm.root(), {I.left(), I.right()}});
-        while (!nodes.empty()) {
-            v = nodes.front();
-            nodes.pop();
-            if (v.node.level < k) {
-                auto children = wm.my_expand(v.node, v.range, left_range, right_range, rnk);
-                nodes.emplace(nr_type{children[0], left_range});
-                nodes.emplace(nr_type{children[1], right_range});
-            } else {
-                res[i++] = sdsl::size(v.range);
-            }
-        }
+        cgd::ring::detail::approx_intersect_bwd(k, I, bwt_tgt, res);
     }
 
     template <class BWT_SRC, class BWT_TGT>
     inline void approx_intersect_fwd(const size_type k, const value_type src_value, const BWT_SRC& bwt_src,
                                      const BWT_TGT& bwt_tgt, std::vector<size_type>& res) {
-        typedef typename BWT_TGT::wm_type::node_type node_type;
-        node_type v;
-        size_type rnk, p_rnk = 0, i = 0;
-
-        const auto& wm = bwt_tgt.get_wm();
-        assert(k <= wm.max_level && "intersection depth exceeds wavelet-matrix depth");
-        // Get the size of each wavelet-matrix partition.
-        std::queue<node_type> nodes;
-        nodes.emplace(wm.root());
-        while (!nodes.empty()) {
-            v = nodes.front();
-            nodes.pop();
-            if (v.level < k) {
-                auto children = wm.expand(v);
-                nodes.emplace(children[0]);
-                nodes.emplace(children[1]);
-            } else {
-                res[i++] = v.size;
-            }
-        }
-
-        // Map each partition to the source range.
-        size_type r, l = 0;
-        for (i = 0; i < res.size(); ++i) {
-            r = res[i] + l;
-            rnk = bwt_src.ranky(r, src_value);
-            res[i] = rnk - p_rnk;
-            p_rnk = rnk;
-            l = r;
-        }
+        cgd::ring::detail::approx_intersect_fwd(k, src_value, bwt_src, bwt_tgt, res);
     }
 
     inline std::vector<size_type> ai_bwd_S(const size_type k, const bwt_interval& I) {
@@ -724,6 +722,8 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
 
 using compressed_index = index<bwt_rrr, bwt_rrr>;
 using plain_index = index<bwt_plain, bwt_plain>;
+using byte_index = index<byte_bwt<>, byte_bwt<>>;
+using hybrid_index = index<hybrid_bwt<>, hybrid_bwt<>>;
 
 } // namespace ring
 

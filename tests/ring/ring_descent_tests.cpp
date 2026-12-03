@@ -67,6 +67,12 @@ template <class Index> void require_subject_predicate_descent() {
 
             auto direct_source = index.down_S(subject);
             REQUIRE(objects_in_interval(index, index.down_S_P(direct_source, subject, predicate)) == expected);
+
+            auto cached_source = index.down_S(subject);
+            auto found_p = index.next_P_in_S(cached_source, subject, predicate);
+            if (found_p == predicate) {
+                REQUIRE(objects_in_interval(index, index.down_S_P(cached_source, subject, predicate)) == expected);
+            }
         }
     }
 }
@@ -89,6 +95,12 @@ template <class Index> void require_predicate_object_descent() {
 
             auto direct_source = index.down_P(predicate);
             REQUIRE(subjects_in_interval(index, index.down_P_O(direct_source, predicate, object)) == expected);
+
+            auto cached_source = index.down_P(predicate);
+            auto found_o = index.next_O_in_P(cached_source, predicate, object);
+            if (found_o == object) {
+                REQUIRE(subjects_in_interval(index, index.down_P_O(cached_source, predicate, object)) == expected);
+            }
         }
     }
 }
@@ -111,6 +123,12 @@ template <class Index> void require_object_subject_descent() {
 
             auto direct_source = index.down_O(object);
             REQUIRE(predicates_in_interval(index, index.down_O_S(direct_source, object, subject)) == expected);
+
+            auto cached_source = index.down_O(object);
+            auto found_s = index.next_S_in_O(cached_source, object, subject);
+            if (found_s == subject) {
+                REQUIRE(predicates_in_interval(index, index.down_O_S(cached_source, object, subject)) == expected);
+            }
         }
     }
 }
@@ -127,6 +145,12 @@ TEST_CASE("Ring direct subject-predicate descent returns matching objects", "[ri
     SECTION("select-backed Ring") {
         require_subject_predicate_descent<cgd::ring::plain_index>();
     }
+    SECTION("byte Ring") {
+        require_subject_predicate_descent<cgd::ring::byte_index>();
+    }
+    SECTION("hybrid Ring") {
+        require_subject_predicate_descent<cgd::ring::hybrid_index>();
+    }
 }
 
 TEST_CASE("Ring direct predicate-object descent returns matching subjects", "[ring][index]") {
@@ -139,6 +163,12 @@ TEST_CASE("Ring direct predicate-object descent returns matching subjects", "[ri
     SECTION("select-backed Ring") {
         require_predicate_object_descent<cgd::ring::plain_index>();
     }
+    SECTION("byte Ring") {
+        require_predicate_object_descent<cgd::ring::byte_index>();
+    }
+    SECTION("hybrid Ring") {
+        require_predicate_object_descent<cgd::ring::hybrid_index>();
+    }
 }
 
 TEST_CASE("Ring direct object-subject descent returns matching predicates", "[ring][index]") {
@@ -150,5 +180,11 @@ TEST_CASE("Ring direct object-subject descent returns matching predicates", "[ri
     }
     SECTION("select-backed Ring") {
         require_object_subject_descent<cgd::ring::plain_index>();
+    }
+    SECTION("byte Ring") {
+        require_object_subject_descent<cgd::ring::byte_index>();
+    }
+    SECTION("hybrid Ring") {
+        require_object_subject_descent<cgd::ring::hybrid_index>();
     }
 }

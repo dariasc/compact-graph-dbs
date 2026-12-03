@@ -32,7 +32,10 @@
 #include <vector>
 
 #include <cgd/ring/storage/bwt.hpp>
+#include <cgd/ring/storage/byte_bwt.hpp>
+#include <cgd/ring/storage/hybrid_bwt.hpp>
 #include <cgd/ring/storage/interval.hpp>
+#include <cgd/ring/query/approx_intersect.hpp>
 #include <cgd/rdf/types.hpp>
 
 namespace cgd::ring {
@@ -373,7 +376,7 @@ template <class bwt_t = bwt<>> class unidirectional_index {
     }
 
     bwt_interval down_P_S(bwt_interval& p_int, uint64_t s) {
-        auto I = m_bwt_s_spo.backward_step(p_int.left(), p_int.right(), s);
+        auto I = p_int.backward_step(s, m_bwt_s_spo);
         uint64_t c = m_bwt_o_spo.get_C(s);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -419,7 +422,7 @@ template <class bwt_t = bwt<>> class unidirectional_index {
     }
 
     bwt_interval down_O_P(bwt_interval& o_int, uint64_t p) {
-        auto I = m_bwt_p_spo.backward_step(o_int.left(), o_int.right(), p);
+        auto I = o_int.backward_step(p, m_bwt_p_spo);
         uint64_t c = m_bwt_s_spo.get_C(p);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -465,7 +468,7 @@ template <class bwt_t = bwt<>> class unidirectional_index {
     }
 
     bwt_interval down_S_O(bwt_interval& s_int, uint64_t o) {
-        std::pair<uint64_t, uint64_t> I = m_bwt_o_spo.backward_step(s_int.left(), s_int.right(), o);
+        std::pair<uint64_t, uint64_t> I = s_int.backward_step(o, m_bwt_o_spo);
         uint64_t c = m_bwt_p_spo.get_C(o);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -527,7 +530,7 @@ template <class bwt_t = bwt<>> class unidirectional_index {
     }
 
     bwt_interval down_S_P(bwt_interval& s_int, uint64_t p) {
-        auto I = m_bwt_p_ops.backward_step(s_int.left(), s_int.right(), p);
+        auto I = s_int.backward_step(p, m_bwt_p_ops);
         uint64_t c = m_bwt_o_ops.get_C(p);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -576,7 +579,7 @@ template <class bwt_t = bwt<>> class unidirectional_index {
     }
 
     bwt_interval down_P_O(bwt_interval& p_int, uint64_t o) {
-        auto I = m_bwt_o_ops.backward_step(p_int.left(), p_int.right(), o);
+        auto I = p_int.backward_step(o, m_bwt_o_ops);
         uint64_t c = m_bwt_s_ops.get_C(o);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -625,7 +628,7 @@ template <class bwt_t = bwt<>> class unidirectional_index {
     }
 
     bwt_interval down_O_S(bwt_interval& o_int, uint64_t s) {
-        std::pair<uint64_t, uint64_t> I = m_bwt_s_ops.backward_step(o_int.left(), o_int.right(), s);
+        std::pair<uint64_t, uint64_t> I = o_int.backward_step(s, m_bwt_s_ops);
         uint64_t c = m_bwt_p_ops.get_C(s);
         return bwt_interval(I.first + c, I.second + c);
     }
@@ -657,31 +660,7 @@ template <class bwt_t = bwt<>> class unidirectional_index {
     template <class BWT>
     void approx_intersect_bwd(const size_type k, const bwt_interval& I, const BWT& bwt_tgt,
                               std::vector<size_type>& res) {
-        typedef typename BWT::wm_type::node_type node_type;
-        struct nr_type {
-            node_type node;
-            sdsl::range_type range;
-        };
-
-        nr_type v;
-        sdsl::range_type left_range, right_range;
-        size_type rnk = 0, i = 0;
-
-        const auto& wm = bwt_tgt.get_wm();
-        assert(k <= wm.max_level && "intersection depth exceeds wavelet-matrix depth");
-        std::queue<nr_type> nodes;
-        nodes.emplace(nr_type{wm.root(), {I.left(), I.right()}});
-        while (!nodes.empty()) {
-            v = nodes.front();
-            nodes.pop();
-            if (v.node.level < k) {
-                auto children = wm.my_expand(v.node, v.range, left_range, right_range, rnk);
-                nodes.emplace(nr_type{children[0], left_range});
-                nodes.emplace(nr_type{children[1], right_range});
-            } else {
-                res[i++] = sdsl::size(v.range);
-            }
-        }
+        cgd::ring::detail::approx_intersect_bwd(k, I, bwt_tgt, res);
     }
 
     inline std::vector<size_type> ai_bwd_S(const size_type k, const bwt_interval& I) {
@@ -722,6 +701,8 @@ template <class bwt_t = bwt<>> class unidirectional_index {
 };
 
 using compressed_unidirectional_index = unidirectional_index<bwt_rrr>;
+using byte_unidirectional_index = unidirectional_index<byte_bwt<>>;
+using hybrid_unidirectional_index = unidirectional_index<hybrid_bwt<>>;
 
 } // namespace ring
 

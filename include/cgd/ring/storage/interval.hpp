@@ -29,17 +29,60 @@ class bwt_interval {
     uint64_t cur_val = uint64_t(-1);
     uint64_t cur_rank = uint64_t(-1);
 
+    struct leap_cache {
+        uint64_t cached_ans = 0;
+        uint64_t l_stack[12];
+        uint64_t r_stack[12];
+
+        leap_cache() noexcept = default;
+        leap_cache(const leap_cache& o) noexcept : cached_ans(o.cached_ans) {
+            if (cached_ans != 0) {
+                for (int i = 0; i < 12; ++i) {
+                    l_stack[i] = o.l_stack[i];
+                    r_stack[i] = o.r_stack[i];
+                }
+            }
+        }
+        leap_cache& operator=(const leap_cache& o) noexcept {
+            cached_ans = o.cached_ans;
+            if (cached_ans != 0) {
+                for (int i = 0; i < 12; ++i) {
+                    l_stack[i] = o.l_stack[i];
+                    r_stack[i] = o.r_stack[i];
+                }
+            }
+            return *this;
+        }
+    };
+    leap_cache cache;
+
   public:
     bwt_interval() = default;
 
     bwt_interval(uint64_t l, uint64_t r) : l(l), r(r) {}
 
     template <class Bwt> uint64_t begin(Bwt& B) {
-        return B.min_in_range(l, r);
+        if constexpr (requires { B.min_in_range(l, r, cache); }) {
+            return B.min_in_range(l, r, cache);
+        } else {
+            return B.min_in_range(l, r);
+        }
     }
 
     template <class Bwt> uint64_t next_value(uint64_t val, Bwt& B) {
-        return B.range_next_value(val, l, r);
+        if constexpr (requires { B.range_next_value(val, l, r, cache); }) {
+            return B.range_next_value(val, l, r, cache);
+        } else {
+            return B.range_next_value(val, l, r);
+        }
+    }
+
+    template <class Bwt> std::pair<uint64_t, uint64_t> backward_step(uint64_t val, const Bwt& B) const {
+        if constexpr (requires { B.backward_step(l, r, val, cache); }) {
+            return B.backward_step(l, r, val, cache);
+        } else {
+            return B.backward_step(l, r, val);
+        }
     }
 
     inline uint64_t end() {

@@ -399,6 +399,18 @@ template <class ring_t, class var_t, class cons_t> class iterator {
         return {};
     }
 
+    template <class Callback>
+    bool for_each_seek_all(var_type var, Callback&& cb) {
+        if (is_variable_subject(var)) {
+            return m_ptr_ring->for_each_S_in_range(m_intervals[2], std::forward<Callback>(cb));
+        } else if (is_variable_predicate(var)) {
+            return m_ptr_ring->for_each_P_in_range(m_intervals[2], std::forward<Callback>(cb));
+        } else if (is_variable_object(var)) {
+            return m_ptr_ring->for_each_O_in_range(m_intervals[2], std::forward<Callback>(cb));
+        }
+        return true;
+    }
+
     value_type seek_last(var_type var) {
         sdsl::range_type range = {m_intervals[2].left(), m_intervals[2].right()};
         if (is_variable_predicate(var)) {
