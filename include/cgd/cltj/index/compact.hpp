@@ -2,7 +2,6 @@
 #define CGD_CLTJ_INDEX_COMPACT_HPP
 
 #include <cgd/cltj/trie/compact.hpp>
-#include <cgd/cltj/trie/compact_stats.hpp>
 #include <cgd/cltj/detail/index_builder.hpp>
 #include <cgd/cltj/trie/uncompressed.hpp>
 #include <cgd/cltj/config.hpp>
@@ -213,7 +212,6 @@ template <class Trie> class cltj_index_spo_lite {
 
 using index = cltj_index_spo_lite<compact_trie>;
 using uncompressed_index = cltj_index_spo_lite<uncompact_trie>;
-using statistics_index = cltj_index_spo_lite<compact_trie_stats>;
 
 } // namespace cltj
 

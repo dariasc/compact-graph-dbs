@@ -31,7 +31,6 @@
 #include <cgd/ltj/join.hpp>
 #include <cgd/ltj/results/results.hpp>
 #include <cgd/ltj/triple_pattern.hpp>
-#include <cgd/rdf/dictionary/map.hpp>
 #include <cgd/rdf/parse.hpp>
 
 namespace cgd::ltj {
@@ -102,18 +101,6 @@ template <class iterator_t, class veo_t> class algorithm {
         return (triple.s_is_variable() && triple.p_is_variable() && triple.term_s.value == triple.term_p.value) ||
                (triple.s_is_variable() && triple.o_is_variable() && triple.term_s.value == triple.term_o.value) ||
                (triple.p_is_variable() && triple.o_is_variable() && triple.term_p.value == triple.term_o.value);
-    }
-
-    void from_id_to_str(tuple_type& tuple, tuple_str_type& strings, const std::vector<bool>& in_predicate,
-                        cgd::rdf::dictionary::basic_map& node_dictionary,
-                        cgd::rdf::dictionary::basic_map& predicate_dictionary) {
-        for (const auto& binding : tuple) {
-            if (in_predicate[binding.first]) {
-                strings[binding.first] = predicate_dictionary.extract(binding.second);
-            } else {
-                strings[binding.first] = node_dictionary.extract(binding.second);
-            }
-        }
     }
 
     join_kernel_type make_join_kernel() {
@@ -187,22 +174,6 @@ template <class iterator_t, class veo_t> class algorithm {
     void join_v2(results_type& results, size_type limit_results = 0, size_type timeout_seconds = 0) {
         auto kernel = make_join_kernel();
         kernel.join_sorted(results, limit_results, timeout_seconds);
-    }
-
-    template <class results_type>
-    void join_str(results_type& results, const std::vector<bool>& in_predicate,
-                  cgd::rdf::dictionary::basic_map& node_dictionary,
-                  cgd::rdf::dictionary::basic_map& predicate_dictionary, size_type limit_results = 0,
-                  size_type timeout_seconds = 0) {
-        tuple_str_type strings(m_veo.size());
-        auto kernel = make_join_kernel();
-        kernel.join_with(
-            results,
-            [&](results_type& output, tuple_type& tuple) {
-                from_id_to_str(tuple, strings, in_predicate, node_dictionary, predicate_dictionary);
-                output.add(strings);
-            },
-            limit_results, timeout_seconds);
     }
 
     void print_veo(std::unordered_map<uint8_t, std::string>& variable_names) {
