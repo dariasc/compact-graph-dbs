@@ -27,7 +27,6 @@
 namespace ltj {
 
 template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_metatrie {
-
   public:
     typedef cons_t value_type;
     typedef var_t var_type;
@@ -168,15 +167,15 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
   public:
     const size_type& nfixed = m_nfixed;
 
-    inline bool is_variable_subject(var_type var) {
+    inline bool is_variable_subject(var_type var) const {
         return m_ptr_triple_pattern->term_s.is_variable && var == m_ptr_triple_pattern->term_s.value;
     }
 
-    inline bool is_variable_predicate(var_type var) {
+    inline bool is_variable_predicate(var_type var) const {
         return m_ptr_triple_pattern->term_p.is_variable && var == m_ptr_triple_pattern->term_p.value;
     }
 
-    inline bool is_variable_object(var_type var) {
+    inline bool is_variable_object(var_type var) const {
         return m_ptr_triple_pattern->term_o.is_variable && var == m_ptr_triple_pattern->term_o.value;
     }
 
@@ -190,6 +189,11 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
     ltj_iterator_metatrie(const triple_pattern* triple, index_scheme_type* index) {
         m_ptr_triple_pattern = triple;
         m_ptr_index = index;
+
+        if (m_ptr_index->empty()) {
+            m_is_empty = true;
+            return;
+        }
 
         m_status[0].it[0] = 0;
         m_status[0].it[1] = 0;
@@ -297,7 +301,6 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_me
     };
 
     bool exists(rdf::state_type state, size_type c) {
-
         choose_trie(state);
         if (m_nfixed == 0) { // we don't use tries, just the bitvectors
             switch (state) {
@@ -537,6 +540,7 @@ template <class index_scheme_t, class var_t, class cons_t>
 uint64_t ltj_iterator_metatrie<index_scheme_t, var_t, cons_t>::parent() const {
     return m_status[m_nfixed].it[m_status_i];
 }
+
 } // namespace ltj
 
 #endif // LTJ_ITERATOR_METATRIE_HPP

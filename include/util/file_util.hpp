@@ -193,6 +193,7 @@ bool get_file_content(const std::string& filename, std::vector<std::string>& vec
     in.close();
     return true;
 }
+
 } // namespace file
 } // namespace util
 

@@ -8,7 +8,6 @@
 namespace util {
 
 template <class Cons> class results_printer {
-
   public:
     typedef uint64_t size_type;
 
@@ -52,6 +51,7 @@ template <class Cons> class results_printer {
         std::swap(m_cnt, o.m_cnt);
     }
 };
+
 } // namespace util
 
 #endif // CLTJ_RESULTS_PRINTER_HPP

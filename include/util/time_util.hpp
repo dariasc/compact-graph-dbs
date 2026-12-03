@@ -47,7 +47,6 @@ template <uint64_t ratio = 1> static double duration_cast(uint64_t value) {
 }
 
 class user {
-
   public:
     static uint64_t now() {
         struct rusage r_usage;
@@ -57,7 +56,6 @@ class user {
 };
 
 class system {
-
   public:
     static uint64_t now() {
         struct rusage r_usage;
@@ -67,7 +65,6 @@ class system {
 };
 
 class usage {
-
   public:
     typedef struct {
         uint64_t user;
@@ -85,6 +82,7 @@ class usage {
         return res;
     }
 };
+
 }; // namespace time
 } // namespace util
 

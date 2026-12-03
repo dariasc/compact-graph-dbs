@@ -17,7 +17,14 @@
 #include <index/cltj_index_metatrie_dyn.hpp>
 #include <index/cltj_index_spo_dyn.hpp>
 #include <index/cltj_index_spo_lite.hpp>
+#include <index/ring/ring.hpp>
+#include <index/ring/uring.hpp>
 #include <query/ltj_algorithm.hpp>
+#include <query/ring/ltj_iterator.hpp>
+#include <query/ring/ltj_iterator_unidirectional.hpp>
+#include <query/ring/veo_adaptive_intersection.hpp>
+#include <query/ring/veo_simple_intersection.hpp>
+#include <query/ring/veo_traits.hpp>
 #include <rdf/types.hpp>
 #include <results/results_collector.hpp>
 #include <triple_pattern.hpp>
@@ -40,6 +47,14 @@ inline bool is_adaptive_veo(const std::string& veo) {
 
 inline bool validate_veo(const std::string& veo) {
     if (veo == "adaptive" || veo == "simple") {
+        return true;
+    }
+    std::cout << "VEO: " << veo << " is not supported." << std::endl;
+    return false;
+}
+
+inline bool validate_query_veo(const std::string& veo) {
+    if (veo == "adaptive" || veo == "simple" || veo == "adaptive-intersection" || veo == "simple-intersection") {
         return true;
     }
     std::cout << "VEO: " << veo << " is not supported." << std::endl;
@@ -102,6 +117,21 @@ inline int dispatch_build_id(const std::string& dataset, const std::string& inde
     if (index_kind == "xcltj-dyn") {
         return build_id_index<cltj::compact_ltj_metatrie_dyn>(dataset, ".xcltj-dyn");
     }
+    if (index_kind == "ring") {
+        return build_id_index<ring::ring<>>(dataset, ".ring");
+    }
+    if (index_kind == "c-ring") {
+        return build_id_index<ring::c_ring>(dataset, ".c-ring");
+    }
+    if (index_kind == "ring-sel") {
+        return build_id_index<ring::ring_sel>(dataset, ".ring-sel");
+    }
+    if (index_kind == "uring") {
+        return build_id_index<ring::uring<>>(dataset, ".uring");
+    }
+    if (index_kind == "c-uring") {
+        return build_id_index<ring::c_uring>(dataset, ".c-uring");
+    }
     std::cout << "Index kind: " << index_kind << " is not supported." << std::endl;
     return 1;
 }
@@ -160,6 +190,22 @@ void dispatch_id_query_veo(const std::string& file, const std::vector<std::strin
     }
 }
 
+template <class index_type, template <class, class, class> class iterator_template, class size_trait_type,
+          class intersection_trait_type>
+void dispatch_ring_query_veo(const std::string& file, const std::vector<std::string>& query_strings, uint64_t limit,
+                             uint64_t timeout, const std::string& veo) {
+    if (veo == "adaptive-intersection") {
+        query_id_with_veo<index_type, iterator_template, intersection_trait_type, ring::veo::veo_adaptive_intersection>(
+            file, query_strings, limit, timeout, false);
+    } else if (veo == "simple-intersection") {
+        query_id_with_veo<index_type, iterator_template, intersection_trait_type, ring::veo::veo_simple_intersection>(
+            file, query_strings, limit, timeout, false);
+    } else {
+        dispatch_id_query_veo<index_type, iterator_template, size_trait_type>(file, query_strings, limit, timeout,
+                                                                              false, veo);
+    }
+}
+
 template <class index_type, template <class, class, class> class iterator_template>
 void dispatch_id_query_trait(const std::string& file, const std::vector<std::string>& query_strings, uint64_t limit,
                              uint64_t timeout, bool use_join_v2, const std::string& type, const std::string& veo) {
@@ -175,7 +221,7 @@ void dispatch_id_query_trait(const std::string& file, const std::vector<std::str
 inline int dispatch_id_query(const std::string& file, const std::string& queries, uint64_t limit,
                              const std::string& index_kind, const std::string& type, uint64_t timeout,
                              const std::string& veo) {
-    if (!validate_query_type(type) || !validate_veo(veo)) {
+    if (!validate_query_type(type) || !validate_query_veo(veo)) {
         return 1;
     }
 
@@ -185,14 +231,40 @@ inline int dispatch_id_query(const std::string& file, const std::string& queries
     }
 
     if (index_kind == "cltj") {
+        if (!validate_veo(veo)) {
+            return 1;
+        }
         dispatch_id_query_trait<cltj::compact_ltj, ltj::ltj_iterator_lite>(file, query_strings, limit, timeout, true,
                                                                            type, veo);
     } else if (index_kind == "xcltj") {
+        if (!validate_veo(veo)) {
+            return 1;
+        }
         dispatch_id_query_trait<cltj::compact_ltj_metatrie, ltj::ltj_iterator_metatrie>(file, query_strings, limit,
                                                                                         timeout, false, type, veo);
     } else if (index_kind == "uncltj") {
+        if (!validate_veo(veo)) {
+            return 1;
+        }
         dispatch_id_query_trait<cltj::uncompact_ltj, ltj::ltj_iterator_lite>(file, query_strings, limit, timeout, false,
                                                                              type, veo);
+    } else if (index_kind == "ring") {
+        dispatch_ring_query_veo<ring::ring<>, ring::ltj_iterator, ring::util::trait_size,
+                                ring::util::trait_intersect<3>>(file, query_strings, limit, timeout, veo);
+    } else if (index_kind == "c-ring") {
+        dispatch_ring_query_veo<ring::c_ring, ring::ltj_iterator, ring::util::trait_size,
+                                ring::util::trait_intersect<3>>(file, query_strings, limit, timeout, veo);
+    } else if (index_kind == "ring-sel") {
+        dispatch_ring_query_veo<ring::ring_sel, ring::ltj_iterator, ring::util::trait_size,
+                                ring::util::trait_intersect<3>>(file, query_strings, limit, timeout, veo);
+    } else if (index_kind == "uring") {
+        dispatch_ring_query_veo<ring::uring<>, ring::ltj_iterator_unidirectional, ring::util::trait_size,
+                                ring::util::trait_intersect_unidirectional<3>>(file, query_strings, limit, timeout,
+                                                                               veo);
+    } else if (index_kind == "c-uring") {
+        dispatch_ring_query_veo<ring::c_uring, ring::ltj_iterator_unidirectional, ring::util::trait_size,
+                                ring::util::trait_intersect_unidirectional<3>>(file, query_strings, limit, timeout,
+                                                                               veo);
     } else {
         std::cout << "Index kind: " << index_kind << " is not supported." << std::endl;
         return 1;

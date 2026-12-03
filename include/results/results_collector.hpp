@@ -7,7 +7,6 @@
 namespace util {
 
 template <class Type> class results_collector {
-
   public:
     typedef Type value_type;
     typedef uint64_t size_type;
@@ -42,6 +41,7 @@ template <class Type> class results_collector {
         std::swap(m_cnt, o.m_cnt);
     }
 };
+
 } // namespace util
 
 #endif // CLTJ_RESULTS_COLLECTOR_HPP

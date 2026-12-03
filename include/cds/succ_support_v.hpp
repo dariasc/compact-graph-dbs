@@ -1,4 +1,4 @@
-/***
+/*
 BSD 2-Clause License
 
 Copyright (c) 2018, Adrián
@@ -24,7 +24,7 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-**/
+*/
 
 #ifndef CDS_SUCC_SUPPORT_V_HPP
 #define CDS_SUCC_SUPPORT_V_HPP
@@ -32,9 +32,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cstdint>
 #include <util/math_util.hpp>
 #include <sdsl/vectors.hpp>
-
-#define W 64
-#define W2 4096
 
 namespace cds {
 
@@ -48,9 +45,12 @@ template <uint8_t t_b = 1> class succ_support_v {
     enum { bit_pat = t_b };
 
   private:
+    static constexpr size_type bits_per_word = 64;
+    static constexpr size_type bits_per_super_block = 4096;
+
     const sdsl::bit_vector* m_v = nullptr; // pointer to the supported bit_vector
-    sdsl::int_vector<64> m_super_blocks; // super blocks
-    sdsl::int_vector<16> m_basic_blocks; // basic blocks
+    sdsl::int_vector<64> m_super_blocks;   // super blocks
+    sdsl::int_vector<16> m_basic_blocks;   // basic blocks
 
   public:
     succ_support_v() = default;
@@ -62,8 +62,8 @@ template <uint8_t t_b = 1> class succ_support_v {
             m_super_blocks = sdsl::int_vector<64>(1, 0);
             return;
         }
-        size_type super_block_size = ::util::math::ceil_div(v->capacity(), W2);
-        size_type basic_block_size = ::util::math::ceil_div(v->capacity(), W);
+        size_type super_block_size = ::util::math::ceil_div(v->capacity(), bits_per_super_block);
+        size_type basic_block_size = ::util::math::ceil_div(v->capacity(), bits_per_word);
         m_super_blocks.resize(super_block_size);
         m_basic_blocks.resize(basic_block_size);
         size_type i;
@@ -74,13 +74,13 @@ template <uint8_t t_b = 1> class succ_support_v {
         for (i = basic_block_size - 1; i > 0; i--) {
             uint64_t d = (t_b) ? sdsl::bits::rev(data[i]) : sdsl::bits::rev(~data[i]);
             if (d) {
-                succ = i * W + (W - 1) - sdsl::bits::hi(d);
+                succ = i * bits_per_word + (bits_per_word - 1) - sdsl::bits::hi(d);
             }
-            size_type bb_value = (size_type)std::min(succ - (i * W - 1), (size_type)W2);
+            size_type bb_value = (size_type)std::min(succ - (i * bits_per_word - 1), bits_per_super_block);
 
             m_basic_blocks[i - 1] = bb_value;
-            if (i % W == 0 && (i / W) > 0) {
-                m_super_blocks[(i / W) - 1] = succ;
+            if (i % bits_per_word == 0 && (i / bits_per_word) > 0) {
+                m_super_blocks[(i / bits_per_word) - 1] = succ;
             }
         }
     }
@@ -135,13 +135,13 @@ template <uint8_t t_b> inline uint64_t succ_support_v<t_b>::succ(const size_type
         return m_v->size();
     const uint64_t* data = m_v->data();
     uint64_t b_block_idx = (idx >> 6);
-    uint64_t b_clear = clear_rev(data[b_block_idx], (idx & (W - 1)));
+    uint64_t b_clear = clear_rev(data[b_block_idx], (idx & (bits_per_word - 1)));
     if (b_clear) {
         return (b_block_idx << 6) + sdsl::bits::lo(b_clear);
     } else if (b_block_idx == m_basic_blocks.size() - 1) {
         return m_v->size();
-    } else if (m_basic_blocks[b_block_idx] < W2) {
-        return (b_block_idx + 1) * W - 1 + m_basic_blocks[b_block_idx];
+    } else if (m_basic_blocks[b_block_idx] < bits_per_super_block) {
+        return (b_block_idx + 1) * bits_per_word - 1 + m_basic_blocks[b_block_idx];
     } else {
         return m_super_blocks[(idx >> 12)];
     }
@@ -150,17 +150,18 @@ template <uint8_t t_b> inline uint64_t succ_support_v<t_b>::succ(const size_type
 template <> inline uint64_t succ_support_v<0>::succ(const size_type idx) const {
     const uint64_t* data = m_v->data();
     uint64_t b_block_idx = (idx >> 6);
-    uint64_t b_clear = clear_rev(~data[b_block_idx], (idx & (W - 1)));
+    uint64_t b_clear = clear_rev(~data[b_block_idx], (idx & (bits_per_word - 1)));
     if (b_clear) {
         return (b_block_idx << 6) + sdsl::bits::lo(b_clear);
     } else if (b_block_idx == m_basic_blocks.size() - 1) {
         return m_v->size();
-    } else if (m_basic_blocks[b_block_idx] < W2) {
-        return (b_block_idx + 1) * W - 1 + m_basic_blocks[b_block_idx];
+    } else if (m_basic_blocks[b_block_idx] < bits_per_super_block) {
+        return (b_block_idx + 1) * bits_per_word - 1 + m_basic_blocks[b_block_idx];
     } else {
         return m_super_blocks[(idx >> 12)];
     }
 }
+
 } // namespace cds
 
 #endif // CDS_SUCC_SUPPORT_V_HPP

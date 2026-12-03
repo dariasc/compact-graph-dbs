@@ -99,6 +99,7 @@ struct triple_pattern {
         }
     }
 };
+
 } // namespace ltj
 
 #endif // TRIPLE_PATTERN_HPP

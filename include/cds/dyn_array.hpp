@@ -14,7 +14,6 @@
 namespace dyn_cds {
 
 class dyn_array {
-
   public:
     typedef uint64_t size_type;
     typedef uint64_t value_type;
@@ -121,6 +120,7 @@ class dyn_array {
         assign(data.data(), n, m_width);
     }
 };
+
 } // namespace dyn_cds
 
 #endif // DYN_ARRAY_HPP

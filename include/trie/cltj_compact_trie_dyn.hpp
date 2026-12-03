@@ -11,7 +11,6 @@
 namespace cltj {
 
 template <uint default_width = 32> class compact_trie_dyn {
-
   public:
     typedef uint64_t size_type;
     typedef uint32_t value_type;
@@ -188,6 +187,7 @@ template <uint default_width = 32> class compact_trie_dyn {
         m_seq.load(in);
     }
 };
+
 } // namespace cltj
 
 #endif // CLTJ_COMPACT_TRIE_DYN_HPP

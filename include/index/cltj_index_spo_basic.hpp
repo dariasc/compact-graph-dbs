@@ -8,7 +8,6 @@
 namespace cltj {
 
 template <class Trie> class cltj_index_spo_basic {
-
   public:
     typedef uint64_t size_type;
     typedef uint32_t value_type;

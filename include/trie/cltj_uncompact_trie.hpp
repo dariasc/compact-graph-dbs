@@ -9,7 +9,6 @@
 namespace cltj {
 
 class uncompact_trie {
-
   public:
     typedef uint64_t size_type;
     typedef uint32_t value_type;
@@ -130,6 +129,7 @@ class uncompact_trie {
         m_seq.load(in);
     }
 };
+
 } // namespace cltj
 
 #endif // CLTJ_UNCOMPACT_TRIE_HPP

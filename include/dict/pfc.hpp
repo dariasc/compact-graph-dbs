@@ -40,7 +40,6 @@ struct EmptyOrPFC {
 
 // Plain Front Coding (PFC) bucket.
 class PFC {
-
   public:
     PFC() : current_size(0), text_string("") {}
 
@@ -323,7 +322,7 @@ class PFC {
         }
 
         if (index >= text_string.size() && curr_id != id) {
-            throw std::invalid_argument(id + " not in PFC");
+            throw std::invalid_argument(std::to_string(id) + " not in PFC");
         }
 
         if (index >= text_string.size()) {
@@ -532,6 +531,7 @@ class PFC {
         return index;
     }
 };
+
 } // namespace dict
 
 #endif // PFC_HPP

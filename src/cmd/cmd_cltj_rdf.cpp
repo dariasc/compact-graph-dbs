@@ -123,7 +123,6 @@ template <class Index> void interactive(const std::string& index_name, uint64_t 
                             res.clear();
                         }
                     }
-
                 } else {
                     std::cout << "    ! Operation " << op << " is not supported." << std::endl;
                 }
