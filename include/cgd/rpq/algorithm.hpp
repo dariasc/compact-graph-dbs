@@ -7,7 +7,7 @@
 #include <cgd/rpq/detail/algorithm_common.hpp>
 #include <cgd/rpq/detail/algorithm_nodewise.hpp>
 #include <cgd/rpq/detail/algorithm_shortcuts.hpp>
-#include <cgd/rpq/detail/algorithm_wavelet.hpp>
+#include <cgd/rpq/session.hpp>
 #include <cgd/rpq/detail/algorithm_query.hpp>
 
 #endif // CGD_RPQ_ALGORITHM_HPP

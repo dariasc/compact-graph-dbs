@@ -2,13 +2,12 @@
 #define CGD_RPQ_DETAIL_ALGORITHM_NODEWISE_HPP
 
 #include <array>
-#include <deque>
 #include <limits>
 
-#include <absl/container/flat_hash_map.h>
-
-#include <cgd/rpq/detail/algorithm_common.hpp>
+#include <cgd/rpq/automaton.hpp>
+#include <cgd/rpq/backends/index.hpp>
 #include <cgd/rpq/backends/ring_wavelet.hpp>
+#include <cgd/rpq/detail/algorithm_state.hpp>
 
 namespace cgd::rpq {
 
@@ -17,12 +16,6 @@ namespace detail {
 struct active_predicate {
     uint64_t predicate = 0;
     uint64_t states = 0;
-};
-
-struct nodewise_workspace {
-    std::deque<product_state> frontier;
-    absl::flat_hash_map<uint64_t, uint64_t> seen;
-    bool target_found = false;
 };
 
 template <edge_direction Direction, class Index>
@@ -34,12 +27,14 @@ uint64_t nodewise_degree_up_to(Index& index, uint64_t node, uint64_t limit) {
     }
 }
 
-template <edge_direction Direction, class View, class Callback>
-bool for_each_nodewise_edge(View& view, uint64_t node, Callback&& callback) {
+template <edge_direction Direction, class View, class Transition, class Enqueue>
+bool for_each_matching_nodewise_edge(View& view, uint64_t node, Transition&& transition, Enqueue&& enqueue) {
     if constexpr (Direction == edge_direction::incoming) {
-        return view.for_each_incoming(node, std::forward<Callback>(callback));
+        return view.for_each_incoming_matching(node, std::forward<Transition>(transition),
+                                               std::forward<Enqueue>(enqueue));
     } else {
-        return view.for_each_outgoing(node, std::forward<Callback>(callback));
+        return view.for_each_outgoing_matching(node, std::forward<Transition>(transition),
+                                               std::forward<Enqueue>(enqueue));
     }
 }
 
@@ -72,37 +67,44 @@ uint64_t nodewise_transition(const automaton& machine, const product_state& curr
     }
 }
 
+template <traversal_direction Direction, predicate_direction PredicateDirection>
+active_predicates_entry nodewise_active_predicates(const automaton& machine, uint64_t states) {
+    if constexpr (Direction == traversal_direction::forward) {
+        if constexpr (PredicateDirection == predicate_direction::forward) {
+            return machine.active_predicates_forward(states);
+        } else {
+            return machine.active_predicates_forward_inverse(states);
+        }
+    } else {
+        if constexpr (PredicateDirection == predicate_direction::forward) {
+            return machine.active_predicates_backward(states);
+        } else {
+            return machine.active_predicates_backward_inverse(states);
+        }
+    }
+}
+
 template <traversal_direction Direction, predicate_direction PredicateDirection, class View, class Enqueue>
 bool scan_nodewise_edges(View& view, const automaton& machine, const product_state& current, Enqueue& enqueue) {
     constexpr bool backward = Direction == traversal_direction::backward;
     constexpr bool inverse = PredicateDirection == predicate_direction::inverse;
     constexpr auto direction = backward != inverse ? edge_direction::incoming : edge_direction::outgoing;
-    uint64_t previous_predicate = std::numeric_limits<uint64_t>::max();
-    uint64_t states = 0;
-    return for_each_nodewise_edge<direction>(view, current.node, [&](uint64_t predicate, uint64_t node) {
-        if (predicate != previous_predicate) {
-            previous_predicate = predicate;
-            states = nodewise_transition<Direction, PredicateDirection>(machine, current, predicate);
-        }
-        return enqueue(node, states);
-    });
+    return for_each_matching_nodewise_edge<direction>(
+        view, current.node,
+        [&](uint64_t predicate) -> uint64_t {
+            return nodewise_transition<Direction, PredicateDirection>(machine, current, predicate);
+        },
+        enqueue);
 }
 
 template <traversal_direction Direction, predicate_direction PredicateDirection, class Predicates>
 std::size_t collect_active_nodewise_predicates(const automaton& machine, const product_state& current,
                                                Predicates& predicates) {
-    constexpr bool inverse = PredicateDirection == predicate_direction::inverse;
-    std::size_t count = 0;
-    for (const auto& label : machine.labels()) {
-        if (label.inverse != inverse) {
-            continue;
-        }
-        const auto states = nodewise_transition<Direction, PredicateDirection>(machine, current, label.graph_predicate);
-        if (states != 0) {
-            predicates[count++] = active_predicate{label.graph_predicate, states};
-        }
+    const auto active = nodewise_active_predicates<Direction, PredicateDirection>(machine, current.automaton_states);
+    for (std::size_t i = 0; i < active.size(); ++i) {
+        predicates[i] = active[i];
     }
-    return count;
+    return active.size();
 }
 
 template <edge_direction Direction, class View, class Predicates, class Enqueue>
@@ -131,113 +133,46 @@ bool intersect_active_nodewise_predicates(View& view, uint64_t node, const Predi
     return for_each_matching_nodewise_neighbor<Direction>(view, node, predicates, count, visit_neighbor);
 }
 
-} // namespace detail
+template <traversal_direction Direction, predicate_direction PredicateDirection, class Index, class View, class Enqueue>
+bool expand_nodewise_direction(Index& index, View& view, const automaton& machine, const product_state& current,
+                               Enqueue& enqueue) {
+    constexpr bool backward = Direction == traversal_direction::backward;
+    constexpr bool inverse = PredicateDirection == predicate_direction::inverse;
+    constexpr auto edge_direction = backward != inverse ? edge_direction::incoming : edge_direction::outgoing;
 
-template <class Index>
-template <detail::traversal_direction Direction, detail::predicate_direction PredicateDirection, class Enqueue>
-bool algorithm<Index>::expand_nodewise_direction(const detail::product_state& current, Enqueue& enqueue) {
-    constexpr bool backward = Direction == detail::traversal_direction::backward;
-    constexpr bool inverse = PredicateDirection == detail::predicate_direction::inverse;
-    constexpr auto edge_direction =
-        backward != inverse ? detail::edge_direction::incoming : detail::edge_direction::outgoing;
-    std::array<detail::active_predicate, std::numeric_limits<uint64_t>::digits> active_predicates;
-    // automaton::labels() is sorted by graph predicate, which is the order
-    // required by the leapfrog cursor.
-    const auto active_count = detail::collect_active_nodewise_predicates<Direction, PredicateDirection>(
-        m_automaton, current, active_predicates);
+    const auto active = nodewise_active_predicates<Direction, PredicateDirection>(machine, current.automaton_states);
+    const auto active_count = active.size();
     if (active_count == 0) {
         return true;
     }
 
-    const auto edge_count =
-        detail::nodewise_degree_up_to<edge_direction>(*m_index, current.node, static_cast<uint64_t>(active_count) + 1);
-    if (edge_count == 0) {
-        return true;
-    }
-    if (active_count >= edge_count) {
-        return detail::scan_nodewise_edges<Direction, PredicateDirection>(m_view, m_automaton, current, enqueue);
+    if (active_count == 1) {
+        const auto& predicate = active.front();
+        return for_each_nodewise_neighbor<edge_direction>(view, current.node, predicate.predicate,
+                                                          [&](uint64_t neighbor) {
+                                                              return enqueue(neighbor, predicate.states);
+                                                          });
     }
 
-    if constexpr (detail::index_view<index_type>::use_predicate_intersection) {
-        return detail::intersect_active_nodewise_predicates<edge_direction>(m_view, current.node, active_predicates,
-                                                                            active_count, enqueue);
+    if constexpr (View::use_predicate_intersection) {
+        return intersect_active_nodewise_predicates<edge_direction>(view, current.node, active, active_count,
+                                                                    enqueue);
     } else {
-        return detail::probe_active_nodewise_predicates<edge_direction>(m_view, current.node, active_predicates,
-                                                                        active_count, enqueue);
+        const auto edge_count =
+            nodewise_degree_up_to<edge_direction>(index, current.node, static_cast<uint64_t>(active_count) + 1);
+        if (edge_count == 0) {
+            return true;
+        }
+        if (active_count >= edge_count) {
+            return scan_nodewise_edges<Direction, PredicateDirection>(view, machine, current, enqueue);
+        }
+        return probe_active_nodewise_predicates<edge_direction>(view, current.node, active, active_count,
+                                                                enqueue);
     }
 }
 
-template <class Index>
-template <detail::traversal_direction Direction, class Workspace>
-bool algorithm<Index>::enqueue_nodewise_state(uint64_t anchor, uint64_t node, uint64_t states,
-                                                  const term& target_constraint, const options& options,
-                                                  result& result, Workspace& workspace) {
-    if (states == 0) {
-        return true;
-    }
+} // namespace detail
 
-    auto entry = workspace.seen.emplace(node, 0).first;
-    const auto already_accepted = accepts<Direction>(entry->second);
-    states &= ~entry->second;
-    if (states == 0) {
-        return true;
-    }
-    entry->second |= states;
-    if (!already_accepted && accepts<Direction>(states)) {
-        if constexpr (Direction == detail::traversal_direction::forward) {
-            if (target_constraint.is_variable || target_constraint.value == node) {
-                if (!append_directional_result<Direction>(anchor, node, target_constraint, options, result)) {
-                    return false;
-                }
-                workspace.target_found = !target_constraint.is_variable;
-            }
-        } else if (!append_directional_result<Direction>(anchor, node, target_constraint, options, result)) {
-            return false;
-        }
-    }
-    if (workspace.target_found) {
-        return false;
-    }
-    workspace.frontier.push_back(detail::product_state{node, states});
-    return true;
-}
-
-template <class Index>
-template <detail::traversal_direction Direction>
-bool algorithm<Index>::evaluate_nodewise(uint64_t anchor, const term& target_constraint,
-                                             const options& options, clock_type::time_point start,
-                                             result& result) {
-    constexpr bool backward = Direction == detail::traversal_direction::backward;
-    detail::nodewise_workspace workspace;
-    const auto initial_states = backward ? m_automaton.final_states() : m_automaton.initial_states();
-    if (!enqueue_nodewise_state<Direction>(anchor, anchor, initial_states, target_constraint, options, result,
-                                           workspace)) {
-        return workspace.target_found;
-    }
-
-    while (!workspace.frontier.empty()) {
-        if (expired(start, options.timeout_seconds)) {
-            result.status = completion::timed_out;
-            return false;
-        }
-
-        const auto current = workspace.frontier.front();
-        workspace.frontier.pop_front();
-        auto enqueue_unseen_states = [&](uint64_t node, uint64_t states) {
-            return enqueue_nodewise_state<Direction>(anchor, node, states, target_constraint, options, result,
-                                                     workspace);
-        };
-
-        if (!expand_nodewise_direction<Direction, detail::predicate_direction::forward>(current,
-                                                                                        enqueue_unseen_states) ||
-            !expand_nodewise_direction<Direction, detail::predicate_direction::inverse>(current,
-                                                                                        enqueue_unseen_states)) {
-            return workspace.target_found;
-        }
-    }
-    return true;
-}
-
-} // namespace rpq
+} // namespace cgd::rpq
 
 #endif // CGD_RPQ_DETAIL_ALGORITHM_NODEWISE_HPP

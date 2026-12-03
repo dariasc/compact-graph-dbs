@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
 
 #include "parser.hpp"
 #include "regular.hpp"
@@ -239,7 +241,63 @@ class automaton::impl {
     std::vector<label_type> simple_expression_labels;
     std::string encoded_pattern;
 
-    impl(const std::string& expression, const predicate_map_type& predicates) {
+    struct predicate_rank_table {
+        std::vector<uint64_t> bits;
+        std::vector<uint16_t> prefix_rank;
+        std::vector<uint8_t> rank_to_automaton;
+        std::size_t max_predicate = 0;
+
+        void build(std::size_t max_p, const std::vector<std::pair<predicate_type, uint8_t>>& entries) {
+            max_predicate = max_p;
+            bits.clear();
+            prefix_rank.clear();
+            rank_to_automaton.clear();
+
+            if (entries.empty()) {
+                return;
+            }
+
+            const std::size_t words = (max_p + 64) / 64;
+            bits.assign(words, 0);
+            prefix_rank.assign(words, 0);
+
+            auto sorted = entries;
+            std::sort(sorted.begin(), sorted.end());
+
+            for (const auto& [p, auto_p] : sorted) {
+                if (p <= max_p) {
+                    bits[p >> 6] |= (1ULL << (p & 63));
+                    rank_to_automaton.push_back(auto_p);
+                }
+            }
+
+            uint16_t cum = 0;
+            for (std::size_t i = 0; i < words; ++i) {
+                prefix_rank[i] = cum;
+                cum += static_cast<uint16_t>(__builtin_popcountll(bits[i]));
+            }
+        }
+
+        inline uint8_t lookup(predicate_type p) const {
+            if (p > max_predicate || bits.empty()) {
+                return 0;
+            }
+            const uint64_t word = bits[p >> 6];
+            const uint64_t mask = 1ULL << (p & 63);
+            if ((word & mask) == 0) {
+                return 0;
+            }
+            const std::size_t rank =
+                static_cast<std::size_t>(prefix_rank[p >> 6]) +
+                static_cast<std::size_t>(__builtin_popcountll(word & (mask - 1)));
+            return rank < rank_to_automaton.size() ? rank_to_automaton[rank] : 0;
+        }
+    };
+
+    predicate_rank_table normal_predicates;
+    predicate_rank_table inverse_predicates;
+
+    impl(const std::string& expression, const predicate_map_type& predicates, std::size_t predicate_count = 0) {
         const auto normalized = normalize_inverse_syntax(expression);
         std::unordered_map<label_key, predicate_type, label_key_hash> assigned;
         predicate_type next_id = 1;
@@ -287,6 +345,34 @@ class automaton::impl {
             return left.graph_predicate < right.graph_predicate ||
                    (left.graph_predicate == right.graph_predicate && left.inverse < right.inverse);
         });
+
+        std::size_t max_pred = predicate_count > 0 ? predicate_count - 1 : 0;
+        for (const auto& [name, id] : predicates) {
+            if (id > max_pred) {
+                max_pred = id;
+            }
+        }
+        for (const auto& label : labels) {
+            if (label.graph_predicate > max_pred) {
+                max_pred = label.graph_predicate;
+            }
+        }
+
+        std::vector<std::pair<predicate_type, uint8_t>> normal_entries;
+        std::vector<std::pair<predicate_type, uint8_t>> inverse_entries;
+        for (const auto& label : labels) {
+            if (label.graph_predicate == 0) {
+                continue;
+            }
+            if (label.inverse) {
+                inverse_entries.emplace_back(label.graph_predicate, static_cast<uint8_t>(label.automaton_predicate));
+            } else {
+                normal_entries.emplace_back(label.graph_predicate, static_cast<uint8_t>(label.automaton_predicate));
+            }
+        }
+        normal_predicates.build(max_pred, normal_entries);
+        inverse_predicates.build(max_pred, inverse_entries);
+
         if (expression_shape == expression_kind::generic) {
             initialize_machine();
         }
@@ -309,21 +395,34 @@ class automaton::impl {
         machine = std::move(built);
     }
 
+    active_predicates_entry get_active_predicates(state_type states, bool inverse, direction traversal) const {
+        active_predicates_entry entry;
+        if (states == 0) {
+            return entry;
+        }
+        initialize_machine();
+        for (const auto& label : labels) {
+            if (label.inverse != inverse) {
+                continue;
+            }
+            const auto next_states = next(states, label.automaton_predicate, traversal);
+            if (next_states != 0) {
+                entry.predicates.push_back(active_predicate{label.graph_predicate, next_states});
+            }
+        }
+        return entry;
+    }
+
     bool valid() const {
         return expression_shape != expression_kind::generic || static_cast<bool>(machine);
     }
 
     state_type next_graph(state_type states, predicate_type graph_predicate, bool inverse, direction traversal) const {
-        const auto key = label_key{graph_predicate, inverse};
-        const auto label = std::lower_bound(
-            labels.begin(), labels.end(), key, [](const label_type& candidate, const label_key& value) {
-                return candidate.graph_predicate < value.predicate ||
-                       (candidate.graph_predicate == value.predicate && candidate.inverse < value.inverse);
-            });
-        if (label == labels.end() || label->graph_predicate != graph_predicate || label->inverse != inverse) {
+        const auto automaton_predicate = (inverse ? inverse_predicates : normal_predicates).lookup(graph_predicate);
+        if (automaton_predicate == 0) {
             return 0;
         }
-        return next(states, label->automaton_predicate, traversal);
+        return next(states, automaton_predicate, traversal);
     }
 
     state_type next(state_type states, predicate_type predicate, direction traversal) const {
@@ -341,16 +440,11 @@ class automaton::impl {
     }
 
     state_type graph_label_mask(predicate_type graph_predicate, bool inverse) const {
-        const auto key = label_key{graph_predicate, inverse};
-        const auto label = std::lower_bound(
-            labels.begin(), labels.end(), key, [](const label_type& candidate, const label_key& value) {
-                return candidate.graph_predicate < value.predicate ||
-                       (candidate.graph_predicate == value.predicate && candidate.inverse < value.inverse);
-            });
-        if (label == labels.end() || label->graph_predicate != graph_predicate || label->inverse != inverse) {
+        const auto automaton_predicate = (inverse ? inverse_predicates : normal_predicates).lookup(graph_predicate);
+        if (automaton_predicate == 0) {
             return 0;
         }
-        return predicate_masks[label->automaton_predicate];
+        return predicate_masks[automaton_predicate];
     }
 
     bool accepts(state_type states, direction traversal) const {
@@ -358,8 +452,8 @@ class automaton::impl {
     }
 };
 
-automaton::automaton(const std::string& expression, const predicate_map_type& predicates)
-    : m_impl(new impl(expression, predicates)) {
+automaton::automaton(const std::string& expression, const predicate_map_type& predicates, std::size_t predicate_count)
+    : m_impl(new impl(expression, predicates, predicate_count)) {
     if (!m_impl->valid()) {
         throw std::invalid_argument("invalid RPQ expression");
     }
@@ -421,6 +515,22 @@ bool automaton::accepts_forward(state_type states) const {
 
 bool automaton::accepts_backward(state_type states) const {
     return m_impl->accepts(states, impl::direction::backward);
+}
+
+automaton::active_predicates_entry automaton::active_predicates_forward(state_type states) const {
+    return m_impl->get_active_predicates(states, false, impl::direction::forward);
+}
+
+automaton::active_predicates_entry automaton::active_predicates_forward_inverse(state_type states) const {
+    return m_impl->get_active_predicates(states, true, impl::direction::forward);
+}
+
+automaton::active_predicates_entry automaton::active_predicates_backward(state_type states) const {
+    return m_impl->get_active_predicates(states, false, impl::direction::backward);
+}
+
+automaton::active_predicates_entry automaton::active_predicates_backward_inverse(state_type states) const {
+    return m_impl->get_active_predicates(states, true, impl::direction::backward);
 }
 
 const std::vector<automaton::label_type>& automaton::labels() const {

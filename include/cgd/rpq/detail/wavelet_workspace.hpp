@@ -105,11 +105,33 @@ struct visited_mask_tree {
     }
 
     bool covered(uint32_t source_level, uint64_t position, uint64_t states) const {
+        if (states == 0) {
+            return false;
+        }
         const auto depth = static_cast<uint32_t>(63U - __builtin_clzll(position));
+        if (source_level > level && depth < (source_level - level)) {
+            const auto prefix = position - (uint64_t{1} << depth);
+            if (prefix != 0) {
+                return false;
+            }
+            return (mask(1) & states) == states;
+        }
         const auto prefix = position - (uint64_t{1} << depth);
         const auto normalized_depth = level - source_level + depth;
         const auto normalized_position = (uint64_t{1} << normalized_depth) | prefix;
-        return states != 0 && (mask(normalized_position) & states) == states;
+        return (mask(normalized_position) & states) == states;
+    }
+
+    void prefetch(uint32_t source_level, uint64_t position) const {
+        const auto depth = static_cast<uint32_t>(63U - __builtin_clzll(position));
+        if (source_level > level && depth < (source_level - level)) {
+            masks.prefetch(1);
+            return;
+        }
+        const auto prefix = position - (uint64_t{1} << depth);
+        const auto normalized_depth = level - source_level + depth;
+        const auto normalized_position = (uint64_t{1} << normalized_depth) | prefix;
+        masks.prefetch(normalized_position);
     }
 };
 
@@ -121,8 +143,11 @@ struct wavelet_workspace {
     visited_mask_tree visited_targets;
 
     wavelet_workspace(uint32_t predicate_level, const cgd::rpq::automaton& automaton, uint64_t max_node,
-                      uint64_t node_upper_bound)
-        : forward_predicates(predicate_level, automaton, false), inverse_predicates(predicate_level, automaton, true),
+                      uint64_t node_upper_bound, bool build_predicate_masks = true)
+        : forward_predicates(build_predicate_masks ? predicate_mask_tree(predicate_level, automaton, false)
+                                                   : predicate_mask_tree{}),
+          inverse_predicates(build_predicate_masks ? predicate_mask_tree(predicate_level, automaton, true)
+                                                   : predicate_mask_tree{}),
           visited_targets(max_node == 0 ? 0 : static_cast<uint32_t>(64U - __builtin_clzll(max_node)), max_node) {
         const auto reserved_nodes = std::min<uint64_t>(node_upper_bound, 4096);
         pending_nodes.reserve(static_cast<std::size_t>(reserved_nodes));
@@ -156,6 +181,10 @@ struct wavelet_workspace {
 
     bool target_allowed(uint32_t level, uint64_t position, uint64_t states) const {
         return !visited_targets.covered(level, position, states);
+    }
+
+    void prefetch_target(uint32_t level, uint64_t position) const {
+        visited_targets.prefetch(level, position);
     }
 };
 

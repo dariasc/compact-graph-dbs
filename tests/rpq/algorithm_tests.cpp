@@ -34,13 +34,21 @@ cgd::rpq::result run(const std::string& expression, cgd::rpq::term left, cgd::rp
 
 } // namespace
 
-TEST_CASE("single-label paths are delegated to BGP evaluation", "[rpq][algorithm][single-label]") {
+TEST_CASE("single-label forward and inverse paths are evaluated directly", "[rpq][algorithm][single-label]") {
     auto data = path_graph();
     cgd::ring::index<> index(data);
-    cgd::rpq::algorithm<cgd::ring::index<>> algorithm(index, "<p>", {{"<p>", 1}});
 
-    REQUIRE_THROWS_AS(algorithm.query(cgd::rpq::term::variable(0), cgd::rpq::term::variable(1)),
-                      cgd::rpq::single_label_path_error);
+    cgd::rpq::algorithm<cgd::ring::index<>> fwd(index, "<p>", {{"<p>", 1}});
+    const auto fwd_res = fwd.query(cgd::rpq::term::variable(0), cgd::rpq::term::variable(1));
+    REQUIRE(normalize(fwd_res.pairs) == result_type{{1, 2}, {2, 3}, {3, 1}, {4, 3}});
+
+    cgd::rpq::algorithm<cgd::ring::index<>> inv(index, "^<p>", {{"<p>", 1}});
+    const auto inv_res = inv.query(cgd::rpq::term::constant(2), cgd::rpq::term::variable(0));
+    REQUIRE(normalize(inv_res.pairs) == result_type{{2, 1}});
+
+    cgd::rpq::algorithm<cgd::ring::index<>> alt_missing(index, "(<p>|<missing>)", {{"<p>", 1}, {"<missing>", 0}});
+    const auto alt_res = alt_missing.query(cgd::rpq::term::variable(0), cgd::rpq::term::variable(1));
+    REQUIRE(normalize(alt_res.pairs) == result_type{{1, 2}, {2, 3}, {3, 1}, {4, 3}});
 }
 
 TEST_CASE("uRing evaluators enforce result limits and timeouts", "[rpq][algorithm][options]") {
@@ -161,4 +169,65 @@ TEST_CASE("selective Ring expansion bypasses irrelevant outgoing predicates", "[
 
     const auto result = algorithm.query(cgd::rpq::term::constant(1), cgd::rpq::term::variable(0), options);
     REQUIRE(normalize(result.pairs) == result_type{{1, 2}});
+}
+
+TEST_CASE("unbound RPQ queries select the most restrictive endpoint and filter start nodes",
+          "[rpq][algorithm][unbound]") {
+    std::vector<cgd::rdf::triple> data;
+    // Predicate 1 has 50 subjects leading to node 200
+    for (uint32_t s = 1; s <= 50; ++s) {
+        data.push_back(cgd::rdf::triple{{s, 1, 200}});
+    }
+    // Predicate 2 has only 2 objects reachable from node 200
+    data.push_back(cgd::rdf::triple{{200, 2, 301}});
+    data.push_back(cgd::rdf::triple{{200, 2, 302}});
+    // Irrelevant triples with predicate 3
+    for (uint32_t i = 1; i <= 50; ++i) {
+        data.push_back(cgd::rdf::triple{{i + 500, 3, i + 600}});
+    }
+
+    result_type expected;
+    for (uint32_t s = 1; s <= 50; ++s) {
+        expected.emplace_back(s, 301);
+        expected.emplace_back(s, 302);
+    }
+    std::sort(expected.begin(), expected.end());
+
+    SECTION("CLTJ chooses backward endpoint and filters via trie") {
+        cgd::cltj::index index(data);
+        cgd::rpq::algorithm<cgd::cltj::index> algorithm(index, "<p>/<q>", {{"<p>", 1}, {"<q>", 2}, {"<r>", 3}});
+        const auto result = algorithm.query(cgd::rpq::term::variable(0), cgd::rpq::term::variable(1));
+        REQUIRE(normalize(result.pairs) == expected);
+    }
+
+    SECTION("Ring chooses backward endpoint") {
+        cgd::ring::index<> index(data);
+        cgd::rpq::algorithm<cgd::ring::index<>> algorithm(index, "<p>/<q>", {{"<p>", 1}, {"<q>", 2}, {"<r>", 3}});
+        const auto result = algorithm.query(cgd::rpq::term::variable(0), cgd::rpq::term::variable(1));
+        REQUIRE(normalize(result.pairs) == expected);
+    }
+
+    SECTION("Unbound query short-circuits when boundary predicate has zero matches") {
+        cgd::cltj::index index(data);
+        cgd::rpq::algorithm<cgd::cltj::index> algorithm(index, "<p>/<unknown>", {{"<p>", 1}, {"<unknown>", 99}});
+        const auto result = algorithm.query(cgd::rpq::term::variable(0), cgd::rpq::term::variable(1));
+        REQUIRE(result.pairs.empty());
+        REQUIRE(result.status == cgd::rpq::completion::complete);
+    }
+
+    SECTION("Repeated variable with backward endpoint evaluation") {
+        // Cycle: 10 -> 20 -> 10, plus many incoming edges into 10 on predicate 1
+        std::vector<cgd::rdf::triple> cycle_data;
+        for (uint32_t s = 1; s <= 30; ++s) {
+            cycle_data.push_back(cgd::rdf::triple{{s, 1, 10}});
+        }
+        cycle_data.push_back(cgd::rdf::triple{{10, 1, 20}});
+        cycle_data.push_back(cgd::rdf::triple{{20, 2, 10}}); // only 1 triple with predicate 2
+
+        cgd::cltj::index index(cycle_data);
+        cgd::rpq::algorithm<cgd::cltj::index> algorithm(index, "<p>/<q>", {{"<p>", 1}, {"<q>", 2}});
+        const auto var = cgd::rpq::term::variable(0);
+        const auto result = algorithm.query(var, var);
+        REQUIRE(normalize(result.pairs) == result_type{{10, 10}});
+    }
 }
