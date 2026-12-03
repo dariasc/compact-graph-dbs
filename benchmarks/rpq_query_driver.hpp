@@ -7,6 +7,8 @@
 #include <string>
 #include <unordered_map>
 
+#include "path_parser.hpp"
+
 namespace query_driver {
 
 using id_map_type = std::unordered_map<std::string, uint64_t>;
@@ -38,32 +40,47 @@ struct query_parts {
 };
 
 inline bool split_query_line(const std::string& input, query_parts& parts) {
-    const auto line_begin = input.find_first_not_of(whitespace);
-    const auto line_end = input.find_last_not_of(whitespace);
+    std::string line = input;
+    const auto comma = line.find(',');
+    if (comma != std::string::npos && comma < 10) {
+        bool all_digits = true;
+        for (std::size_t i = 0; i < comma; ++i) {
+            if (!std::isdigit(static_cast<unsigned char>(line[i])) && !is_whitespace(line[i])) {
+                all_digits = false;
+                break;
+            }
+        }
+        if (all_digits) {
+            line = line.substr(comma + 1);
+        }
+    }
+
+    const auto line_begin = line.find_first_not_of(whitespace);
+    const auto line_end = line.find_last_not_of(whitespace);
     if (line_begin == std::string::npos) {
         return false;
     }
 
-    const auto subject_end = input.find_first_of(whitespace, line_begin);
-    const auto object_separator = input.find_last_of(whitespace, line_end);
+    const auto subject_end = line.find_first_of(whitespace, line_begin);
+    const auto object_separator = line.find_last_of(whitespace, line_end);
     if (subject_end == std::string::npos || object_separator == std::string::npos || object_separator <= subject_end) {
         return false;
     }
 
-    const auto path_begin = input.find_first_not_of(whitespace, subject_end);
-    const auto path_end = input.find_last_not_of(whitespace, object_separator);
+    const auto path_begin = line.find_first_not_of(whitespace, subject_end);
+    const auto path_end = line.find_last_not_of(whitespace, object_separator);
     if (path_begin == std::string::npos || path_end == std::string::npos || path_begin > path_end) {
         return false;
     }
 
-    parts.subject = input.substr(line_begin, subject_end - line_begin);
-    parts.path = input.substr(path_begin, path_end - path_begin + 1);
-    parts.object = input.substr(object_separator + 1, line_end - object_separator);
+    parts.subject = line.substr(line_begin, subject_end - line_begin);
+    parts.path = line.substr(path_begin, path_end - path_begin + 1);
+    parts.object = line.substr(object_separator + 1, line_end - object_separator);
     return true;
 }
 
 inline bool parse_endpoint(const std::string& token, const id_map_type& nodes, bool& is_bound, uint64_t& id,
-                           std::string& variable) {
+                           std::string& variable, bool numeric_ids = false) {
     if (!token.empty() && token.front() == '?') {
         if (token.size() == 1) {
             return false;
@@ -74,6 +91,9 @@ inline bool parse_endpoint(const std::string& token, const id_map_type& nodes, b
     }
 
     is_bound = true;
+    if (numeric_ids) {
+        return cgd::benchmarks::parse_uint64_id(token, id);
+    }
     const auto node = nodes.find(token);
     if (node == nodes.end()) {
         return false;
@@ -82,43 +102,15 @@ inline bool parse_endpoint(const std::string& token, const id_map_type& nodes, b
     return true;
 }
 
-inline bool append_predicate(const std::string& token, const id_map_type& predicates, parsed_rpq& parsed) {
-    const bool inverse = token.size() > 2 && token[1] == '%';
-    const auto base_token = inverse ? "<" + token.substr(2) : token;
-    const auto predicate = predicates.find(base_token);
-    if (predicate == predicates.end()) {
+inline bool parse_path(const std::string& path, const id_map_type& predicates, parsed_rpq& parsed,
+                       bool numeric_ids = false) {
+    try {
+        cgd::benchmarks::path_parser parser(path, predicates, parsed.pred_map, numeric_ids);
+        parsed.query = parser.parse();
+        return !parsed.query.empty();
+    } catch (const std::exception&) {
         return false;
     }
-
-    parsed.query += token;
-    parsed.pred_map[base_token] = predicate->second;
-    return true;
-}
-
-inline bool parse_path(const std::string& path, const id_map_type& predicates, parsed_rpq& parsed) {
-    for (std::size_t position = 0; position < path.size();) {
-        const auto character = path[position];
-        if (character == '/' || is_whitespace(character)) {
-            ++position;
-            continue;
-        }
-        if (character == '<') {
-            const auto predicate_end = path.find('>', position + 1);
-            if (predicate_end == std::string::npos) {
-                return false;
-            }
-            const auto token = path.substr(position, predicate_end - position + 1);
-            if (!append_predicate(token, predicates, parsed)) {
-                return false;
-            }
-            position = predicate_end + 1;
-            continue;
-        }
-
-        parsed.query += character == '^' ? '%' : character;
-        ++position;
-    }
-    return !parsed.query.empty();
 }
 
 } // namespace detail
@@ -137,7 +129,8 @@ inline void load_id_map(const std::string& path, id_map_type& map) {
     }
 }
 
-inline parsed_rpq parse_query_line(const std::string& input_line, const id_map_type& map_SO, const id_map_type& map_P) {
+inline parsed_rpq parse_query_line(const std::string& input_line, const id_map_type& map_SO, const id_map_type& map_P,
+                                   bool numeric_ids = false) {
     parsed_rpq parsed;
     detail::query_parts parts;
     if (!detail::split_query_line(input_line, parts)) {
@@ -148,9 +141,10 @@ inline parsed_rpq parse_query_line(const std::string& input_line, const id_map_t
     std::string subject_variable;
     std::string object_variable;
     const bool valid_subject =
-        detail::parse_endpoint(parts.subject, map_SO, parsed.flag_s, parsed.s_id, subject_variable);
-    const bool valid_object = detail::parse_endpoint(parts.object, map_SO, parsed.flag_o, parsed.o_id, object_variable);
-    if (!valid_subject || !valid_object || !detail::parse_path(parts.path, map_P, parsed)) {
+        detail::parse_endpoint(parts.subject, map_SO, parsed.flag_s, parsed.s_id, subject_variable, numeric_ids);
+    const bool valid_object =
+        detail::parse_endpoint(parts.object, map_SO, parsed.flag_o, parsed.o_id, object_variable, numeric_ids);
+    if (!valid_subject || !valid_object || !detail::parse_path(parts.path, map_P, parsed, numeric_ids)) {
         parsed.skip_flag = true;
         return parsed;
     }
@@ -162,7 +156,7 @@ inline parsed_rpq parse_query_line(const std::string& input_line, const id_map_t
 }
 
 inline bool read_next_query(std::istream& input, const id_map_type& map_SO, const id_map_type& map_P, uint64_t& q,
-                            parsed_rpq& parsed) {
+                            parsed_rpq& parsed, bool numeric_ids = false) {
     std::string line;
     if (!std::getline(input, line))
         return false;
@@ -175,7 +169,7 @@ inline bool read_next_query(std::istream& input, const id_map_type& map_SO, cons
     }
 
     try {
-        parsed = parse_query_line(line, map_SO, map_P);
+        parsed = parse_query_line(line, map_SO, map_P, numeric_ids);
     } catch (const std::exception&) {
         parsed = parsed_rpq{};
         parsed.skip_flag = true;

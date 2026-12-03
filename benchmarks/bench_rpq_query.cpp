@@ -39,6 +39,19 @@ bool has_bound_endpoint(const std::string& query_path) {
     std::ifstream input(query_path);
     std::string line;
     while (std::getline(input, line)) {
+        auto comma = line.find(',');
+        if (comma != std::string::npos && comma < 10) {
+            bool all_digits = true;
+            for (std::size_t i = 0; i < comma; ++i) {
+                if (!std::isdigit(static_cast<unsigned char>(line[i])) && line[i] != ' ' && line[i] != '\t') {
+                    all_digits = false;
+                    break;
+                }
+            }
+            if (all_digits) {
+                line = line.substr(comma + 1);
+            }
+        }
         std::istringstream tokens(line);
         std::string first;
         std::string last;
@@ -62,6 +75,7 @@ std::string dictionary_path(const std::string& index_path, const std::string& di
         return adjacent;
     }
     const std::string index_suffixes[]{".c-uring", ".ring-sel", ".uncltj", ".xcltj",
+                                       ".b-uring", ".b-ring", ".h-uring", ".h-ring",
                                        ".uring",   ".c-ring",   ".ring",   ".cltj"};
     for (const auto& index_suffix : index_suffixes) {
         if (index_path.size() >= index_suffix.size() &&
@@ -74,7 +88,7 @@ std::string dictionary_path(const std::string& index_path, const std::string& di
 
 template <class Index>
 int run_queries(const std::string& index_path, const std::string& query_path, uint64_t limit, uint64_t timeout,
-                cgd::rpq::evaluation evaluation) {
+                cgd::rpq::evaluation evaluation, bool numeric_ids) {
     Index index;
     if (!sdsl::load_from_file(index, index_path)) {
         std::cerr << "Unable to load index: " << index_path << std::endl;
@@ -83,10 +97,17 @@ int run_queries(const std::string& index_path, const std::string& query_path, ui
 
     query_driver::id_map_type nodes;
     query_driver::id_map_type predicates;
-    if (has_bound_endpoint(query_path)) {
-        query_driver::load_id_map(dictionary_path(index_path, ".SO"), nodes);
+    const auto p_path = dictionary_path(index_path, ".P");
+    const auto so_path = dictionary_path(index_path, ".SO");
+    if (!numeric_ids && !std::ifstream(p_path)) {
+        numeric_ids = true;
     }
-    query_driver::load_id_map(dictionary_path(index_path, ".P"), predicates);
+    if (!numeric_ids) {
+        if (has_bound_endpoint(query_path)) {
+            query_driver::load_id_map(so_path, nodes);
+        }
+        query_driver::load_id_map(p_path, predicates);
+    }
 
     std::ifstream input(query_path);
     if (!input) {
@@ -96,7 +117,7 @@ int run_queries(const std::string& index_path, const std::string& query_path, ui
 
     uint64_t query_number = 0;
     query_driver::parsed_rpq parsed;
-    while (query_driver::read_next_query(input, nodes, predicates, query_number, parsed)) {
+    while (query_driver::read_next_query(input, nodes, predicates, query_number, parsed, numeric_ids)) {
         if (parsed.skip_flag) {
             std::cout << query_number << ";0;0" << std::endl;
             continue;
@@ -111,41 +132,58 @@ int run_queries(const std::string& index_path, const std::string& query_path, ui
         options.timeout_seconds = timeout;
         options.strategy = evaluation;
 
-        const auto start = std::chrono::high_resolution_clock::now();
-        cgd::rpq::algorithm<Index> algorithm(index, parsed.query, parsed.pred_map);
-        const auto result = algorithm.query(left, right, options);
-        const auto stop = std::chrono::high_resolution_clock::now();
-        const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
-        std::cout << query_number << ";" << result.pairs.size() << ";" << elapsed << std::endl;
+        try {
+            const auto start = std::chrono::high_resolution_clock::now();
+            cgd::rpq::algorithm<Index> algorithm(index, parsed.query, parsed.pred_map);
+            const auto result = algorithm.query(left, right, options);
+            const auto stop = std::chrono::high_resolution_clock::now();
+            const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
+            std::cout << query_number << ";" << result.pairs.size() << ";" << elapsed << std::endl;
+        } catch (const std::exception& error) {
+            std::cerr << "Query " << query_number << " error: " << error.what() << std::endl;
+            std::cout << query_number << ";0;0" << std::endl;
+        }
     }
     return 0;
 }
 
 int dispatch(const std::string& index_path, const std::string& query_path, const std::string& index_kind,
-             uint64_t limit, uint64_t timeout, cgd::rpq::evaluation evaluation) {
+             uint64_t limit, uint64_t timeout, cgd::rpq::evaluation evaluation, bool numeric_ids) {
     if (index_kind == "cltj") {
-        return run_queries<cgd::cltj::index>(index_path, query_path, limit, timeout, evaluation);
+        return run_queries<cgd::cltj::index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
     }
     if (index_kind == "xcltj") {
-        return run_queries<cgd::cltj::metatrie_index>(index_path, query_path, limit, timeout, evaluation);
+        return run_queries<cgd::cltj::metatrie_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
     }
     if (index_kind == "uncltj") {
-        return run_queries<cgd::cltj::uncompressed_index>(index_path, query_path, limit, timeout, evaluation);
+        return run_queries<cgd::cltj::uncompressed_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
     }
     if (index_kind == "ring") {
-        return run_queries<cgd::ring::index<>>(index_path, query_path, limit, timeout, evaluation);
+        return run_queries<cgd::ring::index<>>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
     }
     if (index_kind == "c-ring") {
-        return run_queries<cgd::ring::compressed_index>(index_path, query_path, limit, timeout, evaluation);
+        return run_queries<cgd::ring::compressed_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
     }
     if (index_kind == "ring-sel") {
-        return run_queries<cgd::ring::plain_index>(index_path, query_path, limit, timeout, evaluation);
+        return run_queries<cgd::ring::plain_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
     }
     if (index_kind == "uring") {
-        return run_queries<cgd::ring::unidirectional_index<>>(index_path, query_path, limit, timeout, evaluation);
+        return run_queries<cgd::ring::unidirectional_index<>>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
     }
     if (index_kind == "c-uring") {
-        return run_queries<cgd::ring::compressed_unidirectional_index>(index_path, query_path, limit, timeout, evaluation);
+        return run_queries<cgd::ring::compressed_unidirectional_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
+    }
+    if (index_kind == "b-ring") {
+        return run_queries<cgd::ring::byte_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
+    }
+    if (index_kind == "b-uring") {
+        return run_queries<cgd::ring::byte_unidirectional_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
+    }
+    if (index_kind == "h-ring") {
+        return run_queries<cgd::ring::hybrid_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
+    }
+    if (index_kind == "h-uring") {
+        return run_queries<cgd::ring::hybrid_unidirectional_index>(index_path, query_path, limit, timeout, evaluation, numeric_ids);
     }
     std::cerr << "Unsupported RPQ index kind: " << index_kind << std::endl;
     return 1;
@@ -154,9 +192,10 @@ int dispatch(const std::string& index_path, const std::string& query_path, const
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 4 || argc > 7) {
+    std::cout.setf(std::ios::unitbuf);
+    if (argc < 4 || argc > 8) {
         std::cout << "Usage: " << argv[0]
-                  << " <index> <queries> <index-kind> [limit] [timeout] [nodewise|selective|batched]" << std::endl;
+                  << " <index> <queries> <index-kind> [limit] [timeout] [nodewise|selective|batched] [--ids]" << std::endl;
         return 1;
     }
 
@@ -166,8 +205,17 @@ int main(int argc, char** argv) {
     const uint64_t limit = argc > 4 ? std::strtoull(argv[4], nullptr, 10) : std::numeric_limits<uint64_t>::max();
     const uint64_t timeout = argc > 5 ? std::strtoull(argv[5], nullptr, 10) : 600;
     try {
-        const auto evaluation = parse_evaluation(argc > 6 ? argv[6] : "nodewise");
-        return dispatch(index_path, query_path, index_kind, limit, timeout, evaluation);
+        cgd::rpq::evaluation evaluation = cgd::rpq::evaluation::nodewise;
+        bool numeric_ids = false;
+        for (int i = 6; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--ids") {
+                numeric_ids = true;
+            } else {
+                evaluation = parse_evaluation(arg);
+            }
+        }
+        return dispatch(index_path, query_path, index_kind, limit, timeout, evaluation, numeric_ids);
     } catch (const std::exception& error) {
         std::cerr << error.what() << std::endl;
         return 1;

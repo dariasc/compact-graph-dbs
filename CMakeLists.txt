@@ -48,6 +48,11 @@ if(ENABLE_SSE42)
     target_add_cxx_compiler_flag_if_supported(compact_graph_dbs_project_options "-msse4.2")
 endif()
 
+option(ENABLE_MARCH_NATIVE "Build Release targets with -march=native when supported" ON)
+if(ENABLE_MARCH_NATIVE)
+    target_add_release_cxx_compiler_flag_if_supported(compact_graph_dbs_project_options "-march=native")
+endif()
+
 set(COMPACT_GRAPH_DBS_SDSL_LITE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/sdsl-lite)
 set(COMPACT_GRAPH_DBS_DIVSUFSORT_BUILD_DIR ${CMAKE_BINARY_DIR}/external/libdivsufsort)
 
@@ -89,7 +94,6 @@ target_compile_options(sdsl PRIVATE
     "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-w>")
 target_link_libraries(sdsl PUBLIC divsufsort divsufsort64)
 
-add_subdirectory(external/adaptive)
 set(ABSL_BUILD_TESTING OFF CACHE BOOL "Do not build bundled Abseil tests" FORCE)
 set(ABSL_PROPAGATE_CXX_STD ON CACHE BOOL "Use the parent project's C++ standard for Abseil" FORCE)
 add_subdirectory(external/abseil-cpp EXCLUDE_FROM_ALL)
@@ -105,7 +109,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_library(compact_graph_dbs_core INTERFACE)
 add_library(compact_graph_dbs::core ALIAS compact_graph_dbs_core)
-target_compile_features(compact_graph_dbs_core INTERFACE cxx_std_17)
+target_compile_features(compact_graph_dbs_core INTERFACE cxx_std_20)
 target_include_directories(compact_graph_dbs_core INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)
@@ -113,13 +117,14 @@ target_link_libraries(compact_graph_dbs_core INTERFACE sdsl)
 
 add_library(compact_graph_dbs_ltj INTERFACE)
 add_library(compact_graph_dbs::ltj ALIAS compact_graph_dbs_ltj)
-target_link_libraries(compact_graph_dbs_ltj INTERFACE compact_graph_dbs_core)
+target_link_libraries(compact_graph_dbs_ltj INTERFACE
+    compact_graph_dbs_core
+    absl::inlined_vector)
 
 add_library(compact_graph_dbs_cltj INTERFACE)
 add_library(compact_graph_dbs::cltj ALIAS compact_graph_dbs_cltj)
 target_link_libraries(compact_graph_dbs_cltj INTERFACE
-    compact_graph_dbs_ltj
-    adaptive::adaptive)
+    compact_graph_dbs_ltj)
 
 add_library(compact_graph_dbs_ring INTERFACE)
 add_library(compact_graph_dbs::ring ALIAS compact_graph_dbs_ring)
@@ -138,7 +143,14 @@ target_link_libraries(compact_graph_dbs_rpq
         compact_graph_dbs_cltj
         compact_graph_dbs_ring
         absl::flat_hash_map
+        absl::flat_hash_set
     PRIVATE compact_graph_dbs_project_options)
+
+add_library(compact_graph_dbs_crpq INTERFACE)
+add_library(compact_graph_dbs::crpq ALIAS compact_graph_dbs_crpq)
+target_link_libraries(compact_graph_dbs_crpq INTERFACE
+    compact_graph_dbs_ltj
+    compact_graph_dbs_rpq)
 
 if(BUILD_TESTING)
     enable_testing()
@@ -146,6 +158,7 @@ if(BUILD_TESTING)
 endif()
 
 option(BUILD_BENCHMARKS "Build benchmark executables" ON)
+option(BUILD_TOOLS "Build data conversion tools" ON)
 
 function(add_compact_graph_dbs_bench_executable target source)
     add_executable(${target} ${source})
@@ -159,10 +172,17 @@ endfunction()
 if(BUILD_BENCHMARKS)
     add_compact_graph_dbs_bench_executable(bench_build benchmarks/bench_build.cpp)
     add_compact_graph_dbs_bench_executable(bench_query benchmarks/bench_query.cpp)
-    add_compact_graph_dbs_bench_executable(bench_update benchmarks/bench_update.cpp)
-    add_compact_graph_dbs_bench_executable(bench_indels benchmarks/bench_indels.cpp)
-    add_compact_graph_dbs_bench_executable(bench_rdf_build benchmarks/bench_rdf_build.cpp)
-    add_compact_graph_dbs_bench_executable(bench_rdf_query benchmarks/bench_rdf_query.cpp)
     add_compact_graph_dbs_bench_executable(bench_rpq_query benchmarks/bench_rpq_query.cpp)
     target_link_libraries(bench_rpq_query PRIVATE compact_graph_dbs_rpq)
+    add_compact_graph_dbs_bench_executable(bench_crpq_query benchmarks/bench_crpq_query.cpp)
+    target_link_libraries(bench_crpq_query PRIVATE compact_graph_dbs_crpq)
+endif()
+
+if(BUILD_TOOLS)
+    add_executable(nt_to_ids tools/nt_to_ids.cpp)
+    target_link_libraries(nt_to_ids PRIVATE
+        compact_graph_dbs_core
+        compact_graph_dbs_project_options
+        absl::flat_hash_map)
+    set_target_properties(nt_to_ids PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 endif()

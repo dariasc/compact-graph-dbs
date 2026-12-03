@@ -84,3 +84,29 @@ TEST_CASE("RPQ query streams accept line endings and reject malformed input", "[
         REQUIRE(parsed.skip_flag);
     }
 }
+
+TEST_CASE("RPQ query driver supports numeric ID mode without dictionaries", "[rpq][query-driver][ids]") {
+    const query_driver::id_map_type empty;
+    const auto parsed = query_driver::parse_query_line("42 (<7>|<11>)*/<%7> 99\n", empty, empty, true);
+
+    REQUIRE_FALSE(parsed.skip_flag);
+    REQUIRE(parsed.flag_s);
+    REQUIRE(parsed.flag_o);
+    REQUIRE(parsed.s_id == 42);
+    REQUIRE(parsed.o_id == 99);
+    REQUIRE(parsed.query == "(<7>|<11>)*<%7>");
+    REQUIRE(parsed.pred_map.size() == 2);
+    REQUIRE(parsed.pred_map.at("<7>") == 7);
+    REQUIRE(parsed.pred_map.at("<11>") == 11);
+
+    REQUIRE(query_driver::parse_query_line("0 <7> ?y", empty, empty, true).skip_flag);
+    REQUIRE(query_driver::parse_query_line("42 <0> ?y", empty, empty, true).skip_flag);
+    REQUIRE(query_driver::parse_query_line("foo <7> ?y", empty, empty, true).skip_flag);
+}
+
+TEST_CASE("RPQ query driver maps absent predicates to sentinel ID 0 in dictionary mode", "[rpq][query-driver][parse]") {
+    const auto parsed = query_driver::parse_query_line("?x (<p>|<absent>) ?y", nodes, predicates);
+    REQUIRE_FALSE(parsed.skip_flag);
+    REQUIRE(parsed.pred_map.at("<p>") == 7);
+    REQUIRE(parsed.pred_map.at("<absent>") == 0);
+}
