@@ -303,6 +303,9 @@ template <class index_scheme_t, class var_t, class cons_t> class metatrie_iterat
     };
 
     bool exists(cgd::rdf::state_type state, size_type c) {
+        if (c == 0) {
+            return false;
+        }
         choose_trie(state);
         if (m_nfixed == 0) { // we don't use tries, just the bitvectors
             switch (state) {
@@ -523,6 +526,23 @@ template <class index_scheme_t, class var_t, class cons_t> class metatrie_iterat
         return trie->children(it);
     }
 
+    template <class Callback>
+    inline bool for_each_child(Callback&& cb) const {
+        size_type t_i = m_trie_i;
+        if (m_nfixed == 2 && m_status_i == 1) {
+            t_i = cgd::cltj::ts_full_map[t_i / 2];
+        }
+        const auto* trie = m_ptr_index->get_trie(t_i);
+        uint32_t cnt = trie->children(parent());
+        size_type beg = trie->first_child(parent());
+        return trie->for_each_child(beg, cnt, std::forward<Callback>(cb));
+    }
+
+    template <class Callback>
+    inline bool for_each_seek_all(var_type, Callback&& cb) const {
+        return for_each_child(std::forward<Callback>(cb));
+    }
+
     std::vector<uint64_t> seek_all(var_type x_j) {
         std::vector<uint64_t> results;
         size_type t_i = m_trie_i;
@@ -531,10 +551,10 @@ template <class index_scheme_t, class var_t, class cons_t> class metatrie_iterat
         }
         const auto* trie = m_ptr_index->get_trie(t_i);
         uint32_t cnt = trie->children(parent());
-        size_type beg = trie->first_child(parent());
-        for (auto i = beg; i < beg + cnt; ++i) {
-            results.emplace_back(trie->seq[i]);
-        }
+        results.reserve(cnt);
+        for_each_child([&](uint32_t val) {
+            results.push_back(val);
+        });
         return results;
     }
 };

@@ -28,7 +28,7 @@ template <class Type> class collector {
         return m_results[i];
     }
 
-    inline size_type size() {
+    inline size_type size() const {
         return m_cnt;
     }
 
