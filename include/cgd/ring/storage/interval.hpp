@@ -31,11 +31,12 @@ class bwt_interval {
 
     struct leap_cache {
         uint64_t cached_ans = 0;
+        const void* cached_bwt = nullptr;
         uint64_t l_stack[12];
         uint64_t r_stack[12];
 
         leap_cache() noexcept = default;
-        leap_cache(const leap_cache& o) noexcept : cached_ans(o.cached_ans) {
+        leap_cache(const leap_cache& o) noexcept : cached_ans(o.cached_ans), cached_bwt(o.cached_bwt) {
             if (cached_ans != 0) {
                 for (int i = 0; i < 12; ++i) {
                     l_stack[i] = o.l_stack[i];
@@ -45,6 +46,7 @@ class bwt_interval {
         }
         leap_cache& operator=(const leap_cache& o) noexcept {
             cached_ans = o.cached_ans;
+            cached_bwt = o.cached_bwt;
             if (cached_ans != 0) {
                 for (int i = 0; i < 12; ++i) {
                     l_stack[i] = o.l_stack[i];
@@ -63,6 +65,7 @@ class bwt_interval {
 
     template <class Bwt> uint64_t begin(Bwt& B) {
         if constexpr (requires { B.min_in_range(l, r, cache); }) {
+            cache.cached_bwt = static_cast<const void*>(&B);
             return B.min_in_range(l, r, cache);
         } else {
             return B.min_in_range(l, r);
@@ -71,6 +74,10 @@ class bwt_interval {
 
     template <class Bwt> uint64_t next_value(uint64_t val, Bwt& B) {
         if constexpr (requires { B.range_next_value(val, l, r, cache); }) {
+            if (cache.cached_bwt != static_cast<const void*>(&B)) {
+                cache.cached_ans = 0;
+                cache.cached_bwt = static_cast<const void*>(&B);
+            }
             return B.range_next_value(val, l, r, cache);
         } else {
             return B.range_next_value(val, l, r);
@@ -79,7 +86,10 @@ class bwt_interval {
 
     template <class Bwt> std::pair<uint64_t, uint64_t> backward_step(uint64_t val, const Bwt& B) const {
         if constexpr (requires { B.backward_step(l, r, val, cache); }) {
-            return B.backward_step(l, r, val, cache);
+            if (cache.cached_bwt == static_cast<const void*>(&B)) {
+                return B.backward_step(l, r, val, cache);
+            }
+            return B.backward_step(l, r, val);
         } else {
             return B.backward_step(l, r, val);
         }

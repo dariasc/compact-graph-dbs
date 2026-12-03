@@ -437,3 +437,43 @@ TEST_CASE("static LTJ fixed-one subtree sizes match triple counts", "[iterator][
             cgd::cltj::metatrie_iterator<cgd::cltj::metatrie_index, uint8_t, uint64_t>>();
     }
 }
+
+TEST_CASE("multiary Ring adaptive-intersection matches Ring on triangle with variable predicate",
+          "[ring][multiary][adaptive-intersection][regression]") {
+    std::vector<cgd::rdf::triple> data{
+        {{21506, 25, 73463}},
+        {{27467, 25, 1}},
+        {{57228, 6, 21506}},
+        {{59719, 6, 27467}},
+        {{59719, 77, 1}},
+    };
+
+    auto make_query = []() {
+        cgd::ltj::triple_pattern t1, t2, t3;
+        t1.var_s(0); t1.const_p(6);  t1.var_o(1);
+        t2.var_s(1); t2.const_p(25); t2.var_o(2);
+        t3.var_s(0); t3.var_p(3);    t3.var_o(2);
+        return std::vector<cgd::ltj::triple_pattern>{t1, t2, t3};
+    };
+
+    auto run_ad_int = [&](auto& idx) {
+        using idx_t = std::decay_t<decltype(idx)>;
+        using it_t = cgd::ring::iterator<idx_t, uint8_t, uint64_t>;
+        using alg_t = cgd::ltj::algorithm<it_t, cgd::ring::veo::adaptive_intersection<it_t, cgd::ring::util::trait_intersect<3>>>;
+        using res_t = cgd::ltj::results::collector<typename alg_t::tuple_type>;
+        auto q = make_query();
+        alg_t alg(&q, &idx);
+        res_t res;
+        alg.join(res, 1000, 10);
+        return res.size();
+    };
+
+    auto d1 = data, d2 = data, d3 = data;
+    cgd::ring::index<> ring_idx(d1);
+    cgd::ring::byte_index byte_idx(d2);
+    cgd::ring::hybrid_index hybrid_idx(d3);
+
+    REQUIRE(run_ad_int(ring_idx) == 1);
+    REQUIRE(run_ad_int(byte_idx) == 1);
+    REQUIRE(run_ad_int(hybrid_idx) == 1);
+}
