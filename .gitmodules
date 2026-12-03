@@ -1,0 +1,9 @@
+[submodule "external/sdsl-lite"]
+	path = external/sdsl-lite
+	url = https://github.com/dariasc/sdsl-lite
+[submodule "external/adaptive"]
+	path = external/adaptive
+	url = git@github.com:dariasc/adaptive.git
+[submodule "external/Catch2"]
+	path = external/Catch2
+	url = https://github.com/catchorg/Catch2.git
