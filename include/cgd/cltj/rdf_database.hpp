@@ -1,10 +1,10 @@
 #ifndef CGD_CLTJ_RDF_DATABASE_HPP
 #define CGD_CLTJ_RDF_DATABASE_HPP
 
-#include <cgd/cltj/index/dynamic_metatrie.hpp>
-#include <cgd/cltj/index/dynamic.hpp>
-#include <cgd/cltj/query/dynamic_iterator.hpp>
-#include <cgd/cltj/query/dynamic_metatrie_iterator.hpp>
+#include <cgd/cltj/index/compact.hpp>
+#include <cgd/cltj/index/metatrie.hpp>
+#include <cgd/cltj/query/iterator.hpp>
+#include <cgd/cltj/query/metatrie_iterator.hpp>
 #include <cgd/ltj/algorithm.hpp>
 #include <cgd/ltj/veo/adaptive.hpp>
 #include <cgd/ltj/veo/simple.hpp>
@@ -14,8 +14,8 @@
 
 namespace cgd::cltj {
 
-template <class Index = cgd::cltj::dynamic_index, class Trait = cgd::ltj::util::trait_size,
-          class Iterator = cgd::cltj::dynamic_iterator<Index, uint8_t, uint64_t>,
+template <class Index = cgd::cltj::index, class Trait = cgd::ltj::util::trait_size,
+          class Iterator = cgd::cltj::iterator<Index, uint8_t, uint64_t>,
           class Veo = cgd::ltj::veo::adaptive<Iterator, Trait>>
 class rdf_database {
   public:
@@ -197,23 +197,23 @@ class rdf_database {
     }
 };
 
-// Full Tries + Dynamic + VEO adaptive
-typedef cgd::cltj::rdf_database<> dynamic_rdf_database;
-// Full Tries + Dynamic + VEO global
-typedef cgd::cltj::rdf_database<cgd::cltj::dynamic_index, cgd::ltj::util::trait_size,
-                       cgd::cltj::dynamic_iterator<cgd::cltj::dynamic_index, uint8_t, uint64_t>,
-                       cgd::ltj::veo::simple<cgd::cltj::dynamic_iterator<cgd::cltj::dynamic_index, uint8_t, uint64_t>>>
-    dynamic_rdf_database_global;
-// Meta Tries + Dynamic + VEO adaptive
-typedef cgd::cltj::rdf_database<cgd::cltj::dynamic_metatrie_index, cgd::ltj::util::trait_size,
-                       cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>>
-    dynamic_metatrie_rdf_database;
-// Meta Tries + Dynamic + VEO global
+// Full Tries + Static + VEO adaptive
+typedef cgd::cltj::rdf_database<cgd::cltj::index> static_rdf_database;
+// Full Tries + Static + VEO global
+typedef cgd::cltj::rdf_database<cgd::cltj::index, cgd::ltj::util::trait_size,
+                       cgd::cltj::iterator<cgd::cltj::index, uint8_t, uint64_t>,
+                       cgd::ltj::veo::simple<cgd::cltj::iterator<cgd::cltj::index, uint8_t, uint64_t>>>
+    rdf_database_global;
+// Meta Tries + Static + VEO adaptive
+typedef cgd::cltj::rdf_database<cgd::cltj::metatrie_index, cgd::ltj::util::trait_size,
+                       cgd::cltj::metatrie_iterator<cgd::cltj::metatrie_index, uint8_t, uint64_t>>
+    metatrie_rdf_database;
+// Meta Tries + Static + VEO global
 typedef cgd::cltj::rdf_database<
-    cgd::cltj::dynamic_metatrie_index, cgd::ltj::util::trait_size,
-    cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>,
-    cgd::ltj::veo::simple<cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>>>
-    dynamic_metatrie_rdf_database_global;
+    cgd::cltj::metatrie_index, cgd::ltj::util::trait_size,
+    cgd::cltj::metatrie_iterator<cgd::cltj::metatrie_index, uint8_t, uint64_t>,
+    cgd::ltj::veo::simple<cgd::cltj::metatrie_iterator<cgd::cltj::metatrie_index, uint8_t, uint64_t>>>
+    metatrie_rdf_database_global;
 
 } // namespace cltj
 #endif // CGD_CLTJ_RDF_DATABASE_HPP

@@ -284,17 +284,42 @@ TEST_CASE("CLTJ and Ring indices handle boundary datasets", "[construction]") {
 
         using static_full_iterator = cgd::cltj::iterator<cgd::cltj::index, uint8_t, uint64_t>;
         using static_meta_iterator = cgd::cltj::metatrie_iterator<cgd::cltj::metatrie_index, uint8_t, uint64_t>;
-        using dynamic_full_iterator = cgd::cltj::dynamic_iterator<cgd::cltj::dynamic_index, uint8_t, uint64_t>;
-        using dynamic_meta_iterator = cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>;
         require_cltj_boundary_results<cgd::cltj::index, static_full_iterator>(data, query, expected);
         require_cltj_boundary_results<cgd::cltj::metatrie_index, static_meta_iterator>(data, query, expected);
-        require_cltj_boundary_results<cgd::cltj::dynamic_index, dynamic_full_iterator>(data, query, expected);
-        require_cltj_boundary_results<cgd::cltj::dynamic_metatrie_index, dynamic_meta_iterator>(data, query, expected);
 
         REQUIRE(test_support::run_query_on_data<cgd::ring::index<>, ring_iterator, ring_veo>(data, query) == expected);
         REQUIRE(test_support::run_query_on_data<cgd::ring::index<>, ring_iterator, iring_veo>(data, query) == expected);
         REQUIRE(test_support::run_query_on_data<cgd::ring::unidirectional_index<>, uring_iterator, uring_veo>(data, query) == expected);
         REQUIRE(test_support::run_query_on_data<cgd::ring::unidirectional_index<>, uring_iterator, iuring_veo>(data, query) == expected);
+        using byte_iterator = cgd::ring::iterator<cgd::ring::byte_index, uint8_t, uint64_t>;
+        using byte_veo = cgd::ltj::veo::adaptive<byte_iterator, cgd::ring::util::trait_size>;
+        using byte_iring_veo =
+            cgd::ring::veo::adaptive_intersection<byte_iterator,
+                                                 cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::byte_index, byte_iterator, byte_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::byte_index, byte_iterator, byte_iring_veo>(data, query) == expected);
+
+        using hybrid_iterator = cgd::ring::iterator<cgd::ring::hybrid_index, uint8_t, uint64_t>;
+        using hybrid_veo = cgd::ltj::veo::adaptive<hybrid_iterator, cgd::ring::util::trait_size>;
+        using hybrid_iring_veo =
+            cgd::ring::veo::adaptive_intersection<hybrid_iterator,
+                                                 cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_index, hybrid_iterator, hybrid_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_index, hybrid_iterator, hybrid_iring_veo>(data, query) == expected);
+
+        using byte_uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::byte_unidirectional_index, uint8_t, uint64_t>;
+        using byte_uring_veo = cgd::ltj::veo::adaptive<byte_uring_iterator, cgd::ring::util::trait_size>;
+        using byte_iuring_veo = cgd::ring::veo::adaptive_intersection<
+            byte_uring_iterator, cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::byte_unidirectional_index, byte_uring_iterator, byte_uring_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::byte_unidirectional_index, byte_uring_iterator, byte_iuring_veo>(data, query) == expected);
+
+        using hybrid_uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::hybrid_unidirectional_index, uint8_t, uint64_t>;
+        using hybrid_uring_veo = cgd::ltj::veo::adaptive<hybrid_uring_iterator, cgd::ring::util::trait_size>;
+        using hybrid_iuring_veo = cgd::ring::veo::adaptive_intersection<
+            hybrid_uring_iterator, cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_unidirectional_index, hybrid_uring_iterator, hybrid_uring_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_unidirectional_index, hybrid_uring_iterator, hybrid_iuring_veo>(data, query) == expected);
     };
 
     SECTION("empty graph") {
@@ -344,6 +369,16 @@ TEST_CASE("Ring indices preserve queries across serialization", "[ring][serializ
     using compact_uring_veo = cgd::ltj::veo::adaptive<compact_uring_iterator, cgd::ring::util::trait_size>;
     REQUIRE(test_support::round_trip_preserves_query<cgd::ring::compressed_unidirectional_index, compact_uring_iterator, compact_uring_veo>(
         "?x 1 ?y . ?y 1 ?z"));
+
+    using byte_iterator = cgd::ring::iterator<cgd::ring::byte_index, uint8_t, uint64_t>;
+    using byte_veo = cgd::ltj::veo::adaptive<byte_iterator, cgd::ring::util::trait_size>;
+    REQUIRE(test_support::round_trip_preserves_query<cgd::ring::byte_index, byte_iterator, byte_veo>(
+        "?x 1 ?y . ?y 1 ?z"));
+
+    using hybrid_iterator = cgd::ring::iterator<cgd::ring::hybrid_index, uint8_t, uint64_t>;
+    using hybrid_veo = cgd::ltj::veo::adaptive<hybrid_iterator, cgd::ring::util::trait_size>;
+    REQUIRE(test_support::round_trip_preserves_query<cgd::ring::hybrid_index, hybrid_iterator, hybrid_veo>(
+        "?x 1 ?y . ?y 1 ?z"));
 }
 
 TEST_CASE("Ring indices preserve queries across copy and move operations", "[ring][copy][move]") {
@@ -369,60 +404,25 @@ TEST_CASE("Ring indices preserve queries across copy and move operations", "[rin
     using compact_uring_veo = cgd::ltj::veo::adaptive<compact_uring_iterator, cgd::ring::util::trait_size>;
     REQUIRE(test_support::copy_and_move_preserve_query<cgd::ring::compressed_unidirectional_index, compact_uring_iterator, compact_uring_veo>(
         "?x 1 ?y . ?y 1 ?z"));
-}
 
-TEST_CASE("static and dynamic compact tries expose the same navigation", "[trie]") {
-    auto data = test_support::motif_graph();
-    std::sort(data.begin(), data.end(), cgd::cltj::comparator_order(0));
+    using byte_iterator = cgd::ring::iterator<cgd::ring::byte_index, uint8_t, uint64_t>;
+    using byte_veo = cgd::ltj::veo::adaptive<byte_iterator, cgd::ring::util::trait_size>;
+    REQUIRE(test_support::copy_and_move_preserve_query<cgd::ring::byte_index, byte_iterator, byte_veo>(
+        "?x 1 ?y . ?y 1 ?z"));
 
-    std::vector<uint32_t> symbols;
-    std::vector<uint64_t> lengths;
-    cgd::cltj::helper::sym_level(data, cgd::cltj::spo_orders[0], 0, 3, symbols, lengths);
-
-    cgd::cltj::compact_trie static_trie(symbols, lengths);
-    cgd::cltj::compact_trie_dyn<> dynamic_trie(symbols, lengths);
-
-    REQUIRE(static_trie.seq.size() == symbols.size());
-    REQUIRE(dynamic_trie.seq.size() == symbols.size() + 1);
-
-    for (uint64_t node = 0; node < symbols.size(); ++node) {
-        INFO("node: " << node);
-        REQUIRE(static_trie.children(node) == dynamic_trie.children(node));
-        REQUIRE(static_trie.first_child(node) == dynamic_trie.first_child(node));
-        REQUIRE(test_support::children_values(static_trie, node) == test_support::children_values(dynamic_trie, node));
-    }
-
-    const auto root_children = static_trie.children(0);
-    REQUIRE(root_children > 1);
-    for (uint64_t child = 1; child <= root_children; ++child) {
-        REQUIRE(static_trie.child(0, child) == dynamic_trie.child(0, child));
-    }
-    REQUIRE(static_trie.nodeselect(0) == dynamic_trie.nodeselect(0));
-
-    const auto first = static_trie.first_child(0);
-    const auto last = first + root_children - 1;
-    for (const uint32_t value : {1U, 2U, 4U, 7U, 9U}) {
-        INFO("seek value: " << value);
-        REQUIRE(static_trie.binary_search_seek(value, first, last) ==
-                dynamic_trie.binary_search_seek(value, first, last));
-    }
+    using hybrid_iterator = cgd::ring::iterator<cgd::ring::hybrid_index, uint8_t, uint64_t>;
+    using hybrid_veo = cgd::ltj::veo::adaptive<hybrid_iterator, cgd::ring::util::trait_size>;
+    REQUIRE(test_support::copy_and_move_preserve_query<cgd::ring::hybrid_index, hybrid_iterator, hybrid_veo>(
+        "?x 1 ?y . ?y 1 ?z"));
 }
 
 TEST_CASE("LTJ iterators preserve traversal behavior", "[iterator]") {
     SECTION("static full trie") {
         require_iterator_contract<cgd::cltj::index, cgd::cltj::iterator<cgd::cltj::index, uint8_t, uint64_t>>();
     }
-    SECTION("dynamic full trie") {
-        require_iterator_contract<cgd::cltj::dynamic_index,
-                                  cgd::cltj::dynamic_iterator<cgd::cltj::dynamic_index, uint8_t, uint64_t>>();
-    }
     SECTION("static meta-trie") {
         require_iterator_contract<cgd::cltj::metatrie_index,
                                   cgd::cltj::metatrie_iterator<cgd::cltj::metatrie_index, uint8_t, uint64_t>>();
-    }
-    SECTION("dynamic meta-trie") {
-        require_iterator_contract<cgd::cltj::dynamic_metatrie_index,
-                                  cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>>();
     }
 }
 

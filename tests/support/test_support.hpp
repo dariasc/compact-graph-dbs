@@ -10,16 +10,12 @@
 
 #include <cgd/cltj/detail/index_builder.hpp>
 #include <cgd/cltj/index/metatrie.hpp>
-#include <cgd/cltj/index/dynamic_metatrie.hpp>
-#include <cgd/cltj/index/dynamic.hpp>
 #include <cgd/cltj/index/compact.hpp>
 #include <cgd/ring/index.hpp>
 #include <cgd/ring/unidirectional_index.hpp>
 #include <cgd/ltj/algorithm.hpp>
-#include <cgd/cltj/query/dynamic_iterator.hpp>
 #include <cgd/cltj/query/iterator.hpp>
 #include <cgd/cltj/query/metatrie_iterator.hpp>
-#include <cgd/cltj/query/dynamic_metatrie_iterator.hpp>
 #include <cgd/ring/query/iterator.hpp>
 #include <cgd/ring/query/unidirectional_iterator.hpp>
 #include <cgd/ring/query/adaptive_intersection.hpp>
@@ -27,7 +23,6 @@
 #include <cgd/ring/query/traits.hpp>
 #include <cgd/rdf/types.hpp>
 #include <cgd/cltj/trie/compact.hpp>
-#include <cgd/cltj/trie/dynamic.hpp>
 #include <cgd/rdf/parse.hpp>
 #include <cgd/ltj/veo/adaptive.hpp>
 #include <cgd/ltj/veo/simple.hpp>
@@ -133,8 +128,6 @@ struct variant_result {
 inline std::vector<variant_result> run_all_variants(const std::string& query) {
     using static_full_iterator = cgd::cltj::iterator<cgd::cltj::index, uint8_t, uint64_t>;
     using static_meta_iterator = cgd::cltj::metatrie_iterator<cgd::cltj::metatrie_index, uint8_t, uint64_t>;
-    using dynamic_full_iterator = cgd::cltj::dynamic_iterator<cgd::cltj::dynamic_index, uint8_t, uint64_t>;
-    using dynamic_meta_iterator = cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>;
     using ring_iterator = cgd::ring::iterator<cgd::ring::index<>, uint8_t, uint64_t>;
     using compact_ring_iterator = cgd::ring::iterator<cgd::ring::compressed_index, uint8_t, uint64_t>;
     using select_ring_iterator = cgd::ring::iterator<cgd::ring::plain_index, uint8_t, uint64_t>;
@@ -154,18 +147,6 @@ inline std::vector<variant_result> run_all_variants(const std::string& query) {
     results.push_back(
         {"static-meta/global", run_query<cgd::cltj::metatrie_index, static_meta_iterator,
                                          cgd::ltj::veo::simple<static_meta_iterator, cgd::ltj::util::trait_size>>(query)});
-    results.push_back({"dynamic-full/adaptive",
-                       run_query<cgd::cltj::dynamic_index, dynamic_full_iterator,
-                                 cgd::ltj::veo::adaptive<dynamic_full_iterator, cgd::ltj::util::trait_size>>(query)});
-    results.push_back(
-        {"dynamic-full/global", run_query<cgd::cltj::dynamic_index, dynamic_full_iterator,
-                                          cgd::ltj::veo::simple<dynamic_full_iterator, cgd::ltj::util::trait_size>>(query)});
-    results.push_back({"dynamic-meta/adaptive",
-                       run_query<cgd::cltj::dynamic_metatrie_index, dynamic_meta_iterator,
-                                 cgd::ltj::veo::adaptive<dynamic_meta_iterator, cgd::ltj::util::trait_size>>(query)});
-    results.push_back(
-        {"dynamic-meta/global", run_query<cgd::cltj::dynamic_metatrie_index, dynamic_meta_iterator,
-                                          cgd::ltj::veo::simple<dynamic_meta_iterator, cgd::ltj::util::trait_size>>(query)});
     results.push_back(
         {"ring/adaptive",
          run_query<cgd::ring::index<>, ring_iterator, cgd::ltj::veo::adaptive<ring_iterator, cgd::ring::util::trait_size>>(query)});

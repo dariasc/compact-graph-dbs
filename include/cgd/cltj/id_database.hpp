@@ -2,11 +2,7 @@
 #define CGD_CLTJ_ID_DATABASE_HPP
 
 #include <cgd/cltj/index/metatrie.hpp>
-#include <cgd/cltj/index/dynamic_metatrie.hpp>
-#include <cgd/cltj/index/dynamic.hpp>
 #include <cgd/cltj/index/compact.hpp>
-#include <cgd/cltj/query/dynamic_iterator.hpp>
-#include <cgd/cltj/query/dynamic_metatrie_iterator.hpp>
 #include <cgd/cltj/query/iterator.hpp>
 #include <cgd/cltj/query/metatrie_iterator.hpp>
 #include <cgd/ltj/algorithm.hpp>
@@ -17,8 +13,8 @@
 
 namespace cgd::cltj {
 
-template <class Index = cgd::cltj::dynamic_index, class Trait = cgd::ltj::util::trait_size,
-          class Iterator = cgd::cltj::dynamic_iterator<Index, uint8_t, uint64_t>,
+template <class Index = cgd::cltj::index, class Trait = cgd::ltj::util::trait_size,
+          class Iterator = cgd::cltj::iterator<Index, uint8_t, uint64_t>,
           class Veo = cgd::ltj::veo::adaptive<Iterator, Trait>>
 class id_database {
   public:
@@ -122,24 +118,6 @@ class id_database {
         m_index.load(in);
     }
 };
-
-// Full Tries + Dynamic + VEO adaptive
-typedef cgd::cltj::id_database<> dynamic_id_database;
-// Full Tries + Dynamic + VEO global
-typedef cgd::cltj::id_database<cgd::cltj::dynamic_index, cgd::ltj::util::trait_size,
-                       cgd::cltj::dynamic_iterator<cgd::cltj::dynamic_index, uint8_t, uint64_t>,
-                       cgd::ltj::veo::simple<cgd::cltj::dynamic_iterator<cgd::cltj::dynamic_index, uint8_t, uint64_t>>>
-    dynamic_id_database_global;
-// Meta Tries + Dynamic + VEO adaptive
-typedef cgd::cltj::id_database<cgd::cltj::dynamic_metatrie_index, cgd::ltj::util::trait_size,
-                       cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>>
-    dynamic_metatrie_id_database;
-// Meta Tries + Dynamic + VEO global
-typedef cgd::cltj::id_database<
-    cgd::cltj::dynamic_metatrie_index, cgd::ltj::util::trait_size,
-    cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>,
-    cgd::ltj::veo::simple<cgd::cltj::dynamic_metatrie_iterator<cgd::cltj::dynamic_metatrie_index, uint8_t, uint64_t>>>
-    dynamic_metatrie_id_database_global;
 
 // Full Tries + Static + VEO adaptive
 typedef cgd::cltj::id_database<cgd::cltj::index> static_id_database;
