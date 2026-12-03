@@ -5,3 +5,5 @@ PointerAlignment: Left
 ReferenceAlignment: Left
 SortIncludes: false
 AllowShortFunctionsOnASingleLine: Empty
+KeepEmptyLines:
+  AtStartOfBlock: false

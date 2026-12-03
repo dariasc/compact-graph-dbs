@@ -24,7 +24,7 @@
 
 namespace ring {
 class bwt_interval {
-    uint64_t l = 0;
+    uint64_t l = 1;
     uint64_t r = 0;
     uint64_t cur_val = uint64_t(-1);
     uint64_t cur_rank = uint64_t(-1);
@@ -67,8 +67,12 @@ class bwt_interval {
         return r;
     }
 
+    inline bool empty() const {
+        return l > r;
+    }
+
     inline uint64_t size() const {
-        return r - l + 1;
+        return empty() ? 0 : r - l + 1;
     }
 };
 

@@ -440,11 +440,12 @@ template <class index_scheme_t, class var_t, class cons_t> class ltj_iterator_li
 
         // Count children
         auto cnt = trie->children(it);
+        const auto root_gap = m_ptr_index->gaps[m_trie_i / 2];
         // Leftmost
-        auto first = trie->child(it, 1, 0); // no root -> gap = 0
+        auto first = trie->child(it, 1, root_gap);
         leftmost_leaf = trie->first_child(first);
         // Rightmost
-        it = trie->child(it, cnt, m_ptr_index->gaps[m_trie_i / 2]);
+        it = trie->child(it, cnt, root_gap);
         cnt = trie->children(it);
         rightmost_leaf = trie->first_child(it) + cnt - 1;
         return rightmost_leaf - leftmost_leaf + 1;

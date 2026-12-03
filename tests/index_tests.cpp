@@ -51,6 +51,48 @@ template <class Index, class Iterator> void require_iterator_contract() {
     REQUIRE(iterator.leap(0, 2) == 2);
 }
 
+template <class Index, class Iterator> void require_fixed_one_subtree_sizes() {
+    auto data = test_support::motif_graph();
+    Index index(data);
+
+    for (uint8_t fixed = rdf::s; fixed <= rdf::o; ++fixed) {
+        uint32_t maximum = 0;
+        for (const auto& triple : data) {
+            maximum = std::max(maximum, triple[fixed]);
+        }
+        for (uint32_t value = 1; value <= maximum; ++value) {
+            const auto expected = static_cast<uint64_t>(
+                std::count_if(data.begin(), data.end(), [&](const auto& triple) { return triple[fixed] == value; }));
+            if (expected == 0) {
+                continue;
+            }
+
+            ltj::triple_pattern pattern;
+            pattern.var_s(0);
+            pattern.var_p(1);
+            pattern.var_o(2);
+            if (fixed == rdf::s) {
+                pattern.const_s(value);
+            } else if (fixed == rdf::p) {
+                pattern.const_p(value);
+            } else {
+                pattern.const_o(value);
+            }
+            Iterator iterator(&pattern, &index);
+            REQUIRE_FALSE(iterator.is_empty());
+            REQUIRE(iterator.nfixed == 1);
+
+            for (uint8_t remaining = rdf::s; remaining <= rdf::o; ++remaining) {
+                if (remaining == fixed) {
+                    continue;
+                }
+                CAPTURE(fixed, value, remaining);
+                REQUIRE(iterator.subtree_size_fixed1(static_cast<rdf::state_type>(remaining)) == expected);
+            }
+        }
+    }
+}
+
 template <class Index, class Iterator>
 void require_cltj_boundary_results(const std::vector<rdf::spo_triple>& data, const std::string& query,
                                    const result_type& expected) {
@@ -381,5 +423,17 @@ TEST_CASE("LTJ iterators preserve traversal behavior", "[iterator]") {
     SECTION("dynamic meta-trie") {
         require_iterator_contract<cltj::compact_ltj_metatrie_dyn,
                                   ltj::ltj_iterator_metatrie_dyn<cltj::compact_ltj_metatrie_dyn, uint8_t, uint64_t>>();
+    }
+}
+
+TEST_CASE("static LTJ fixed-one subtree sizes match triple counts", "[iterator][subtree]") {
+    SECTION("static full trie") {
+        require_fixed_one_subtree_sizes<cltj::compact_ltj,
+                                        ltj::ltj_iterator_lite<cltj::compact_ltj, uint8_t, uint64_t>>();
+    }
+    SECTION("static meta-trie") {
+        require_fixed_one_subtree_sizes<
+            cltj::compact_ltj_metatrie,
+            ltj::ltj_iterator_metatrie<cltj::compact_ltj_metatrie, uint8_t, uint64_t>>();
     }
 }
