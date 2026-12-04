@@ -166,7 +166,7 @@ class path_cursor {
         return &*m_session;
     }
 
-    void init_guards(index_type& index) {
+    void init_guards(index_type& index, bool enable_guards) {
         const auto& mach = m_algorithm.machine();
         const bool accepts_empty = mach.accepts_forward(mach.initial_states());
         m_accepts_empty = accepts_empty;
@@ -178,7 +178,7 @@ class path_cursor {
             m_bwd_preds = cgd::rpq::detail::get_boundary_predicates(
                 mach, cgd::rpq::detail::traversal_direction::backward);
         }
-        if (accepts_empty) {
+        if (accepts_empty || !enable_guards) {
             return;
         }
 
@@ -254,13 +254,14 @@ class path_cursor {
   public:
     path_cursor(compiled_path_pattern&& pattern, index_type& index,
                 cgd::rpq::evaluation strategy = cgd::rpq::evaluation::nodewise,
-                cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
+                cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional,
+                bool enable_guards = true)
         : m_subject(pattern.term_s), m_object(pattern.term_o),
           m_repeated_var(m_subject.is_variable && m_object.is_variable && m_subject.value == m_object.value),
           m_algorithm(index, std::move(pattern.automaton)), m_strategy(strategy),
           m_reachability(reachability) {
         m_stack.reserve(8);
-        init_guards(index);
+        init_guards(index, enable_guards);
     }
 
     bool is_empty() const {

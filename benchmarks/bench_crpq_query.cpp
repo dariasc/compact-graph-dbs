@@ -142,7 +142,7 @@ template <class Index, template <class, class, class> class TripleIterator, clas
 int run_queries_with_veo(const std::string& index_path, const std::string& query_path, uint64_t limit, uint64_t timeout,
                          cgd::crpq::execution_strategy strategy,
                          cgd::rpq::evaluation rpq_evaluation, cgd::rpq::reachability_mode reachability_mode,
-                         cgd::ltj::producer_mode producer_mode, bool numeric_ids) {
+                         cgd::ltj::producer_mode producer_mode, bool numeric_ids, bool enable_guards) {
     Index index;
     if (!sdsl::load_from_file(index, index_path)) {
         std::cerr << "Unable to load index: " << index_path << '\n';
@@ -184,7 +184,8 @@ int run_queries_with_veo(const std::string& index_path, const std::string& query
         try {
             results_type results;
             const auto start = std::chrono::high_resolution_clock::now();
-            algorithm_type algorithm(parsed.query, index, parsed.predicates, strategy, rpq_evaluation, reachability_mode);
+            algorithm_type algorithm(parsed.query, index, parsed.predicates, strategy, rpq_evaluation,
+                                     reachability_mode, enable_guards);
             algorithm.set_producer_mode(producer_mode);
             algorithm.join(results, limit, timeout);
             const auto stop = std::chrono::high_resolution_clock::now();
@@ -202,21 +203,25 @@ template <class Index, template <class, class, class> class TripleIterator>
 int run_queries(const std::string& index_path, const std::string& query_path, uint64_t limit, uint64_t timeout,
                 cgd::crpq::execution_strategy strategy,
                 cgd::rpq::evaluation rpq_evaluation, cgd::rpq::reachability_mode reachability_mode,
-                crpq_veo veo, cgd::ltj::producer_mode producer_mode, bool numeric_ids) {
+                crpq_veo veo, cgd::ltj::producer_mode producer_mode, bool numeric_ids, bool enable_guards) {
     using iterator_type = TripleIterator<Index, uint8_t, uint64_t>;
     switch (veo) {
         case crpq_veo::adaptive:
             return run_queries_with_veo<Index, TripleIterator, cgd::crpq::veo::adaptive<Index, iterator_type>>(
-                index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, producer_mode, numeric_ids);
+                index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, producer_mode,
+                numeric_ids, enable_guards);
         case crpq_veo::simple:
             return run_queries_with_veo<Index, TripleIterator, cgd::crpq::veo::simple<Index, iterator_type>>(
-                index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, producer_mode, numeric_ids);
+                index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, producer_mode,
+                numeric_ids, enable_guards);
         case crpq_veo::iring:
             return run_queries_with_veo<Index, TripleIterator, cgd::crpq::veo::iring<Index, iterator_type>>(
-                index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, producer_mode, numeric_ids);
+                index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, producer_mode,
+                numeric_ids, enable_guards);
         case crpq_veo::iring_adaptive:
             return run_queries_with_veo<Index, TripleIterator, cgd::crpq::veo::iring_adaptive<Index, iterator_type>>(
-                index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, producer_mode, numeric_ids);
+                index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, producer_mode,
+                numeric_ids, enable_guards);
     }
     return 1;
 }
@@ -224,59 +229,68 @@ int run_queries(const std::string& index_path, const std::string& query_path, ui
 int dispatch(const std::string& index_path, const std::string& query_path, const std::string& index_kind,
              uint64_t limit, uint64_t timeout, cgd::crpq::execution_strategy strategy,
              cgd::rpq::evaluation rpq_evaluation, cgd::rpq::reachability_mode reachability_mode,
-             crpq_veo veo, cgd::ltj::producer_mode producer_mode, bool numeric_ids) {
+             crpq_veo veo, cgd::ltj::producer_mode producer_mode, bool numeric_ids, bool enable_guards) {
     if (index_kind == "cltj") {
         return run_queries<cgd::cltj::index, cgd::cltj::iterator>(index_path, query_path, limit, timeout,
                                                                   strategy, rpq_evaluation, reachability_mode, veo,
-                                                                  producer_mode, numeric_ids);
+                                                                  producer_mode, numeric_ids, enable_guards);
     }
     if (index_kind == "xcltj") {
         return run_queries<cgd::cltj::metatrie_index, cgd::cltj::metatrie_iterator>(
-            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids);
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
     }
     if (index_kind == "uncltj") {
         return run_queries<cgd::cltj::uncompressed_index, cgd::cltj::iterator>(index_path, query_path, limit, timeout,
                                                                                strategy, rpq_evaluation,
-                                                                               reachability_mode, veo, producer_mode, numeric_ids);
+                                                                               reachability_mode, veo, producer_mode,
+                                                                               numeric_ids, enable_guards);
     }
     if (index_kind == "ring") {
         return run_queries<cgd::ring::index<>, cgd::ring::iterator>(index_path, query_path, limit, timeout,
                                                                     strategy, rpq_evaluation, reachability_mode, veo,
-                                                                    producer_mode, numeric_ids);
+                                                                    producer_mode, numeric_ids, enable_guards);
     }
     if (index_kind == "c-ring") {
         return run_queries<cgd::ring::compressed_index, cgd::ring::iterator>(index_path, query_path, limit, timeout,
                                                                              strategy, rpq_evaluation,
-                                                                             reachability_mode, veo, producer_mode, numeric_ids);
+                                                                             reachability_mode, veo, producer_mode,
+                                                                             numeric_ids, enable_guards);
     }
     if (index_kind == "ring-sel") {
         return run_queries<cgd::ring::plain_index, cgd::ring::iterator>(index_path, query_path, limit, timeout,
                                                                         strategy, rpq_evaluation, reachability_mode,
-                                                                        veo, producer_mode, numeric_ids);
+                                                                        veo, producer_mode, numeric_ids, enable_guards);
     }
     if (index_kind == "uring") {
         return run_queries<cgd::ring::unidirectional_index<>, cgd::ring::unidirectional_iterator>(
-            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids);
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
     }
     if (index_kind == "c-uring") {
         return run_queries<cgd::ring::compressed_unidirectional_index, cgd::ring::unidirectional_iterator>(
-            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids);
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
     }
     if (index_kind == "b-ring") {
         return run_queries<cgd::ring::byte_index, cgd::ring::iterator>(
-            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids);
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
     }
     if (index_kind == "b-uring") {
         return run_queries<cgd::ring::byte_unidirectional_index, cgd::ring::unidirectional_iterator>(
-            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids);
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
     }
     if (index_kind == "h-ring") {
         return run_queries<cgd::ring::hybrid_index, cgd::ring::iterator>(
-            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids);
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
     }
     if (index_kind == "h-uring") {
         return run_queries<cgd::ring::hybrid_unidirectional_index, cgd::ring::unidirectional_iterator>(
-            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids);
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
     }
     std::cerr << "Unsupported CRPQ index kind: " << index_kind << '\n';
     return 1;
@@ -286,9 +300,9 @@ int dispatch(const std::string& index_path, const std::string& query_path, const
 
 int main(int argc, char** argv) {
     std::cout.setf(std::ios::unitbuf);
-    if (argc < 4 || argc > 13) {
+    if (argc < 4 || argc > 14) {
         std::cout << "Usage: " << argv[0]
-                  << " <index> <queries> <index-kind> [limit] [timeout] [streaming|table_join|post_verify] [nodewise|selective|batched] [uni|bidi] [adaptive|global|iring|iring-adaptive] [dynamic|always-filter|always-producer] [--ids]\n";
+                  << " <index> <queries> <index-kind> [limit] [timeout] [streaming|table_join|post_verify] [nodewise|selective|batched] [uni|bidi] [adaptive|global|iring|iring-adaptive] [dynamic|always-filter|always-producer] [--ids] [--no-guards]\n";
         return 1;
     }
 
@@ -304,10 +318,13 @@ int main(int argc, char** argv) {
         crpq_veo veo = crpq_veo::adaptive;
         cgd::ltj::producer_mode producer_mode = cgd::ltj::producer_mode::dynamic;
         bool numeric_ids = false;
+        bool enable_guards = true;
         for (int i = 6; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--ids") {
                 numeric_ids = true;
+            } else if (arg == "--no-guards") {
+                enable_guards = false;
             } else if (arg == "streaming" || arg == "table_join" || arg == "post_verify") {
                 strategy = parse_execution_strategy(arg);
             } else if (arg == "nodewise" || arg == "selective" || arg == "batched") {
@@ -324,7 +341,7 @@ int main(int argc, char** argv) {
             }
         }
         return dispatch(index_path, query_path, index_kind, limit, timeout, strategy,
-                        rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids);
+                        rpq_evaluation, reachability_mode, veo, producer_mode, numeric_ids, enable_guards);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

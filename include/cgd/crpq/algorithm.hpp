@@ -282,7 +282,8 @@ class algorithm {
     void build(compiled_query&& plan, index_type& index,
                cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
                cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional,
-               execution_strategy strategy = execution_strategy::streaming) {
+               execution_strategy strategy = execution_strategy::streaming,
+               bool enable_guards = true) {
         static_assert(std::is_same_v<index_type, typename triple_iterator_type::index_scheme_type>,
                       "CRPQ index and triple iterator index types must match");
 
@@ -311,7 +312,7 @@ class algorithm {
                 const auto subject = path.term_s;
                 const auto object = path.term_o;
 
-                m_cursors.emplace_back(std::move(path), index, rpq_evaluation, reachability);
+                m_cursors.emplace_back(std::move(path), index, rpq_evaluation, reachability, enable_guards);
 
                 register_variable(subject, cursor_id);
                 if (!subject.is_variable || !object.is_variable || subject.value != object.value) {
@@ -344,15 +345,17 @@ class algorithm {
     algorithm(const query& source, index_type& index, const predicate_map_type& predicates,
               execution_strategy strategy,
               cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
-              cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
+              cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional,
+              bool enable_guards = true)
         : algorithm(compiled_query(source, predicates, cgd::rpq::detail::index_predicate_count(index)), index,
-                    strategy, rpq_evaluation, reachability) {}
+                    strategy, rpq_evaluation, reachability, enable_guards) {}
 
     algorithm(compiled_query&& plan, index_type& index,
               execution_strategy strategy,
               cgd::rpq::evaluation rpq_evaluation = cgd::rpq::evaluation::nodewise,
-              cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional) {
-        build(std::move(plan), index, rpq_evaluation, reachability, strategy);
+              cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional,
+              bool enable_guards = true) {
+        build(std::move(plan), index, rpq_evaluation, reachability, strategy, enable_guards);
     }
 
     algorithm(const algorithm&) = delete;

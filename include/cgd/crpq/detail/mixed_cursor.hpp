@@ -36,9 +36,10 @@ template <class Index, class TripleIterator> class mixed_cursor {
 
     mixed_cursor(compiled_path_pattern&& pattern, Index& index,
                  cgd::rpq::evaluation strategy,
-                 cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional)
+                 cgd::rpq::reachability_mode reachability = cgd::rpq::reachability_mode::unidirectional,
+                 bool enable_guards = true)
         : m_cursor(std::in_place_type<path_cursor_type>, std::move(pattern), index, strategy,
-                   reachability) {}
+                   reachability, enable_guards) {}
 
     bool is_triple() const {
         return std::holds_alternative<triple_cursor_type>(m_cursor);
