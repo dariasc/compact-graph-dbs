@@ -13,7 +13,6 @@
 
 #include <cgd/ring/storage/bwt.hpp>
 #include <cgd/ring/storage/byte_bwt.hpp>
-#include <cgd/ring/storage/hybrid_bwt.hpp>
 #include <cgd/ring/storage/interval.hpp>
 
 namespace cgd::ring::detail {
@@ -22,13 +21,6 @@ namespace cgd::ring::detail {
 template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
 inline void count_byte_level(const byte_wm<B_SIZE, ByteRank>& wm, uint64_t left, uint64_t right, uint32_t counts[256]) {
     wm.byte_levels[0].index.count_histogram_in_slice(left, right, counts);
-}
-
-// Overload for hybrid_wm ByteLevel
-template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
-inline void count_hybrid_byte_level(const hybrid_wm<B_SIZE, ByteRank>& wm, size_t lvl, uint64_t left, uint64_t right,
-                                    uint32_t counts[256]) {
-    wm.byte_levels[lvl].index.count_histogram_in_slice(left, right, counts);
 }
 
 // -------------------------------------------------------------
@@ -124,157 +116,6 @@ inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const byte_b
     }
 }
 
-// 3. Hybrid BWT
-template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
-inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const hybrid_bwt<B_SIZE, ByteRank>& bwt_tgt,
-                                 std::vector<uint64_t>& res) {
-    if (I.left() > I.right()) return;
-    const auto& wm = bwt_tgt.get_wm();
-    if (wm.empty() || res.empty()) return;
-
-    uint64_t left = I.left();
-    uint64_t right = std::min(I.right(), static_cast<uint64_t>(wm.size() - 1));
-    if (left > right) return;
-
-    if (wm.r_bin == 0) {
-        const size_t num_parts = res.size();
-        const size_t shift = (k <= 8) ? (8 - k) : 0;
-#if defined(__AVX2__)
-        if (!(left == 0 && right + 1 == wm.size()) && k <= 3) {
-            const size_t num_buckets = std::min<size_t>(size_t(1) << k, num_parts);
-            wm.byte_levels[0].index.count_buckets_in_slice(left, right, shift, num_buckets, res.data());
-            return;
-        }
-#endif
-        uint32_t counts[256] = {0};
-        if (left == 0 && right + 1 == wm.size()) {
-            for (int c = 0; c < 256; ++c) {
-                counts[c] = static_cast<uint32_t>(wm.byte_levels[0].C[c + 1] - wm.byte_levels[0].C[c]);
-            }
-        } else {
-            count_hybrid_byte_level(wm, 0, left, right, counts);
-        }
-        for (int c = 0; c < 256; ++c) {
-            size_t part = c >> shift;
-            if (part < num_parts) res[part] += counts[c];
-        }
-        return;
-    }
-
-    if (k <= static_cast<uint64_t>(wm.r_bin)) {
-        struct item {
-            uint64_t l;
-            uint64_t r;
-            uint32_t depth;
-            uint64_t prefix;
-        };
-        std::queue<item> q;
-        q.push({left, right, 0, 0});
-        while (!q.empty()) {
-            auto curr = q.front();
-            q.pop();
-            if (curr.depth == k) {
-                if (curr.prefix < res.size()) {
-                    res[curr.prefix] = (curr.r >= curr.l) ? (curr.r - curr.l + 1) : 0;
-                }
-            } else {
-                if (curr.l > curr.r) {
-                    q.push({1, 0, curr.depth + 1, curr.prefix << 1U});
-                    q.push({1, 0, curr.depth + 1, (curr.prefix << 1U) | 1U});
-                } else {
-                    uint64_t z_l = wm.bin_levels[curr.depth].rank0(curr.l);
-                    uint64_t z_r = wm.bin_levels[curr.depth].rank0(curr.r + 1);
-                    uint64_t zeros = z_r - z_l;
-                    uint64_t ones = (curr.r - curr.l + 1) - zeros;
-
-                    if (zeros > 0) {
-                        q.push({z_l, z_r - 1, curr.depth + 1, curr.prefix << 1U});
-                    } else {
-                        q.push({1, 0, curr.depth + 1, curr.prefix << 1U});
-                    }
-
-                    if (ones > 0) {
-                        uint64_t o_l = curr.l - z_l;
-                        uint64_t o_r = curr.r + 1 - z_r;
-                        uint64_t base = wm.bin_levels[curr.depth].zeros_count;
-                        q.push({base + o_l, base + o_r - 1, curr.depth + 1, (curr.prefix << 1U) | 1U});
-                    } else {
-                        q.push({1, 0, curr.depth + 1, (curr.prefix << 1U) | 1U});
-                    }
-                }
-            }
-        }
-        return;
-    }
-
-    // k > r_bin: BFS down to r_bin, then inspect byte_levels[0]
-    struct bin_leaf {
-        uint64_t l;
-        uint64_t r;
-        uint64_t prefix;
-    };
-    std::vector<bin_leaf> leaves;
-    struct item {
-        uint64_t l;
-        uint64_t r;
-        uint32_t depth;
-        uint64_t prefix;
-    };
-    std::queue<item> q;
-    q.push({left, right, 0, 0});
-    while (!q.empty()) {
-        auto curr = q.front();
-        q.pop();
-        if (curr.depth == static_cast<uint32_t>(wm.r_bin)) {
-            leaves.push_back({curr.l, curr.r, curr.prefix});
-        } else {
-            if (curr.l > curr.r) {
-                q.push({1, 0, curr.depth + 1, curr.prefix << 1U});
-                q.push({1, 0, curr.depth + 1, (curr.prefix << 1U) | 1U});
-            } else {
-                uint64_t z_l = wm.bin_levels[curr.depth].rank0(curr.l);
-                uint64_t z_r = wm.bin_levels[curr.depth].rank0(curr.r + 1);
-                uint64_t zeros = z_r - z_l;
-                uint64_t ones = (curr.r - curr.l + 1) - zeros;
-
-                if (zeros > 0) {
-                    q.push({z_l, z_r - 1, curr.depth + 1, curr.prefix << 1U});
-                } else {
-                    q.push({1, 0, curr.depth + 1, curr.prefix << 1U});
-                }
-
-                if (ones > 0) {
-                    uint64_t o_l = curr.l - z_l;
-                    uint64_t o_r = curr.r + 1 - z_r;
-                    uint64_t base = wm.bin_levels[curr.depth].zeros_count;
-                    q.push({base + o_l, base + o_r - 1, curr.depth + 1, (curr.prefix << 1U) | 1U});
-                } else {
-                    q.push({1, 0, curr.depth + 1, (curr.prefix << 1U) | 1U});
-                }
-            }
-        }
-    }
-
-    const size_t rem_bits = k - wm.r_bin;
-    const size_t byte_shift = (rem_bits <= 8) ? (8 - rem_bits) : 0;
-    const size_t num_parts = res.size();
-
-    for (const auto& leaf : leaves) {
-        if (leaf.l <= leaf.r) {
-            uint32_t counts[256] = {0};
-            count_hybrid_byte_level(wm, 0, leaf.l, leaf.r, counts);
-            for (int c = 0; c < 256; ++c) {
-                if (counts[c] > 0) {
-                    size_t part = (leaf.prefix << rem_bits) | (c >> byte_shift);
-                    if (part < num_parts) {
-                        res[part] += counts[c];
-                    }
-                }
-            }
-        }
-    }
-}
-
 // -------------------------------------------------------------
 // approx_intersect_fwd
 // -------------------------------------------------------------
@@ -346,27 +187,6 @@ inline void approx_intersect_fwd(uint64_t k, uint64_t src_value, const BWT_SRC& 
             }
         }
     }
-
-    uint64_t r = 0, l = 0, p_rnk = 0;
-    for (size_t i = 0; i < res.size(); ++i) {
-        r = part_sizes[i] + l;
-        uint64_t rnk = bwt_src.ranky(r, src_value);
-        res[i] = rnk - p_rnk;
-        p_rnk = rnk;
-        l = r;
-    }
-}
-
-// 3. Hybrid BWT
-template <class BWT_SRC, size_t B_SIZE, template <size_t, size_t> class ByteRank>
-inline void approx_intersect_fwd(uint64_t k, uint64_t src_value, const BWT_SRC& bwt_src,
-                                 const hybrid_bwt<B_SIZE, ByteRank>& bwt_tgt, std::vector<uint64_t>& res) {
-    const auto& wm = bwt_tgt.get_wm();
-    if (wm.empty() || res.empty()) return;
-
-    std::vector<uint64_t> part_sizes(res.size(), 0);
-    bwt_interval full_int(0, wm.size() - 1);
-    approx_intersect_bwd(k, full_int, bwt_tgt, part_sizes);
 
     uint64_t r = 0, l = 0, p_rnk = 0;
     for (size_t i = 0; i < res.size(); ++i) {

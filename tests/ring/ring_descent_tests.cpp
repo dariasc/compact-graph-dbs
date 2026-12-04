@@ -149,7 +149,7 @@ TEST_CASE("Ring direct subject-predicate descent returns matching objects", "[ri
         require_subject_predicate_descent<cgd::ring::byte_index>();
     }
     SECTION("hybrid Ring") {
-        require_subject_predicate_descent<cgd::ring::hybrid_index>();
+        require_subject_predicate_descent<cgd::ring::compressed_byte_index>();
     }
 }
 
@@ -167,7 +167,7 @@ TEST_CASE("Ring direct predicate-object descent returns matching subjects", "[ri
         require_predicate_object_descent<cgd::ring::byte_index>();
     }
     SECTION("hybrid Ring") {
-        require_predicate_object_descent<cgd::ring::hybrid_index>();
+        require_predicate_object_descent<cgd::ring::compressed_byte_index>();
     }
 }
 
@@ -185,6 +185,6 @@ TEST_CASE("Ring direct object-subject descent returns matching predicates", "[ri
         require_object_subject_descent<cgd::ring::byte_index>();
     }
     SECTION("hybrid Ring") {
-        require_object_subject_descent<cgd::ring::hybrid_index>();
+        require_object_subject_descent<cgd::ring::compressed_byte_index>();
     }
 }

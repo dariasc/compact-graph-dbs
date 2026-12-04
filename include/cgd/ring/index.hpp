@@ -33,7 +33,6 @@
 
 #include <cgd/ring/storage/bwt.hpp>
 #include <cgd/ring/storage/byte_bwt.hpp>
-#include <cgd/ring/storage/hybrid_bwt.hpp>
 #include <cgd/ring/storage/interval.hpp>
 #include <cgd/ring/query/approx_intersect.hpp>
 #include <cgd/rdf/types.hpp>
@@ -724,7 +723,6 @@ using compressed_index = index<bwt_rrr, bwt_rrr>;
 using plain_index = index<bwt_plain, bwt_plain>;
 using byte_index = index<byte_bwt<>, byte_bwt<>>;
 using compressed_byte_index = index<compressed_byte_bwt, compressed_byte_bwt>;
-using hybrid_index = index<hybrid_bwt<>, hybrid_bwt<>>;
 
 } // namespace ring
 

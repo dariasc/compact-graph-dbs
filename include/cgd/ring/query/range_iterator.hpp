@@ -87,7 +87,6 @@ template <class wt_t> class wavelet_range_iterator {
 };
 
 template <size_t B_SIZE, template <size_t, size_t> class ByteRank> class byte_wm;
-template <size_t B_SIZE, template <size_t, size_t> class ByteRank> class hybrid_wm;
 
 template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
 class wavelet_range_iterator<byte_wm<B_SIZE, ByteRank>> {
@@ -153,34 +152,6 @@ class wavelet_range_iterator<byte_wm<B_SIZE, ByteRank>> {
             const auto& lvl = m_wt_ptr->byte_levels[f.d];
             auto [rl, rr] = lvl.index.rank_pair(b, f.l, f.r + 1);
             push_node(f.d + 1, lvl.C[b] + rl, lvl.C[b] + rr - 1, next_prefix);
-        }
-        return 0;
-    }
-};
-
-template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
-class wavelet_range_iterator<hybrid_wm<B_SIZE, ByteRank>> {
-  public:
-    typedef hybrid_wm<B_SIZE, ByteRank> wt_type;
-    typedef typename wt_type::size_type size_type;
-    typedef typename wt_type::value_type value_type;
-
-  private:
-    std::vector<value_type> m_values;
-    size_t m_idx = 0;
-
-  public:
-    wavelet_range_iterator() = default;
-
-    wavelet_range_iterator(const wt_type* wt_ptr, const sdsl::range_type& range) {
-        if (wt_ptr && range[0] <= range[1]) {
-            m_values = wt_ptr->all_values_in_range(range[0], range[1]);
-        }
-    }
-
-    value_type next() {
-        if (m_idx < m_values.size()) {
-            return m_values[m_idx++];
         }
         return 0;
     }

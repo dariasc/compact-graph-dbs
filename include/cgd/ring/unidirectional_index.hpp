@@ -33,7 +33,6 @@
 
 #include <cgd/ring/storage/bwt.hpp>
 #include <cgd/ring/storage/byte_bwt.hpp>
-#include <cgd/ring/storage/hybrid_bwt.hpp>
 #include <cgd/ring/storage/interval.hpp>
 #include <cgd/ring/query/approx_intersect.hpp>
 #include <cgd/rdf/types.hpp>
@@ -703,7 +702,6 @@ template <class bwt_t = bwt<>> class unidirectional_index {
 using compressed_unidirectional_index = unidirectional_index<bwt_rrr>;
 using byte_unidirectional_index = unidirectional_index<byte_bwt<>>;
 using compressed_byte_unidirectional_index = unidirectional_index<compressed_byte_bwt>;
-using hybrid_unidirectional_index = unidirectional_index<hybrid_bwt<>>;
 
 } // namespace ring
 
