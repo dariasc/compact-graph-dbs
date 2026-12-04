@@ -173,8 +173,11 @@ public:
     }
 
     inline size_t select(uint8_t c, size_t k) const {
+        if (__builtin_expect(n == 0, 0)) return 0;
         size_t num_sb = (n + S_SIZE - 1) / S_SIZE;
-        size_t low_sb = 0, high_sb = num_sb, sb = 0;
+        if (__builtin_expect(k >= superblocks[num_sb].count[c], 0)) return n;
+
+        size_t low_sb = 0, high_sb = num_sb - 1, sb = 0;
         while (low_sb <= high_sb) {
             size_t mid = low_sb + (high_sb - low_sb) / 2;
             if (superblocks[mid].count[c] <= k) {
@@ -190,7 +193,7 @@ public:
         size_t num_b = (n + B_SIZE - 1) / B_SIZE;
         size_t end_b = std::min((sb + 1) * (S_SIZE / B_SIZE), num_b);
 
-        size_t low_b = start_b, high_b = end_b, b = start_b;
+        size_t low_b = start_b, high_b = end_b - 1, b = start_b;
         while (low_b <= high_b) {
             size_t mid = low_b + (high_b - low_b) / 2;
             if (superblocks[sb].count[c] + blocks[mid].count[c] <= k) {
