@@ -32,8 +32,8 @@ void visit_wavelet_range(const WaveletMatrix& wavelet, const typename WaveletMat
     visit_wavelet_range(wavelet, children[1], child_ranges[1], (tree_position << 1U) | 1U, allow, callback);
 }
 
-template <size_t B_SIZE, class Allow, class Callback>
-void visit_byte_wm_level(const cgd::ring::byte_wm<B_SIZE>& wm, int d, uint64_t l, uint64_t r,
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank, class Allow, class Callback>
+void visit_byte_wm_level(const cgd::ring::byte_wm<B_SIZE, ByteRank>& wm, int d, uint64_t l, uint64_t r,
                          uint64_t prefix, uint64_t bit_depth, Allow& allow, Callback& callback) {
     if (l > r) return;
     if (l == r) {
@@ -41,7 +41,7 @@ void visit_byte_wm_level(const cgd::ring::byte_wm<B_SIZE>& wm, int d, uint64_t l
         uint64_t sym = prefix;
         uint64_t cur_depth = bit_depth;
         for (int ld = d; ld < static_cast<int>(wm.total_levels); ++ld) {
-            const uint8_t b = wm.byte_levels[ld].index.data[idx];
+            const uint8_t b = wm.byte_levels[ld].index.access(idx);
             sym = (sym << 8U) | b;
             cur_depth += 8;
             if (ld + 1 < static_cast<int>(wm.total_levels)) {
@@ -153,8 +153,8 @@ void visit_byte_wm_level(const cgd::ring::byte_wm<B_SIZE>& wm, int d, uint64_t l
     }
 }
 
-template <size_t B_SIZE, class Allow, class Callback>
-void visit_byte_wm_bfs(const cgd::ring::byte_wm<B_SIZE>& wm, uint64_t left, uint64_t right,
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank, class Allow, class Callback>
+void visit_byte_wm_bfs(const cgd::ring::byte_wm<B_SIZE, ByteRank>& wm, uint64_t left, uint64_t right,
                        Allow& allow, Callback& callback) {
     if (left > right || wm.n == 0) return;
     if (!allow(wm.w, 1)) return;
@@ -300,8 +300,8 @@ void visit_byte_wm_bfs(const cgd::ring::byte_wm<B_SIZE>& wm, uint64_t left, uint
     }
 }
 
-template <size_t B_SIZE, class Allow, class Callback>
-void visit_bwt_range(const cgd::ring::byte_bwt<B_SIZE>& bwt, uint64_t left, uint64_t right,
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank, class Allow, class Callback>
+void visit_bwt_range(const cgd::ring::byte_bwt<B_SIZE, ByteRank>& bwt, uint64_t left, uint64_t right,
                      Allow&& allow, Callback&& callback) {
     if (left > right) return;
     const auto& wm = bwt.get_wm();
@@ -310,8 +310,8 @@ void visit_bwt_range(const cgd::ring::byte_bwt<B_SIZE>& bwt, uint64_t left, uint
     visit_byte_wm_level(wm, 0, left, right, 0, 0, allow, callback);
 }
 
-template <size_t B_SIZE, class Allow, class Callback>
-void visit_hybrid_wm_level(const cgd::ring::hybrid_wm<B_SIZE>& wm, int d, uint64_t l, uint64_t r,
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank, class Allow, class Callback>
+void visit_hybrid_wm_level(const cgd::ring::hybrid_wm<B_SIZE, ByteRank>& wm, int d, uint64_t l, uint64_t r,
                            uint64_t prefix, uint64_t bit_depth, Allow& allow, Callback& callback) {
     if (l > r) return;
     if (d == static_cast<int>(wm.total_levels)) {
@@ -346,7 +346,7 @@ void visit_hybrid_wm_level(const cgd::ring::hybrid_wm<B_SIZE>& wm, int d, uint64
             uint64_t sym = prefix;
             uint64_t cur_depth = bit_depth;
             for (int ld = l_byte; ld < static_cast<int>(wm.byte_levels.size()); ++ld) {
-                const uint8_t b = wm.byte_levels[ld].index.data[idx];
+                const uint8_t b = wm.byte_levels[ld].index.access(idx);
                 sym = (sym << 8U) | b;
                 cur_depth += 8;
                 if (ld + 1 < static_cast<int>(wm.byte_levels.size())) {
@@ -458,8 +458,8 @@ void visit_hybrid_wm_level(const cgd::ring::hybrid_wm<B_SIZE>& wm, int d, uint64
     }
 }
 
-template <size_t B_SIZE, class Allow, class Callback>
-void visit_bwt_range(const cgd::ring::hybrid_bwt<B_SIZE>& bwt, uint64_t left, uint64_t right,
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank, class Allow, class Callback>
+void visit_bwt_range(const cgd::ring::hybrid_bwt<B_SIZE, ByteRank>& bwt, uint64_t left, uint64_t right,
                      Allow&& allow, Callback&& callback) {
     if (left > right) return;
     const auto& wm = bwt.get_wm();

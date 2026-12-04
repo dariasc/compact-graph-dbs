@@ -128,6 +128,12 @@ inline int dispatch_build_id(const std::string& dataset, const std::string& inde
     if (index_kind == "b-uring") {
         return build_id_index<cgd::ring::byte_unidirectional_index>(dataset, ".b-uring");
     }
+    if (index_kind == "cb-ring") {
+        return build_id_index<cgd::ring::compressed_byte_index>(dataset, ".cb-ring");
+    }
+    if (index_kind == "cb-uring") {
+        return build_id_index<cgd::ring::compressed_byte_unidirectional_index>(dataset, ".cb-uring");
+    }
     if (index_kind == "h-ring") {
         return build_id_index<cgd::ring::hybrid_index>(dataset, ".h-ring");
     }
@@ -272,6 +278,13 @@ inline int dispatch_id_query(const std::string& file, const std::string& queries
                                 cgd::ring::util::trait_intersect<3>>(file, query_strings, limit, timeout, veo);
     } else if (index_kind == "b-uring") {
         dispatch_ring_query_veo<cgd::ring::byte_unidirectional_index, cgd::ring::unidirectional_iterator, cgd::ring::util::trait_size,
+                                cgd::ring::util::trait_intersect_unidirectional<3>>(file, query_strings, limit, timeout,
+                                                                               veo);
+    } else if (index_kind == "cb-ring") {
+        dispatch_ring_query_veo<cgd::ring::compressed_byte_index, cgd::ring::iterator, cgd::ring::util::trait_size,
+                                cgd::ring::util::trait_intersect<3>>(file, query_strings, limit, timeout, veo);
+    } else if (index_kind == "cb-uring") {
+        dispatch_ring_query_veo<cgd::ring::compressed_byte_unidirectional_index, cgd::ring::unidirectional_iterator, cgd::ring::util::trait_size,
                                 cgd::ring::util::trait_intersect_unidirectional<3>>(file, query_strings, limit, timeout,
                                                                                veo);
     } else if (index_kind == "h-ring") {

@@ -1110,6 +1110,18 @@ TEST_CASE("CRPQ iring algorithm evaluates mixed queries and agrees with standard
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
+    SECTION("compressed byte ring (cb-ring)") {
+        using cbring_index_t = cgd::ring::compressed_byte_index;
+        using cbring_iter_t = cgd::ring::iterator<cbring_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<cbring_index_t, cbring_iter_t>;
+
+        cbring_index_t index(data);
+        iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
+        result_sink results;
+        REQUIRE(algo.join(results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(results.tuples)) == expected);
+    }
+
     SECTION("hybrid ring (h-ring)") {
         using hring_index_t = cgd::ring::hybrid_index;
         using hring_iter_t = cgd::ring::iterator<hring_index_t, uint8_t, uint64_t>;

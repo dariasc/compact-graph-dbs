@@ -64,7 +64,7 @@ std::string dictionary_path(const std::string& index_path, const std::string& di
     if (std::ifstream(adjacent)) {
         return adjacent;
     }
-    const std::string index_suffixes[]{".c-uring", ".ring-sel", ".uncltj", ".xcltj",
+    const std::string index_suffixes[]{".cb-uring", ".cb-ring", ".c-uring", ".ring-sel", ".uncltj", ".xcltj",
                                        ".b-uring", ".b-ring", ".h-uring", ".h-ring",
                                        ".uring",   ".c-ring",   ".ring",   ".cltj"};
     for (const auto& index_suffix : index_suffixes) {
@@ -279,6 +279,16 @@ int dispatch(const std::string& index_path, const std::string& query_path, const
     }
     if (index_kind == "b-uring") {
         return run_queries<cgd::ring::byte_unidirectional_index, cgd::ring::unidirectional_iterator>(
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
+    }
+    if (index_kind == "cb-ring") {
+        return run_queries<cgd::ring::compressed_byte_index, cgd::ring::iterator>(
+            index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
+            numeric_ids, enable_guards);
+    }
+    if (index_kind == "cb-uring") {
+        return run_queries<cgd::ring::compressed_byte_unidirectional_index, cgd::ring::unidirectional_iterator>(
             index_path, query_path, limit, timeout, strategy, rpq_evaluation, reachability_mode, veo, producer_mode,
             numeric_ids, enable_guards);
     }

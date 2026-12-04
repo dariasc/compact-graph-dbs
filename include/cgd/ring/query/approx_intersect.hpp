@@ -18,213 +18,17 @@
 
 namespace cgd::ring::detail {
 
-#if defined(__AVX2__)
-// Count up to 8 top-bit prefix buckets directly in AVX2 without building a 256-bin histogram.
-inline void scan_avx2_8buckets(const uint8_t* ptr, size_t len, size_t shift, size_t num_buckets, uint64_t* res) {
-    if (len == 0 || num_buckets == 0) return;
-    const __m256i mask = _mm256_set1_epi8(static_cast<char>(0xFFU << shift));
-    const __m256i zero = _mm256_setzero_si256();
-    const __m256i t0 = _mm256_set1_epi8(static_cast<char>(0U << shift));
-    const __m256i t1 = _mm256_set1_epi8(static_cast<char>(1U << shift));
-    const __m256i t2 = _mm256_set1_epi8(static_cast<char>(2U << shift));
-    const __m256i t3 = _mm256_set1_epi8(static_cast<char>(3U << shift));
-    const __m256i t4 = _mm256_set1_epi8(static_cast<char>(4U << shift));
-    const __m256i t5 = _mm256_set1_epi8(static_cast<char>(5U << shift));
-    const __m256i t6 = _mm256_set1_epi8(static_cast<char>(6U << shift));
-    const __m256i t7 = _mm256_set1_epi8(static_cast<char>(7U << shift));
-
-    uint64_t totals[8] = {0};
-    size_t i = 0;
-
-    // Flush every <= 128 iterations (4096 bytes) so 8-bit lane counters never overflow 255.
-    while (i + 32 <= len) {
-        __m256i a0 = zero, a1 = zero, a2 = zero, a3 = zero;
-        __m256i a4 = zero, a5 = zero, a6 = zero, a7 = zero;
-        size_t batch_end = std::min(len & ~size_t(31), i + 128 * 32);
-        for (; i < batch_end; i += 32) {
-            __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
-            __m256i b = _mm256_and_si256(v, mask);
-            a0 = _mm256_sub_epi8(a0, _mm256_cmpeq_epi8(b, t0));
-            a1 = _mm256_sub_epi8(a1, _mm256_cmpeq_epi8(b, t1));
-            a2 = _mm256_sub_epi8(a2, _mm256_cmpeq_epi8(b, t2));
-            a3 = _mm256_sub_epi8(a3, _mm256_cmpeq_epi8(b, t3));
-            a4 = _mm256_sub_epi8(a4, _mm256_cmpeq_epi8(b, t4));
-            a5 = _mm256_sub_epi8(a5, _mm256_cmpeq_epi8(b, t5));
-            a6 = _mm256_sub_epi8(a6, _mm256_cmpeq_epi8(b, t6));
-            a7 = _mm256_sub_epi8(a7, _mm256_cmpeq_epi8(b, t7));
-        }
-        auto hsum = [&](const __m256i& acc) -> uint64_t {
-            __m256i s = _mm256_sad_epu8(acc, zero);
-            return static_cast<uint64_t>(_mm256_extract_epi64(s, 0)) +
-                   static_cast<uint64_t>(_mm256_extract_epi64(s, 1)) +
-                   static_cast<uint64_t>(_mm256_extract_epi64(s, 2)) +
-                   static_cast<uint64_t>(_mm256_extract_epi64(s, 3));
-        };
-        totals[0] += hsum(a0);
-        totals[1] += hsum(a1);
-        totals[2] += hsum(a2);
-        totals[3] += hsum(a3);
-        totals[4] += hsum(a4);
-        totals[5] += hsum(a5);
-        totals[6] += hsum(a6);
-        totals[7] += hsum(a7);
-    }
-
-    if (i < len) {
-        size_t rem = len - i;
-        uint32_t valid_mask = (1U << rem) - 1U;
-        // BidirectionalByteRank::build pads data with +64 bytes, so a 32-byte tail load is safe.
-        __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
-        __m256i b = _mm256_and_si256(v, mask);
-        totals[0] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t0))) & valid_mask);
-        totals[1] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t1))) & valid_mask);
-        totals[2] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t2))) & valid_mask);
-        totals[3] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t3))) & valid_mask);
-        totals[4] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t4))) & valid_mask);
-        totals[5] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t5))) & valid_mask);
-        totals[6] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t6))) & valid_mask);
-        totals[7] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t7))) & valid_mask);
-    }
-
-    const size_t limit = std::min<size_t>(8, num_buckets);
-    for (size_t k = 0; k < limit; ++k) res[k] += totals[k];
-}
-
-template <size_t B_SIZE, class ByteIndex>
-inline void count_byte_buckets_avx2(const ByteIndex& b_index, uint64_t left, uint64_t right,
-                                    size_t shift, size_t num_buckets, uint64_t* res) {
-    const uint8_t* ptr = b_index.data.data();
-    const uint64_t len = right - left + 1;
-    if (len < 2 * B_SIZE) {
-        scan_avx2_8buckets(ptr + left, len, shift, num_buckets, res);
-        return;
-    }
-
-    const size_t b_start = (left + B_SIZE - 1) / B_SIZE;
-    const size_t b_end = (right + 1) / B_SIZE;
-    scan_avx2_8buckets(ptr + left, b_start * B_SIZE - left, shift, num_buckets, res);
-    scan_avx2_8buckets(ptr + b_end * B_SIZE, right + 1 - b_end * B_SIZE, shift, num_buckets, res);
-
-    if (b_end > b_start) {
-        const size_t pos_start = b_start * B_SIZE;
-        const size_t sb_start = pos_start / 65536;
-        const size_t pos_end = b_end * B_SIZE;
-        const size_t sb_end = pos_end / 65536;
-        const size_t span = size_t(1) << shift;
-        const size_t limit = std::min<size_t>(8, num_buckets);
-        const uint32_t* sb_s = b_index.superblocks[sb_start].count;
-        const uint32_t* sb_e = b_index.superblocks[sb_end].count;
-        const uint16_t* b_s = b_index.blocks[b_start].count;
-        const uint16_t* b_e = b_index.blocks[b_end].count;
-        auto hsum32 = [](const __m256i& v) -> uint64_t {
-            __m128i lo = _mm256_castsi256_si128(v);
-            __m128i hi = _mm256_extracti128_si256(v, 1);
-            __m128i s = _mm_add_epi32(lo, hi);
-            __m128i s64 = _mm_add_epi64(_mm_cvtepu32_epi64(s), _mm_cvtepu32_epi64(_mm_srli_si128(s, 8)));
-            return static_cast<uint64_t>(_mm_extract_epi64(s64, 0)) +
-                   static_cast<uint64_t>(_mm_extract_epi64(s64, 1));
-        };
-        for (size_t p = 0; p < limit; ++p) {
-            size_t c_lo = p << shift;
-            size_t c_hi = std::min<size_t>(256, c_lo + span);
-            uint64_t acc = 0;
-            size_t c = c_lo;
-            if (c_lo + 8 <= c_hi) {
-                __m256i vsum = _mm256_setzero_si256();
-                for (; c + 8 <= c_hi; c += 8) {
-                    __m256i cs = _mm256_add_epi32(
-                        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_s + c)),
-                        _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_s + c))));
-                    __m256i ce = _mm256_add_epi32(
-                        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_e + c)),
-                        _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_e + c))));
-                    vsum = _mm256_add_epi32(vsum, _mm256_sub_epi32(ce, cs));
-                }
-                acc = hsum32(vsum);
-            }
-            for (; c < c_hi; ++c) {
-                acc += (sb_e[c] + b_e[c]) - (sb_s[c] + b_s[c]);
-            }
-            res[p] += acc;
-        }
-    }
-}
-#endif
-
 // Accumulate 256-element frequency table for byte_levels[0] in range [left, right]
-template <size_t B_SIZE>
-inline void count_byte_level(const byte_wm<B_SIZE>& wm, uint64_t left, uint64_t right, uint32_t counts[256]) {
-    const auto& b_index = wm.byte_levels[0].index;
-    const uint64_t len = right - left + 1;
-    if (len < 2 * B_SIZE) {
-        const uint8_t* ptr = b_index.data.data();
-        for (uint64_t i = left; i <= right; ++i) {
-            counts[ptr[i]]++;
-        }
-        return;
-    }
-
-    const size_t b_start = (left + B_SIZE - 1) / B_SIZE;
-    const size_t b_end = (right + 1) / B_SIZE;
-
-    const uint8_t* ptr = b_index.data.data();
-    for (size_t i = left; i < b_start * B_SIZE; ++i) {
-        counts[ptr[i]]++;
-    }
-    for (size_t i = b_end * B_SIZE; i <= right; ++i) {
-        counts[ptr[i]]++;
-    }
-
-    if (b_end > b_start) {
-        const size_t pos_start = b_start * B_SIZE;
-        const size_t sb_start = pos_start / 65536;
-        const size_t pos_end = b_end * B_SIZE;
-        const size_t sb_end = pos_end / 65536;
-
-        for (int c = 0; c < 256; ++c) {
-            uint32_t c_start = b_index.superblocks[sb_start].count[c] + b_index.blocks[b_start].count[c];
-            uint32_t c_end = b_index.superblocks[sb_end].count[c] + b_index.blocks[b_end].count[c];
-            counts[c] += (c_end - c_start);
-        }
-    }
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
+inline void count_byte_level(const byte_wm<B_SIZE, ByteRank>& wm, uint64_t left, uint64_t right, uint32_t counts[256]) {
+    wm.byte_levels[0].index.count_histogram_in_slice(left, right, counts);
 }
 
 // Overload for hybrid_wm ByteLevel
-template <size_t B_SIZE>
-inline void count_hybrid_byte_level(const hybrid_wm<B_SIZE>& wm, size_t lvl, uint64_t left, uint64_t right, uint32_t counts[256]) {
-    const auto& b_index = wm.byte_levels[lvl].index;
-    const uint64_t len = right - left + 1;
-    if (len < 2 * B_SIZE) {
-        const uint8_t* ptr = b_index.data.data();
-        for (uint64_t i = left; i <= right; ++i) {
-            counts[ptr[i]]++;
-        }
-        return;
-    }
-
-    const size_t b_start = (left + B_SIZE - 1) / B_SIZE;
-    const size_t b_end = (right + 1) / B_SIZE;
-
-    const uint8_t* ptr = b_index.data.data();
-    for (size_t i = left; i < b_start * B_SIZE; ++i) {
-        counts[ptr[i]]++;
-    }
-    for (size_t i = b_end * B_SIZE; i <= right; ++i) {
-        counts[ptr[i]]++;
-    }
-
-    if (b_end > b_start) {
-        const size_t pos_start = b_start * B_SIZE;
-        const size_t sb_start = pos_start / 65536;
-        const size_t pos_end = b_end * B_SIZE;
-        const size_t sb_end = pos_end / 65536;
-
-        for (int c = 0; c < 256; ++c) {
-            uint32_t c_start = b_index.superblocks[sb_start].count[c] + b_index.blocks[b_start].count[c];
-            uint32_t c_end = b_index.superblocks[sb_end].count[c] + b_index.blocks[b_end].count[c];
-            counts[c] += (c_end - c_start);
-        }
-    }
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
+inline void count_hybrid_byte_level(const hybrid_wm<B_SIZE, ByteRank>& wm, size_t lvl, uint64_t left, uint64_t right,
+                                    uint32_t counts[256]) {
+    wm.byte_levels[lvl].index.count_histogram_in_slice(left, right, counts);
 }
 
 // -------------------------------------------------------------
@@ -268,8 +72,8 @@ inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const BWT& b
 }
 
 // 2. Byte BWT
-template <size_t B_SIZE>
-inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const byte_bwt<B_SIZE>& bwt_tgt,
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
+inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const byte_bwt<B_SIZE, ByteRank>& bwt_tgt,
                                  std::vector<uint64_t>& res) {
     if (I.left() > I.right()) return;
     const auto& wm = bwt_tgt.get_wm();
@@ -287,7 +91,7 @@ inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const byte_b
     if (!(left == 0 && right + 1 == wm.size()) && static_cast<int>(k) <= active_bits && k <= 3) {
         const size_t shift = active_bits - k;
         const size_t num_buckets = std::min<size_t>(size_t(1) << k, num_parts);
-        count_byte_buckets_avx2<B_SIZE>(wm.byte_levels[0].index, left, right, shift, num_buckets, res.data());
+        wm.byte_levels[0].index.count_buckets_in_slice(left, right, shift, num_buckets, res.data());
         return;
     }
 #endif
@@ -321,8 +125,8 @@ inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const byte_b
 }
 
 // 3. Hybrid BWT
-template <size_t B_SIZE>
-inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const hybrid_bwt<B_SIZE>& bwt_tgt,
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
+inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const hybrid_bwt<B_SIZE, ByteRank>& bwt_tgt,
                                  std::vector<uint64_t>& res) {
     if (I.left() > I.right()) return;
     const auto& wm = bwt_tgt.get_wm();
@@ -338,7 +142,7 @@ inline void approx_intersect_bwd(uint64_t k, const bwt_interval& I, const hybrid
 #if defined(__AVX2__)
         if (!(left == 0 && right + 1 == wm.size()) && k <= 3) {
             const size_t num_buckets = std::min<size_t>(size_t(1) << k, num_parts);
-            count_byte_buckets_avx2<B_SIZE>(wm.byte_levels[0].index, left, right, shift, num_buckets, res.data());
+            wm.byte_levels[0].index.count_buckets_in_slice(left, right, shift, num_buckets, res.data());
             return;
         }
 #endif
@@ -514,9 +318,9 @@ inline void approx_intersect_fwd(uint64_t k, uint64_t src_value, const BWT_SRC& 
 }
 
 // 2. Byte BWT
-template <class BWT_SRC, size_t B_SIZE>
+template <class BWT_SRC, size_t B_SIZE, template <size_t, size_t> class ByteRank>
 inline void approx_intersect_fwd(uint64_t k, uint64_t src_value, const BWT_SRC& bwt_src,
-                                 const byte_bwt<B_SIZE>& bwt_tgt, std::vector<uint64_t>& res) {
+                                 const byte_bwt<B_SIZE, ByteRank>& bwt_tgt, std::vector<uint64_t>& res) {
     const auto& wm = bwt_tgt.get_wm();
     if (wm.empty() || res.empty()) return;
 
@@ -554,9 +358,9 @@ inline void approx_intersect_fwd(uint64_t k, uint64_t src_value, const BWT_SRC& 
 }
 
 // 3. Hybrid BWT
-template <class BWT_SRC, size_t B_SIZE>
+template <class BWT_SRC, size_t B_SIZE, template <size_t, size_t> class ByteRank>
 inline void approx_intersect_fwd(uint64_t k, uint64_t src_value, const BWT_SRC& bwt_src,
-                                 const hybrid_bwt<B_SIZE>& bwt_tgt, std::vector<uint64_t>& res) {
+                                 const hybrid_bwt<B_SIZE, ByteRank>& bwt_tgt, std::vector<uint64_t>& res) {
     const auto& wm = bwt_tgt.get_wm();
     if (wm.empty() || res.empty()) return;
 

@@ -86,13 +86,13 @@ template <class wt_t> class wavelet_range_iterator {
     }
 };
 
-template <size_t B_SIZE> class byte_wm;
-template <size_t B_SIZE> class hybrid_wm;
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank> class byte_wm;
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank> class hybrid_wm;
 
-template <size_t B_SIZE>
-class wavelet_range_iterator<byte_wm<B_SIZE>> {
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
+class wavelet_range_iterator<byte_wm<B_SIZE, ByteRank>> {
   public:
-    typedef byte_wm<B_SIZE> wt_type;
+    typedef byte_wm<B_SIZE, ByteRank> wt_type;
     typedef typename wt_type::size_type size_type;
     typedef typename wt_type::value_type value_type;
 
@@ -158,10 +158,10 @@ class wavelet_range_iterator<byte_wm<B_SIZE>> {
     }
 };
 
-template <size_t B_SIZE>
-class wavelet_range_iterator<hybrid_wm<B_SIZE>> {
+template <size_t B_SIZE, template <size_t, size_t> class ByteRank>
+class wavelet_range_iterator<hybrid_wm<B_SIZE, ByteRank>> {
   public:
-    typedef hybrid_wm<B_SIZE> wt_type;
+    typedef hybrid_wm<B_SIZE, ByteRank> wt_type;
     typedef typename wt_type::size_type size_type;
     typedef typename wt_type::value_type value_type;
 

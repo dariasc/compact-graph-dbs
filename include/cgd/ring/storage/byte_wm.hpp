@@ -23,6 +23,7 @@
 #include <immintrin.h>
 #include <iostream>
 #include <numeric>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -32,7 +33,8 @@
 
 namespace cgd::ring {
 
-template <size_t B_SIZE = 2048>
+template <size_t B_SIZE = 2048,
+          template <size_t, size_t> class ByteRank = detail::BidirectionalByteRank>
 class byte_wm {
 public:
     static constexpr bool is_multiary = true;
@@ -47,7 +49,7 @@ public:
     };
 
     struct ByteLevel {
-        detail::BidirectionalByteRank<B_SIZE> index;
+        ByteRank<B_SIZE, 65536> index;
         std::vector<uint64_t> C; // Prefix counts (257 entries)
     };
 
@@ -138,7 +140,7 @@ public:
         assert(idx < n);
         value_type val = 0;
         for (int l = 0; l < k_byte; ++l) {
-            uint8_t byte = byte_levels[l].index.data[idx];
+            uint8_t byte = byte_levels[l].index.access(idx);
             val = (val << 8) | byte;
             if (l + 1 < k_byte) {
                 idx = byte_levels[l].C[byte] + byte_levels[l].index.rank(byte, idx);
@@ -202,7 +204,7 @@ public:
         size_type start = 0;
 
         for (int l = 0; l < k_byte; ++l) {
-            uint8_t byte = byte_levels[l].index.data[cur_pos];
+            uint8_t byte = byte_levels[l].index.access(cur_pos);
             val = (val << 8) | byte;
             uint64_t base_c = byte_levels[l].C[byte];
             auto [rs, rp] = byte_levels[l].index.rank_pair(byte, start, cur_pos);
@@ -376,7 +378,7 @@ private:
     inline value_type extract_single_from(int d, size_type idx, value_type prefix) const {
         value_type res = prefix;
         for (int ld = d; ld < k_byte; ++ld) {
-            uint8_t b = byte_levels[ld].index.data[idx];
+            uint8_t b = byte_levels[ld].index.access(idx);
             res = (res << 8) | b;
             if (ld + 1 < k_byte) {
                 idx = byte_levels[ld].C[b] + byte_levels[ld].index.rank(b, idx);
@@ -415,7 +417,7 @@ private:
             size_type idx = l;
             bool equal_so_far = true;
             for (int ld = d; ld < k_byte; ++ld) {
-                uint8_t b = byte_levels[ld].index.data[idx];
+                uint8_t b = byte_levels[ld].index.access(idx);
                 if (equal_so_far) {
                     uint8_t target_b = (x >> ((k_byte - 1 - ld) * 8)) & 0xFF;
                     if (b < target_b) return 0;
@@ -471,7 +473,7 @@ private:
             value_type val = prefix;
             size_type idx = l;
             for (int ld = d; ld < static_cast<int>(total_levels); ++ld) {
-                uint8_t b = byte_levels[ld].index.data[idx];
+                uint8_t b = byte_levels[ld].index.access(idx);
                 val = (val << 8) | b;
                 if (ld + 1 < static_cast<int>(total_levels)) {
                     idx = byte_levels[ld].C[b] + byte_levels[ld].index.rank(b, idx);
@@ -544,7 +546,7 @@ private:
                 for (int ld = l_byte; ld < k_byte; ++ld) {
                     cache.l_stack[ld] = idx;
                     cache.r_stack[ld] = idx;
-                    uint8_t b = byte_levels[ld].index.data[idx];
+                    uint8_t b = byte_levels[ld].index.access(idx);
                     res = (res << 8) | b;
                     if (ld + 1 < k_byte) {
                         idx = byte_levels[ld].C[b] + byte_levels[ld].index.rank(b, idx);
@@ -579,7 +581,7 @@ private:
             for (int ld = d; ld < k_byte; ++ld) {
                 cache.l_stack[ld] = idx;
                 cache.r_stack[ld] = idx;
-                uint8_t b = byte_levels[ld].index.data[idx];
+                uint8_t b = byte_levels[ld].index.access(idx);
                 if (equal_so_far) {
                     uint8_t target_b = (x >> ((k_byte - 1 - ld) * 8)) & 0xFF;
                     if (b < target_b) return 0;
@@ -746,11 +748,16 @@ public:
         written_bytes += sdsl::write_member(max_val, out, child, "max_val");
 
         for (int l = 0; l < k_byte; ++l) {
-            written_bytes += sdsl::write_member(byte_levels[l].index.n, out, child, "byte_n");
-            written_bytes += write_vec(byte_levels[l].index.data, out, child, "byte_data");
-            written_bytes += write_vec(byte_levels[l].C, out, child, "byte_C");
-            written_bytes += write_vec(byte_levels[l].index.superblocks, out, child, "byte_superblocks");
-            written_bytes += write_vec(byte_levels[l].index.blocks, out, child, "byte_blocks");
+            if constexpr (std::is_same_v<ByteRank<B_SIZE, 65536>, detail::BidirectionalByteRank<B_SIZE, 65536>>) {
+                written_bytes += sdsl::write_member(byte_levels[l].index.n, out, child, "byte_n");
+                written_bytes += write_vec(byte_levels[l].index.data, out, child, "byte_data");
+                written_bytes += write_vec(byte_levels[l].C, out, child, "byte_C");
+                written_bytes += write_vec(byte_levels[l].index.superblocks, out, child, "byte_superblocks");
+                written_bytes += write_vec(byte_levels[l].index.blocks, out, child, "byte_blocks");
+            } else {
+                written_bytes += write_vec(byte_levels[l].C, out, child, "byte_C");
+                written_bytes += byte_levels[l].index.serialize(out);
+            }
         }
 
         sdsl::structure_tree::add_size(child, written_bytes);
@@ -766,11 +773,16 @@ public:
 
         byte_levels.resize(k_byte);
         for (int l = 0; l < k_byte; ++l) {
-            sdsl::read_member(byte_levels[l].index.n, in);
-            read_vec(byte_levels[l].index.data, in);
-            read_vec(byte_levels[l].C, in);
-            read_vec(byte_levels[l].index.superblocks, in);
-            read_vec(byte_levels[l].index.blocks, in);
+            if constexpr (std::is_same_v<ByteRank<B_SIZE, 65536>, detail::BidirectionalByteRank<B_SIZE, 65536>>) {
+                sdsl::read_member(byte_levels[l].index.n, in);
+                read_vec(byte_levels[l].index.data, in);
+                read_vec(byte_levels[l].C, in);
+                read_vec(byte_levels[l].index.superblocks, in);
+                read_vec(byte_levels[l].index.blocks, in);
+            } else {
+                read_vec(byte_levels[l].C, in);
+                byte_levels[l].index.load(in);
+            }
         }
     }
 

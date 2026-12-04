@@ -142,6 +142,10 @@ TEST_CASE("byte_bwt matches standard SDSL BWT contract", "[ring][multiary][byte]
     run_bwt_differential_test<cgd::ring::byte_bwt<>>("byte_bwt");
 }
 
+TEST_CASE("compressed_byte_bwt matches standard SDSL BWT contract", "[ring][multiary][byte][cb-ring][differential]") {
+    run_bwt_differential_test<cgd::ring::compressed_byte_bwt>("compressed_byte_bwt");
+}
+
 TEST_CASE("hybrid_bwt matches standard SDSL BWT contract", "[ring][multiary][hybrid][differential]") {
     run_bwt_differential_test<cgd::ring::hybrid_bwt<>>("hybrid_bwt");
 }

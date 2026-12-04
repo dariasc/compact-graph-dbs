@@ -21,7 +21,8 @@
 
 namespace cgd::ring {
 
-template <size_t B_SIZE = 2048>
+template <size_t B_SIZE = 2048,
+          template <size_t, size_t> class ByteRank = detail::BidirectionalByteRank>
 class hybrid_bwt {
   public:
     typedef uint64_t value_type;
@@ -30,7 +31,7 @@ class hybrid_bwt {
     typedef sdsl::rank_support_v<> c_rank_type;
     typedef sdsl::select_support_mcl<1> c_select_1_type;
     typedef sdsl::select_support_mcl<0> c_select_0_type;
-    typedef hybrid_wm<B_SIZE> wm_type;
+    typedef hybrid_wm<B_SIZE, ByteRank> wm_type;
     static constexpr bool is_multiary = true;
 
     static constexpr bool uses_scan_select() {

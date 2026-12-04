@@ -9,9 +9,12 @@
 #define CGD_RING_STORAGE_BYTE_LEVEL_HPP
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <immintrin.h>
+#include <iostream>
+#include <utility>
 #include <vector>
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -470,6 +473,1395 @@ public:
 
     size_t space_bytes() const {
         return data.size() + superblocks.size() * sizeof(Superblock) + blocks.size() * sizeof(Block);
+    }
+
+    static CGD_ALWAYS_INLINE void scan_avx2_8buckets(const uint8_t* ptr, size_t len, size_t shift,
+                                                     size_t num_buckets, uint64_t* res) {
+        if (len == 0 || num_buckets == 0) return;
+        const __m256i mask = _mm256_set1_epi8(static_cast<char>(0xFFU << shift));
+        const __m256i zero = _mm256_setzero_si256();
+        const __m256i t0 = _mm256_set1_epi8(static_cast<char>(0U << shift));
+        const __m256i t1 = _mm256_set1_epi8(static_cast<char>(1U << shift));
+        const __m256i t2 = _mm256_set1_epi8(static_cast<char>(2U << shift));
+        const __m256i t3 = _mm256_set1_epi8(static_cast<char>(3U << shift));
+        const __m256i t4 = _mm256_set1_epi8(static_cast<char>(4U << shift));
+        const __m256i t5 = _mm256_set1_epi8(static_cast<char>(5U << shift));
+        const __m256i t6 = _mm256_set1_epi8(static_cast<char>(6U << shift));
+        const __m256i t7 = _mm256_set1_epi8(static_cast<char>(7U << shift));
+
+        uint64_t totals[8] = {0};
+        size_t i = 0;
+
+        while (i + 32 <= len) {
+            __m256i a0 = zero, a1 = zero, a2 = zero, a3 = zero;
+            __m256i a4 = zero, a5 = zero, a6 = zero, a7 = zero;
+            size_t batch_end = std::min(len & ~size_t(31), i + 128 * 32);
+            for (; i < batch_end; i += 32) {
+                __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+                __m256i b = _mm256_and_si256(v, mask);
+                a0 = _mm256_sub_epi8(a0, _mm256_cmpeq_epi8(b, t0));
+                a1 = _mm256_sub_epi8(a1, _mm256_cmpeq_epi8(b, t1));
+                a2 = _mm256_sub_epi8(a2, _mm256_cmpeq_epi8(b, t2));
+                a3 = _mm256_sub_epi8(a3, _mm256_cmpeq_epi8(b, t3));
+                a4 = _mm256_sub_epi8(a4, _mm256_cmpeq_epi8(b, t4));
+                a5 = _mm256_sub_epi8(a5, _mm256_cmpeq_epi8(b, t5));
+                a6 = _mm256_sub_epi8(a6, _mm256_cmpeq_epi8(b, t6));
+                a7 = _mm256_sub_epi8(a7, _mm256_cmpeq_epi8(b, t7));
+            }
+            auto hsum = [&](const __m256i& acc) -> uint64_t {
+                __m256i s = _mm256_sad_epu8(acc, zero);
+                return static_cast<uint64_t>(_mm256_extract_epi64(s, 0)) +
+                       static_cast<uint64_t>(_mm256_extract_epi64(s, 1)) +
+                       static_cast<uint64_t>(_mm256_extract_epi64(s, 2)) +
+                       static_cast<uint64_t>(_mm256_extract_epi64(s, 3));
+            };
+            totals[0] += hsum(a0);
+            totals[1] += hsum(a1);
+            totals[2] += hsum(a2);
+            totals[3] += hsum(a3);
+            totals[4] += hsum(a4);
+            totals[5] += hsum(a5);
+            totals[6] += hsum(a6);
+            totals[7] += hsum(a7);
+        }
+
+        if (i < len) {
+            size_t rem = len - i;
+            uint32_t valid_mask = (1U << rem) - 1U;
+            __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+            __m256i b = _mm256_and_si256(v, mask);
+            totals[0] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t0))) & valid_mask);
+            totals[1] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t1))) & valid_mask);
+            totals[2] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t2))) & valid_mask);
+            totals[3] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t3))) & valid_mask);
+            totals[4] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t4))) & valid_mask);
+            totals[5] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t5))) & valid_mask);
+            totals[6] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t6))) & valid_mask);
+            totals[7] += __builtin_popcount(static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, t7))) & valid_mask);
+        }
+
+        const size_t limit = std::min<size_t>(8, num_buckets);
+        for (size_t k = 0; k < limit; ++k) res[k] += totals[k];
+    }
+
+    inline void count_buckets_in_slice(size_t left, size_t right, size_t shift,
+                                       size_t num_buckets, uint64_t* res) const {
+        if (__builtin_expect(left > right || n == 0, 0)) return;
+        const uint8_t* ptr = data.data();
+        const uint64_t len = right - left + 1;
+        if (len < 2 * B_SIZE) {
+            scan_avx2_8buckets(ptr + left, len, shift, num_buckets, res);
+            return;
+        }
+
+        const size_t b_start = (left + B_SIZE - 1) / B_SIZE;
+        const size_t b_end = (right + 1) / B_SIZE;
+        scan_avx2_8buckets(ptr + left, b_start * B_SIZE - left, shift, num_buckets, res);
+        scan_avx2_8buckets(ptr + b_end * B_SIZE, right + 1 - b_end * B_SIZE, shift, num_buckets, res);
+
+        if (b_end > b_start) {
+            const size_t sb_start = (b_start * B_SIZE) / S_SIZE;
+            const size_t sb_end = (b_end * B_SIZE) / S_SIZE;
+            const size_t span = size_t(1) << shift;
+            const size_t limit = std::min<size_t>(8, num_buckets);
+            const uint32_t* sb_s = superblocks[sb_start].count;
+            const uint32_t* sb_e = superblocks[sb_end].count;
+            const uint16_t* b_s = blocks[b_start].count;
+            const uint16_t* b_e = blocks[b_end].count;
+            auto hsum32 = [](const __m256i& v) -> uint64_t {
+                __m128i lo = _mm256_castsi256_si128(v);
+                __m128i hi = _mm256_extracti128_si256(v, 1);
+                __m128i s = _mm_add_epi32(lo, hi);
+                __m128i s64 = _mm_add_epi64(_mm_cvtepu32_epi64(s), _mm_cvtepu32_epi64(_mm_srli_si128(s, 8)));
+                return static_cast<uint64_t>(_mm_extract_epi64(s64, 0)) +
+                       static_cast<uint64_t>(_mm_extract_epi64(s64, 1));
+            };
+            for (size_t p = 0; p < limit; ++p) {
+                size_t c_lo = p << shift;
+                size_t c_hi = std::min<size_t>(256, c_lo + span);
+                uint64_t acc = 0;
+                size_t c = c_lo;
+                if (c_lo + 8 <= c_hi) {
+                    __m256i vsum = _mm256_setzero_si256();
+                    for (; c + 8 <= c_hi; c += 8) {
+                        __m256i cs = _mm256_add_epi32(
+                            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_s + c)),
+                            _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_s + c))));
+                        __m256i ce = _mm256_add_epi32(
+                            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_e + c)),
+                            _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_e + c))));
+                        vsum = _mm256_add_epi32(vsum, _mm256_sub_epi32(ce, cs));
+                    }
+                    acc = hsum32(vsum);
+                }
+                for (; c < c_hi; ++c) {
+                    acc += (sb_e[c] + b_e[c]) - (sb_s[c] + b_s[c]);
+                }
+                res[p] += acc;
+            }
+        }
+    }
+
+    inline void count_histogram_in_slice(size_t left, size_t right, uint32_t counts[256]) const {
+        if (__builtin_expect(left > right || n == 0, 0)) return;
+        const uint64_t len = right - left + 1;
+        const uint8_t* ptr = data.data();
+        if (len < 2 * B_SIZE) {
+            for (uint64_t i = left; i <= right; ++i) counts[ptr[i]]++;
+            return;
+        }
+        const size_t b_start = (left + B_SIZE - 1) / B_SIZE;
+        const size_t b_end = (right + 1) / B_SIZE;
+        for (size_t i = left; i < b_start * B_SIZE; ++i) counts[ptr[i]]++;
+        for (size_t i = b_end * B_SIZE; i <= right; ++i) counts[ptr[i]]++;
+        if (b_end > b_start) {
+            const size_t sb_start = (b_start * B_SIZE) / S_SIZE;
+            const size_t sb_end = (b_end * B_SIZE) / S_SIZE;
+            for (int c = 0; c < 256; ++c) {
+                uint32_t c_start = superblocks[sb_start].count[c] + blocks[b_start].count[c];
+                uint32_t c_end = superblocks[sb_end].count[c] + blocks[b_end].count[c];
+                counts[c] += (c_end - c_start);
+            }
+        }
+    }
+};
+
+// =============================================================================
+// CompressedByteRank: Structured Adaptive Blocks + Tight-Alphabet Metadata
+// =============================================================================
+template <size_t B_SIZE = 4096, size_t S_SIZE = 65536>
+class CompressedByteRank {
+    static_assert(B_SIZE >= 64 && B_SIZE % 64 == 0 && S_SIZE % B_SIZE == 0 && S_SIZE <= 65536,
+                  "Invalid B_SIZE / S_SIZE configuration for CompressedByteRank");
+
+    static constexpr size_t W64 = B_SIZE / 64;
+    static constexpr size_t PLANE_BYTES = B_SIZE / 8;
+
+    enum Mode : uint8_t {
+        MODE_CONST = 0,
+        MODE_TOP1 = 1,
+        MODE_TOP3 = 2,
+        MODE_TOP7 = 3,
+        MODE_SOARLE = 4,
+        MODE_RAW = 5
+    };
+
+private:
+    static CGD_ALWAYS_INLINE uint16_t load_u16(const uint8_t* p) {
+        uint16_t v;
+        std::memcpy(&v, p, sizeof(v));
+        return v;
+    }
+
+    static CGD_ALWAYS_INLINE void store_u16(uint8_t* p, uint16_t v) {
+        std::memcpy(p, &v, sizeof(v));
+    }
+
+    static CGD_ALWAYS_INLINE uint16_t soarle_find_run(const uint8_t* ends, uint16_t R, uint16_t off) {
+        if (R <= 64) {
+            const __m256i off_v = _mm256_set1_epi16(static_cast<int16_t>(off));
+            for (uint16_t base = 0; base < R; base += 16) {
+                __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ends + static_cast<size_t>(base) * 2));
+                uint32_t m32 = static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpgt_epi16(v, off_v)));
+                uint32_t m16 = _pext_u32(m32, 0x55555555U);
+                if (base + 16 > R) m16 &= (1U << (R - base)) - 1U;
+                if (m16) return static_cast<uint16_t>(base + __builtin_ctz(m16));
+            }
+            return static_cast<uint16_t>(R - 1);
+        }
+        uint16_t lo = 0, hi = static_cast<uint16_t>(R - 1);
+        while (lo < hi) {
+            uint16_t mid = static_cast<uint16_t>((lo + hi) >> 1);
+            if (load_u16(ends + static_cast<size_t>(mid) * 2) <= off) {
+                lo = static_cast<uint16_t>(mid + 1);
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    static CGD_ALWAYS_INLINE uint64_t load_u64(const uint8_t* p) {
+        uint64_t v;
+        std::memcpy(&v, p, sizeof(v));
+        return v;
+    }
+
+    static CGD_ALWAYS_INLINE void store_u64(uint8_t* p, uint64_t v) {
+        std::memcpy(p, &v, sizeof(v));
+    }
+
+    static CGD_ALWAYS_INLINE uint32_t count_bytes_avx2(const uint8_t* ptr, size_t len, __m256i tgt) {
+        if (len == 0) return 0;
+        if (len <= 32) {
+            __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
+            uint32_t mask = _mm256_movemask_epi8(_mm256_cmpeq_epi8(chunk, tgt));
+            uint32_t valid = (len == 32) ? 0xFFFFFFFFU : ((1U << len) - 1);
+            return _mm_popcnt_u32(mask & valid);
+        }
+        if (len <= 64) {
+            __m256i c0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
+            __m256i c1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + 32));
+            uint32_t m0 = _mm256_movemask_epi8(_mm256_cmpeq_epi8(c0, tgt));
+            uint32_t m1 = _mm256_movemask_epi8(_mm256_cmpeq_epi8(c1, tgt));
+            size_t rem = len - 32;
+            uint32_t valid_m1 = (rem == 32) ? 0xFFFFFFFFU : ((1U << rem) - 1);
+            return _mm_popcnt_u32(m0) + _mm_popcnt_u32(m1 & valid_m1);
+        }
+
+        __m256i accum0 = _mm256_setzero_si256();
+        __m256i accum1 = _mm256_setzero_si256();
+        size_t i = 0;
+        for (; i + 64 <= len; i += 64) {
+            __m256i c0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+            __m256i c1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i + 32));
+            accum0 = _mm256_sub_epi8(accum0, _mm256_cmpeq_epi8(c0, tgt));
+            accum1 = _mm256_sub_epi8(accum1, _mm256_cmpeq_epi8(c1, tgt));
+        }
+        if (i + 32 <= len) {
+            __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+            accum0 = _mm256_sub_epi8(accum0, _mm256_cmpeq_epi8(chunk, tgt));
+            i += 32;
+        }
+        __m256i sums = _mm256_sad_epu8(_mm256_add_epi8(accum0, accum1), _mm256_setzero_si256());
+        uint32_t total = static_cast<uint32_t>(_mm256_extract_epi64(sums, 0) + _mm256_extract_epi64(sums, 1) +
+                                               _mm256_extract_epi64(sums, 2) + _mm256_extract_epi64(sums, 3));
+        if (i < len) {
+            size_t rem = len - i;
+            __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+            uint32_t mask = _mm256_movemask_epi8(_mm256_cmpeq_epi8(chunk, tgt));
+            total += _mm_popcnt_u32(mask & ((1U << rem) - 1));
+        }
+        return total;
+    }
+
+    static CGD_ALWAYS_INLINE size_t select_bytes_avx2(const uint8_t* ptr, size_t len, uint8_t c, uint32_t rem) {
+        size_t pos = 0;
+        __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
+        while (pos + 32 <= len) {
+            __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + pos));
+            uint32_t mask = _mm256_movemask_epi8(_mm256_cmpeq_epi8(chunk, tgt));
+            uint32_t pop = _mm_popcnt_u32(mask);
+            if (rem < pop) {
+                return pos + __builtin_ctz(_pdep_u32(1U << rem, mask));
+            }
+            rem -= pop;
+            pos += 32;
+        }
+        while (pos < len) {
+            if (ptr[pos] == c) {
+                if (rem == 0) return pos;
+                rem--;
+            }
+            pos++;
+        }
+        return len;
+    }
+
+    static CGD_ALWAYS_INLINE __m256i filter_ge_u8(__m256i chunk, __m256i tgt, __m256i all_ff) {
+        __m256i ge = _mm256_cmpeq_epi8(_mm256_max_epu8(chunk, tgt), chunk);
+        return _mm256_blendv_epi8(all_ff, chunk, ge);
+    }
+
+    static CGD_ALWAYS_INLINE uint32_t finish_min_ge(__m256i min_acc, const uint8_t* ptr, size_t len) {
+        __m128i m128 = _mm_min_epu8(_mm256_castsi256_si128(min_acc), _mm256_extracti128_si256(min_acc, 1));
+        m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 8));
+        m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 4));
+        m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 2));
+        m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 1));
+        uint8_t mb = static_cast<uint8_t>(_mm_extract_epi8(m128, 0));
+        if (mb < 255) return mb;
+        return (std::memchr(ptr, 255, len) != nullptr) ? 255U : 256U;
+    }
+
+    static CGD_ALWAYS_INLINE uint32_t raw_min_ge_avx2(const uint8_t* ptr, size_t len, uint8_t min_target) {
+        if (len == 0) return 256;
+        const __m256i tgt = _mm256_set1_epi8(static_cast<char>(min_target));
+        const __m256i all_ff = _mm256_set1_epi8(static_cast<char>(0xFF));
+
+        if (len < 32) {
+            const __m256i indices = _mm256_setr_epi8(
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31);
+            __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
+            __m256i in_range = _mm256_cmpgt_epi8(_mm256_set1_epi8(static_cast<char>(len)), indices);
+            __m256i eq_tgt = _mm256_and_si256(in_range, _mm256_cmpeq_epi8(chunk, tgt));
+            if (!_mm256_testz_si256(eq_tgt, eq_tgt)) return min_target;
+            __m256i ge = _mm256_cmpeq_epi8(_mm256_max_epu8(chunk, tgt), chunk);
+            return finish_min_ge(_mm256_blendv_epi8(all_ff, chunk, _mm256_and_si256(in_range, ge)), ptr, len);
+        }
+
+        if (len <= 512) {
+            __m256i acc0 = all_ff, acc1 = all_ff, acc2 = all_ff, acc3 = all_ff;
+            size_t i = 0;
+            for (; i + 128 <= len; i += 128) {
+                acc0 = _mm256_min_epu8(acc0, filter_ge_u8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i)), tgt, all_ff));
+                acc1 = _mm256_min_epu8(acc1, filter_ge_u8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i + 32)), tgt, all_ff));
+                acc2 = _mm256_min_epu8(acc2, filter_ge_u8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i + 64)), tgt, all_ff));
+                acc3 = _mm256_min_epu8(acc3, filter_ge_u8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i + 96)), tgt, all_ff));
+            }
+            for (; i + 32 <= len; i += 32) {
+                acc0 = _mm256_min_epu8(acc0, filter_ge_u8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i)), tgt, all_ff));
+            }
+            __m256i min_acc = _mm256_min_epu8(_mm256_min_epu8(acc0, acc1), _mm256_min_epu8(acc2, acc3));
+            if (i < len) {
+                min_acc = _mm256_min_epu8(min_acc, filter_ge_u8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + len - 32)), tgt, all_ff));
+            }
+            return finish_min_ge(min_acc, ptr, len);
+        }
+
+        __m256i acc0 = all_ff, acc1 = all_ff;
+        size_t i = 0;
+        for (; i + 64 <= len; i += 64) {
+            __m256i c0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+            __m256i c1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i + 32));
+            __m256i eq_tgt = _mm256_or_si256(_mm256_cmpeq_epi8(c0, tgt), _mm256_cmpeq_epi8(c1, tgt));
+            if (!_mm256_testz_si256(eq_tgt, eq_tgt)) return min_target;
+            acc0 = _mm256_min_epu8(acc0, filter_ge_u8(c0, tgt, all_ff));
+            acc1 = _mm256_min_epu8(acc1, filter_ge_u8(c1, tgt, all_ff));
+        }
+        if (i + 32 <= len) {
+            __m256i c0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+            __m256i eq_tgt = _mm256_cmpeq_epi8(c0, tgt);
+            if (!_mm256_testz_si256(eq_tgt, eq_tgt)) return min_target;
+            acc0 = _mm256_min_epu8(acc0, filter_ge_u8(c0, tgt, all_ff));
+            i += 32;
+        }
+        __m256i min_acc = _mm256_min_epu8(acc0, acc1);
+        if (i < len) {
+            __m256i c = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + len - 32));
+            __m256i eq_tgt = _mm256_cmpeq_epi8(c, tgt);
+            if (!_mm256_testz_si256(eq_tgt, eq_tgt)) return min_target;
+            min_acc = _mm256_min_epu8(min_acc, filter_ge_u8(c, tgt, all_ff));
+        }
+        return finish_min_ge(min_acc, ptr, len);
+    }
+
+    template <uint8_t MODE>
+    static CGD_ALWAYS_INLINE uint64_t plane_word_t(const uint8_t* planes, size_t w, uint64_t m0, uint64_t m1, uint64_t m2) {
+        if constexpr (MODE == MODE_TOP1) {
+            return load_u64(planes + w * 8) ^ m0;
+        } else if constexpr (MODE == MODE_TOP3) {
+            const uint8_t* wp = planes + w * 16;
+            return (load_u64(wp) ^ m0) & (load_u64(wp + 8) ^ m1);
+        } else {
+            const uint8_t* wp = planes + w * 24;
+            return (load_u64(wp) ^ m0) & (load_u64(wp + 8) ^ m1) & (load_u64(wp + 16) ^ m2);
+        }
+    }
+
+    template <uint8_t MODE>
+    static CGD_ALWAYS_INLINE uint32_t plane_count_slice_t(const uint8_t* planes, size_t s, size_t e, uint8_t code) {
+        if (s >= e) return 0;
+        const uint64_t m0 = (code & 1) ? 0ULL : ~0ULL;
+        const uint64_t m1 = (code & 2) ? 0ULL : ~0ULL;
+        const uint64_t m2 = (code & 4) ? 0ULL : ~0ULL;
+        const size_t w_start = s >> 6;
+        const size_t w_end = (e - 1) >> 6;
+        const uint64_t first_mask = ~0ULL << (s & 63);
+        const uint64_t last_mask = ~0ULL >> ((64 - (e & 63)) & 63);
+        if (w_start == w_end) {
+            return static_cast<uint32_t>(_mm_popcnt_u64(plane_word_t<MODE>(planes, w_start, m0, m1, m2) & first_mask & last_mask));
+        }
+        uint32_t total = static_cast<uint32_t>(_mm_popcnt_u64(plane_word_t<MODE>(planes, w_start, m0, m1, m2) & first_mask));
+        for (size_t w = w_start + 1; w < w_end; ++w) {
+            total += static_cast<uint32_t>(_mm_popcnt_u64(plane_word_t<MODE>(planes, w, m0, m1, m2)));
+        }
+        total += static_cast<uint32_t>(_mm_popcnt_u64(plane_word_t<MODE>(planes, w_end, m0, m1, m2) & last_mask));
+        return total;
+    }
+
+    static CGD_ALWAYS_INLINE uint32_t plane_count_slice(uint8_t mode, const uint8_t* planes,
+                                                        size_t s, size_t e, uint8_t code) {
+        if (mode == MODE_TOP1) return plane_count_slice_t<MODE_TOP1>(planes, s, e, code);
+        if (mode == MODE_TOP3) return plane_count_slice_t<MODE_TOP3>(planes, s, e, code);
+        return plane_count_slice_t<MODE_TOP7>(planes, s, e, code);
+    }
+
+    template <uint8_t MODE>
+    static CGD_ALWAYS_INLINE bool plane_any_in_slice_t(const uint8_t* planes, size_t s, size_t e, uint8_t code) {
+        if (s >= e) return false;
+        const uint64_t m0 = (code & 1) ? 0ULL : ~0ULL;
+        const uint64_t m1 = (code & 2) ? 0ULL : ~0ULL;
+        const uint64_t m2 = (code & 4) ? 0ULL : ~0ULL;
+        const size_t w_start = s >> 6;
+        const size_t w_end = (e - 1) >> 6;
+        const uint64_t first_mask = ~0ULL << (s & 63);
+        const uint64_t last_mask = ~0ULL >> ((64 - (e & 63)) & 63);
+        if (w_start == w_end) {
+            return (plane_word_t<MODE>(planes, w_start, m0, m1, m2) & first_mask & last_mask) != 0;
+        }
+        if ((plane_word_t<MODE>(planes, w_start, m0, m1, m2) & first_mask) != 0) return true;
+        for (size_t w = w_start + 1; w < w_end; ++w) {
+            if (plane_word_t<MODE>(planes, w, m0, m1, m2) != 0) return true;
+        }
+        return (plane_word_t<MODE>(planes, w_end, m0, m1, m2) & last_mask) != 0;
+    }
+
+    static CGD_ALWAYS_INLINE bool plane_any_in_slice(uint8_t mode, const uint8_t* planes,
+                                                     size_t s, size_t e, uint8_t code) {
+        if (mode == MODE_TOP1) return plane_any_in_slice_t<MODE_TOP1>(planes, s, e, code);
+        if (mode == MODE_TOP3) return plane_any_in_slice_t<MODE_TOP3>(planes, s, e, code);
+        return plane_any_in_slice_t<MODE_TOP7>(planes, s, e, code);
+    }
+
+    template <uint8_t MODE>
+    static CGD_ALWAYS_INLINE size_t plane_select_t(const uint8_t* planes, uint8_t code, uint32_t rem) {
+        const uint64_t m0 = (code & 1) ? 0ULL : ~0ULL;
+        const uint64_t m1 = (code & 2) ? 0ULL : ~0ULL;
+        const uint64_t m2 = (code & 4) ? 0ULL : ~0ULL;
+        for (size_t w = 0; w < W64; ++w) {
+            uint64_t mask = plane_word_t<MODE>(planes, w, m0, m1, m2);
+            uint32_t pop = static_cast<uint32_t>(_mm_popcnt_u64(mask));
+            if (rem < pop) {
+                return w * 64 + static_cast<size_t>(__builtin_ctzll(_pdep_u64(1ULL << rem, mask)));
+            }
+            rem -= pop;
+        }
+        return B_SIZE;
+    }
+
+    static CGD_ALWAYS_INLINE size_t plane_select(uint8_t mode, const uint8_t* planes, uint8_t code, uint32_t rem) {
+        if (mode == MODE_TOP1) return plane_select_t<MODE_TOP1>(planes, code, rem);
+        if (mode == MODE_TOP3) return plane_select_t<MODE_TOP3>(planes, code, rem);
+        return plane_select_t<MODE_TOP7>(planes, code, rem);
+    }
+
+    static CGD_ALWAYS_INLINE int find_in_palette(const uint8_t* pal, uint8_t num_pal, uint8_t c) {
+        __m128i pv = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pal));
+        __m128i tv = _mm_set1_epi8(static_cast<char>(c));
+        uint32_t mask = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(pv, tv))) & ((1U << num_pal) - 1U);
+        return mask ? __builtin_ctz(mask) : -1;
+    }
+
+    inline const uint32_t* sb_ptr(size_t sb) const { return superblocks.data() + sb * sigma; }
+    inline const uint16_t* blk_ptr(size_t b) const { return blocks.data() + b * sigma; }
+
+    inline uint8_t block_mode(size_t b) const { return static_cast<uint8_t>(blk_rel_meta[b] & 7U); }
+    inline const uint8_t* block_begin(size_t b) const {
+        return payload.data() + sb_payload_off[(b * B_SIZE) / S_SIZE] + (blk_rel_meta[b] & 0xFFF8U);
+    }
+
+    // Count occurrences of c in [s, e) within block b (0 <= s <= e <= B_SIZE)
+    inline uint32_t count_in_block_slice(size_t b, size_t s, size_t e, uint8_t c) const {
+        if (s >= e) return 0;
+        const uint8_t mode = block_mode(b);
+        const uint8_t* p = block_begin(b);
+
+        if (mode == MODE_CONST) {
+            return (p[0] == c) ? static_cast<uint32_t>(e - s) : 0U;
+        }
+        if (mode == MODE_RAW) {
+            return count_bytes_avx2(p + s, e - s, _mm256_set1_epi8(static_cast<char>(c)));
+        }
+        if (mode <= MODE_TOP7) {
+            const uint8_t num_pal = static_cast<uint8_t>((1U << mode) - 1U);
+            const uint8_t esc_code = num_pal;
+            const uint8_t* planes = p + num_pal;
+            int k = find_in_palette(p, num_pal, c);
+            if (k >= 0) {
+                return plane_count_slice(mode, planes, s, e, static_cast<uint8_t>(k));
+            }
+            const uint8_t* exc_hdr = planes + static_cast<size_t>(mode) * PLANE_BYTES;
+            const size_t exc_len = load_u16(exc_hdr);
+            if (exc_len == 0) return 0;
+            const uint8_t* exc = exc_hdr + 2;
+            const __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
+            if (s == 0) {
+                uint32_t k_pre = plane_count_slice(mode, planes, 0, e, esc_code);
+                return count_bytes_avx2(exc, k_pre, tgt);
+            }
+            if (e == B_SIZE) {
+                uint32_t k_suf = plane_count_slice(mode, planes, s, B_SIZE, esc_code);
+                return count_bytes_avx2(exc + (exc_len - k_suf), k_suf, tgt);
+            }
+            uint32_t k_pre = plane_count_slice(mode, planes, 0, s, esc_code);
+            uint32_t k_mid = plane_count_slice(mode, planes, s, e, esc_code);
+            return count_bytes_avx2(exc + k_pre, k_mid, tgt);
+        }
+        // MODE_SOARLE (SoA-RLE: uint16_t R, uint16_t run_end[R], uint8_t run_val[R])
+        const uint16_t R = load_u16(p);
+        const uint8_t* ends = p + 2;
+        const uint8_t* vals = ends + static_cast<size_t>(R) * 2;
+        if (R <= 32) {
+            const __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
+            __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(vals));
+            uint32_t mask = static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(v, tgt)));
+            if (R < 32) mask &= (1U << R) - 1U;
+            uint32_t total = 0;
+            while (mask) {
+                uint32_t r = static_cast<uint32_t>(__builtin_ctz(mask));
+                uint32_t r_start = (r == 0) ? 0U : static_cast<uint32_t>(load_u16(ends + (r - 1) * 2));
+                uint32_t r_end = static_cast<uint32_t>(load_u16(ends + r * 2));
+                uint32_t ov_s = std::max<uint32_t>(r_start, static_cast<uint32_t>(s));
+                uint32_t ov_e = std::min<uint32_t>(r_end, static_cast<uint32_t>(e));
+                if (ov_s < ov_e) total += (ov_e - ov_s);
+                mask &= mask - 1;
+            }
+            return total;
+        }
+        const uint16_t r_s = (s == 0) ? 0 : soarle_find_run(ends, R, static_cast<uint16_t>(s));
+        const uint16_t r_e = (e == B_SIZE) ? static_cast<uint16_t>(R - 1)
+                                           : soarle_find_run(ends, R, static_cast<uint16_t>(e - 1));
+        if (r_s == r_e) {
+            return (vals[r_s] == c) ? static_cast<uint32_t>(e - s) : 0U;
+        }
+        uint32_t total = 0;
+        if (vals[r_s] == c) total += load_u16(ends + static_cast<size_t>(r_s) * 2) - static_cast<uint32_t>(s);
+        if (vals[r_e] == c) total += static_cast<uint32_t>(e) - load_u16(ends + static_cast<size_t>(r_e - 1) * 2);
+        const __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
+        size_t cur = static_cast<size_t>(r_s) + 1;
+        const size_t end_r = r_e;
+        while (cur < end_r) {
+            size_t chunk_len = std::min<size_t>(32, end_r - cur);
+            __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(vals + cur));
+            uint32_t mask = static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(v, tgt)));
+            if (chunk_len < 32) mask &= ((1U << chunk_len) - 1U);
+            while (mask) {
+                uint32_t bit = static_cast<uint32_t>(__builtin_ctz(mask));
+                size_t r = cur + bit;
+                total += load_u16(ends + r * 2) - load_u16(ends + (r - 1) * 2);
+                mask &= mask - 1;
+            }
+            cur += chunk_len;
+        }
+        return total;
+    }
+
+    inline uint32_t min_ge_in_block_slice(size_t b, size_t s, size_t e, uint8_t min_target) const {
+        if (s >= e) return 256;
+        const uint8_t mode = block_mode(b);
+        const uint8_t* p = block_begin(b);
+
+        if (mode == MODE_CONST) {
+            return (p[0] >= min_target) ? static_cast<uint32_t>(p[0]) : 256U;
+        }
+        if (mode == MODE_RAW) {
+            return raw_min_ge_avx2(p + s, e - s, min_target);
+        }
+        if (mode <= MODE_TOP7) {
+            const uint8_t num_pal = static_cast<uint8_t>((1U << mode) - 1U);
+            const uint8_t esc_code = num_pal;
+            const uint8_t* planes = p + num_pal;
+            uint32_t best = 256;
+            for (uint8_t k = 0; k < num_pal; ++k) {
+                uint8_t sym = p[k];
+                if (sym >= min_target && sym < best) {
+                    if (plane_any_in_slice(mode, planes, s, e, k)) {
+                        best = sym;
+                        if (best == min_target) return min_target;
+                    }
+                }
+            }
+            const uint8_t* exc_hdr = planes + static_cast<size_t>(mode) * PLANE_BYTES;
+            if (load_u16(exc_hdr) > 0) {
+                uint32_t k_mid = plane_count_slice(mode, planes, s, e, esc_code);
+                if (k_mid > 0) {
+                    uint32_t k_pre = plane_count_slice(mode, planes, 0, s, esc_code);
+                    uint32_t exc_min = raw_min_ge_avx2(exc_hdr + 2 + k_pre, k_mid, min_target);
+                    if (exc_min < best) best = exc_min;
+                }
+            }
+            return best;
+        }
+        // MODE_SOARLE (SoA-RLE)
+        const uint16_t R = load_u16(p);
+        const uint8_t* ends = p + 2;
+        const uint8_t* vals = ends + static_cast<size_t>(R) * 2;
+        const uint16_t r_s = (s == 0) ? 0 : soarle_find_run(ends, R, static_cast<uint16_t>(s));
+        const uint16_t r_e = (e == B_SIZE) ? static_cast<uint16_t>(R - 1)
+                                           : soarle_find_run(ends, R, static_cast<uint16_t>(e - 1));
+        return raw_min_ge_avx2(vals + r_s, static_cast<size_t>(r_e - r_s + 1), min_target);
+    }
+
+    static CGD_ALWAYS_INLINE void pack_seen_mask_or(const uint8_t seen[256], uint64_t present[4]) {
+        const __m256i zero = _mm256_setzero_si256();
+        for (int w = 0; w < 4; ++w) {
+            __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(seen + w * 64));
+            __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(seen + w * 64 + 32));
+            uint32_t m0 = ~static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(v0, zero)));
+            uint32_t m1 = ~static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(v1, zero)));
+            present[w] |= static_cast<uint64_t>(m0) | (static_cast<uint64_t>(m1) << 32);
+        }
+    }
+
+    inline void mark_present_in_block_slice(size_t b, size_t s, size_t e, uint64_t present[4]) const {
+        if (s >= e) return;
+        const uint8_t mode = block_mode(b);
+        const uint8_t* p = block_begin(b);
+
+        auto set_bit = [&](uint8_t sym) {
+            present[sym >> 6] |= (1ULL << (sym & 63));
+        };
+
+        if (mode == MODE_CONST) {
+            set_bit(p[0]);
+            return;
+        }
+        if (mode == MODE_RAW) {
+            if (e - s < 32) {
+                for (size_t i = s; i < e; ++i) set_bit(p[i]);
+                return;
+            }
+            alignas(32) uint8_t seen[256] = {};
+            size_t i = s;
+            for (; i + 4 <= e; i += 4) {
+                seen[p[i]] = 1;
+                seen[p[i + 1]] = 1;
+                seen[p[i + 2]] = 1;
+                seen[p[i + 3]] = 1;
+            }
+            for (; i < e; ++i) seen[p[i]] = 1;
+            pack_seen_mask_or(seen, present);
+            return;
+        }
+        if (mode <= MODE_TOP7) {
+            const uint8_t num_pal = static_cast<uint8_t>((1U << mode) - 1U);
+            const uint8_t esc_code = num_pal;
+            const uint8_t* planes = p + num_pal;
+            for (uint8_t k = 0; k < num_pal; ++k) {
+                if (plane_any_in_slice(mode, planes, s, e, k)) set_bit(p[k]);
+            }
+            const uint8_t* exc_hdr = planes + static_cast<size_t>(mode) * PLANE_BYTES;
+            if (load_u16(exc_hdr) > 0) {
+                uint32_t k_mid = plane_count_slice(mode, planes, s, e, esc_code);
+                if (k_mid > 0) {
+                    uint32_t k_pre = plane_count_slice(mode, planes, 0, s, esc_code);
+                    const uint8_t* exc = exc_hdr + 2 + k_pre;
+                    for (uint32_t i = 0; i < k_mid; ++i) set_bit(exc[i]);
+                }
+            }
+            return;
+        }
+        // MODE_SOARLE (SoA-RLE)
+        const uint16_t R = load_u16(p);
+        const uint8_t* ends = p + 2;
+        const uint8_t* vals = ends + static_cast<size_t>(R) * 2;
+        const uint16_t r_s = (s == 0) ? 0 : soarle_find_run(ends, R, static_cast<uint16_t>(s));
+        const uint16_t r_e = (e == B_SIZE) ? static_cast<uint16_t>(R - 1)
+                                           : soarle_find_run(ends, R, static_cast<uint16_t>(e - 1));
+        const size_t cnt = static_cast<size_t>(r_e - r_s + 1);
+        if (cnt < 32) {
+            for (size_t r = r_s; r <= r_e; ++r) set_bit(vals[r]);
+            return;
+        }
+        alignas(32) uint8_t seen[256] = {};
+        size_t r = r_s;
+        for (; r + 4 <= static_cast<size_t>(r_e) + 1; r += 4) {
+            seen[vals[r]] = 1;
+            seen[vals[r + 1]] = 1;
+            seen[vals[r + 2]] = 1;
+            seen[vals[r + 3]] = 1;
+        }
+        for (; r <= r_e; ++r) seen[vals[r]] = 1;
+        pack_seen_mask_or(seen, present);
+    }
+
+    template <typename CountT>
+    inline void accumulate_block_hist(size_t b, size_t s, size_t e, CountT* hist) const {
+        if (s >= e) return;
+        const uint8_t mode = block_mode(b);
+        const uint8_t* p = block_begin(b);
+
+        if (mode == MODE_CONST) {
+            hist[p[0]] += static_cast<CountT>(e - s);
+            return;
+        }
+        if (mode == MODE_RAW) {
+            for (size_t i = s; i < e; ++i) hist[p[i]]++;
+            return;
+        }
+        if (mode <= MODE_TOP7) {
+            const uint8_t num_pal = static_cast<uint8_t>((1U << mode) - 1U);
+            const uint8_t esc_code = num_pal;
+            const uint8_t* planes = p + num_pal;
+            for (uint8_t k = 0; k < num_pal; ++k) {
+                hist[p[k]] += static_cast<CountT>(plane_count_slice(mode, planes, s, e, k));
+            }
+            const uint8_t* exc_hdr = planes + static_cast<size_t>(mode) * PLANE_BYTES;
+            if (load_u16(exc_hdr) > 0) {
+                uint32_t k_mid = plane_count_slice(mode, planes, s, e, esc_code);
+                if (k_mid > 0) {
+                    uint32_t k_pre = plane_count_slice(mode, planes, 0, s, esc_code);
+                    const uint8_t* exc = exc_hdr + 2 + k_pre;
+                    for (uint32_t i = 0; i < k_mid; ++i) hist[exc[i]]++;
+                }
+            }
+            return;
+        }
+        // MODE_SOARLE (SoA-RLE)
+        const uint16_t R = load_u16(p);
+        const uint8_t* ends = p + 2;
+        const uint8_t* vals = ends + static_cast<size_t>(R) * 2;
+        const uint16_t r_s = (s == 0) ? 0 : soarle_find_run(ends, R, static_cast<uint16_t>(s));
+        const uint16_t r_e = (e == B_SIZE) ? static_cast<uint16_t>(R - 1)
+                                           : soarle_find_run(ends, R, static_cast<uint16_t>(e - 1));
+        if (r_s == r_e) {
+            hist[vals[r_s]] += static_cast<CountT>(e - s);
+            return;
+        }
+        uint16_t prev = load_u16(ends + static_cast<size_t>(r_s) * 2);
+        hist[vals[r_s]] += static_cast<CountT>(prev - s);
+        for (size_t r = static_cast<size_t>(r_s) + 1; r < r_e; ++r) {
+            uint16_t cur = load_u16(ends + r * 2);
+            hist[vals[r]] += static_cast<CountT>(cur - prev);
+            prev = cur;
+        }
+        hist[vals[r_e]] += static_cast<CountT>(e - prev);
+    }
+
+    template <class T>
+    static size_t write_pod_vec(const std::vector<T>& vec, std::ostream& out) {
+        size_t sz = vec.size();
+        out.write(reinterpret_cast<const char*>(&sz), sizeof(sz));
+        size_t written = sizeof(sz);
+        if (sz > 0) {
+            out.write(reinterpret_cast<const char*>(vec.data()), sz * sizeof(T));
+            written += sz * sizeof(T);
+        }
+        return written;
+    }
+
+    template <class T>
+    static void read_pod_vec(std::vector<T>& vec, std::istream& in) {
+        size_t sz = 0;
+        in.read(reinterpret_cast<char*>(&sz), sizeof(sz));
+        vec.resize(sz);
+        if (sz > 0) {
+            in.read(reinterpret_cast<char*>(vec.data()), sz * sizeof(T));
+        }
+    }
+
+public:
+    size_t n = 0;
+    uint16_t sigma = 256;
+    std::vector<uint32_t> superblocks;
+    std::vector<uint16_t> blocks;
+    std::vector<uint64_t> sb_payload_off;
+    std::vector<uint16_t> blk_rel_meta;
+    std::vector<uint8_t> payload;
+
+    void build(const std::vector<uint8_t>& input, uint32_t hrle_threshold_pct = 70) {
+        n = input.size();
+        if (n == 0) {
+            sigma = 16;
+            superblocks.assign(2 * sigma, 0);
+            blocks.assign(2 * sigma, 0);
+            sb_payload_off.assign(1, 0);
+            blk_rel_meta.assign(1, 0);
+            payload.assign(64, 0);
+            return;
+        }
+
+        uint8_t max_byte = 0;
+        for (uint8_t v : input) {
+            if (v > max_byte) max_byte = v;
+        }
+        sigma = static_cast<uint16_t>(std::min<size_t>(256, ((static_cast<size_t>(max_byte) + 1 + 15) / 16) * 16));
+
+        const size_t num_sb = (n + S_SIZE - 1) / S_SIZE;
+        const size_t num_b = (n + B_SIZE - 1) / B_SIZE;
+        superblocks.assign((num_sb + 2) * sigma, 0);
+        blocks.assign((num_b + 2) * sigma, 0);
+        sb_payload_off.assign(num_sb + 1, 0);
+        blk_rel_meta.assign(num_b + 1, 0);
+        payload.clear();
+        payload.reserve(n / 2 + 1024);
+
+        std::vector<uint32_t> running(sigma, 0);
+        std::vector<uint32_t> sb_start(sigma, 0);
+
+        std::array<uint8_t, 256> sym_order{};
+        std::array<uint8_t, 256> sym_code{};
+
+        uint64_t cur_sb_off = 0;
+        for (size_t b = 0; b < num_b; ++b) {
+            const size_t b_pos = b * B_SIZE;
+            const size_t b_len = std::min(B_SIZE, n - b_pos);
+            const uint8_t* src = input.data() + b_pos;
+
+            // Pad payload to 8-byte alignment before each block
+            if (payload.size() & 7U) {
+                payload.resize((payload.size() + 7U) & ~size_t(7), 0);
+            }
+
+            if (b_pos % S_SIZE == 0) {
+                size_t sb = b_pos / S_SIZE;
+                std::memcpy(&superblocks[sb * sigma], running.data(), sigma * sizeof(uint32_t));
+                sb_start = running;
+                cur_sb_off = payload.size();
+                sb_payload_off[sb] = cur_sb_off;
+            }
+            uint16_t* b_out = &blocks[b * sigma];
+            for (size_t c = 0; c < sigma; ++c) {
+                b_out[c] = static_cast<uint16_t>(running[c] - sb_start[c]);
+            }
+
+            uint32_t freq[256] = {};
+            for (size_t i = 0; i < b_len; ++i) freq[src[i]]++;
+            for (size_t c = 0; c < sigma; ++c) running[c] += freq[c];
+
+            const uint16_t rel_off = static_cast<uint16_t>(payload.size() - cur_sb_off);
+
+            if (b_len < B_SIZE) {
+                blk_rel_meta[b] = static_cast<uint16_t>(rel_off | MODE_RAW);
+                payload.insert(payload.end(), src, src + b_len);
+                continue;
+            }
+
+            size_t distinct = 0;
+            for (size_t c = 0; c < sigma; ++c) {
+                if (freq[c] > 0) sym_order[distinct++] = static_cast<uint8_t>(c);
+            }
+
+            if (distinct == 1) {
+                blk_rel_meta[b] = static_cast<uint16_t>(rel_off | MODE_CONST);
+                payload.push_back(sym_order[0]);
+                continue;
+            }
+
+            std::sort(sym_order.begin(), sym_order.begin() + distinct, [&](uint8_t a, uint8_t b_sym) {
+                if (freq[a] != freq[b_sym]) return freq[a] > freq[b_sym];
+                return a < b_sym;
+            });
+
+            auto top_sum = [&](size_t k) -> size_t {
+                size_t lim = std::min(k, distinct);
+                size_t s = 0;
+                for (size_t i = 0; i < lim; ++i) s += freq[sym_order[i]];
+                return s;
+            };
+
+            const size_t sz_top1 = 1 + PLANE_BYTES + 2 + (B_SIZE - top_sum(1));
+            const size_t sz_top3 = 3 + 2 * PLANE_BYTES + 2 + (B_SIZE - top_sum(3));
+            const size_t sz_top7 = 7 + 3 * PLANE_BYTES + 2 + (B_SIZE - top_sum(7));
+            const size_t sz_raw = B_SIZE;
+
+            uint8_t best_mode = MODE_RAW;
+            size_t best_sz = sz_raw;
+            if (sz_top1 < best_sz) { best_sz = sz_top1; best_mode = MODE_TOP1; }
+            if (sz_top3 < best_sz) { best_sz = sz_top3; best_mode = MODE_TOP3; }
+            if (sz_top7 < best_sz) { best_sz = sz_top7; best_mode = MODE_TOP7; }
+
+            if (hrle_threshold_pct > 0) {
+                uint16_t R = 1;
+                for (size_t i = 1; i < B_SIZE; ++i) R += (src[i] != src[i - 1]);
+                const size_t sz_soarle = 2 + static_cast<size_t>(R) * 3;
+                if (sz_soarle * 100 < best_sz * hrle_threshold_pct) {
+                    blk_rel_meta[b] = static_cast<uint16_t>(rel_off | MODE_SOARLE);
+                    const size_t base_off = payload.size();
+                    payload.resize(base_off + sz_soarle);
+                    uint8_t* dst = payload.data() + base_off;
+                    store_u16(dst, R);
+                    uint8_t* ends_dst = dst + 2;
+                    uint8_t* vals_dst = ends_dst + static_cast<size_t>(R) * 2;
+                    size_t run_idx = 0;
+                    for (size_t i = 1; i < B_SIZE; ++i) {
+                        if (src[i] != src[i - 1]) {
+                            store_u16(ends_dst + run_idx * 2, static_cast<uint16_t>(i));
+                            vals_dst[run_idx] = src[i - 1];
+                            ++run_idx;
+                        }
+                    }
+                    store_u16(ends_dst + run_idx * 2, static_cast<uint16_t>(B_SIZE));
+                    vals_dst[run_idx] = src[B_SIZE - 1];
+                    continue;
+                }
+            }
+
+            blk_rel_meta[b] = static_cast<uint16_t>(rel_off | best_mode);
+            if (best_mode == MODE_RAW) {
+                payload.insert(payload.end(), src, src + B_SIZE);
+            } else {
+                const uint8_t num_pal = static_cast<uint8_t>((1U << best_mode) - 1U);
+                const uint8_t esc_code = num_pal;
+                sym_code.fill(esc_code);
+                for (uint8_t k = 0; k < num_pal; ++k) {
+                    if (k < distinct) {
+                        uint8_t s = sym_order[k];
+                        payload.push_back(s);
+                        sym_code[s] = k;
+                    } else {
+                        payload.push_back(sym_order[0]);
+                    }
+                }
+                const size_t planes_off = payload.size();
+                payload.resize(planes_off + static_cast<size_t>(best_mode) * PLANE_BYTES + 2, 0);
+                uint8_t* planes = payload.data() + planes_off;
+
+                std::vector<uint8_t> exc;
+                exc.reserve(B_SIZE - top_sum(num_pal));
+                for (size_t w = 0; w < W64; ++w) {
+                    uint64_t w0 = 0, w1 = 0, w2 = 0;
+                    const size_t base = w * 64;
+                    for (size_t bit = 0; bit < 64; ++bit) {
+                        uint8_t v = src[base + bit];
+                        uint8_t code = sym_code[v];
+                        if (code & 1) w0 |= (1ULL << bit);
+                        if (code & 2) w1 |= (1ULL << bit);
+                        if (code & 4) w2 |= (1ULL << bit);
+                        if (code == esc_code) exc.push_back(v);
+                    }
+                    if (best_mode == MODE_TOP1) {
+                        store_u64(planes + w * 8, w0);
+                    } else if (best_mode == MODE_TOP3) {
+                        store_u64(planes + w * 16, w0);
+                        store_u64(planes + w * 16 + 8, w1);
+                    } else {
+                        store_u64(planes + w * 24, w0);
+                        store_u64(planes + w * 24 + 8, w1);
+                        store_u64(planes + w * 24 + 16, w2);
+                    }
+                }
+                store_u16(planes + static_cast<size_t>(best_mode) * PLANE_BYTES, static_cast<uint16_t>(exc.size()));
+                payload.insert(payload.end(), exc.begin(), exc.end());
+            }
+        }
+
+        std::memcpy(&superblocks[num_sb * sigma], running.data(), sigma * sizeof(uint32_t));
+        const size_t final_sb = (num_b * B_SIZE) / S_SIZE;
+        uint16_t* final_b_ptr = &blocks[num_b * sigma];
+        const uint32_t* final_sb_ptr = &superblocks[final_sb * sigma];
+        for (size_t c = 0; c < sigma; ++c) {
+            final_b_ptr[c] = static_cast<uint16_t>(running[c] - final_sb_ptr[c]);
+        }
+
+        sb_payload_off[num_sb] = payload.size();
+        payload.resize(payload.size() + 64, 0);
+    }
+
+    inline uint32_t block_count(size_t b_idx, uint8_t c) const {
+        if (__builtin_expect(c >= sigma, 0)) return 0;
+        return superblocks[((b_idx * B_SIZE) / S_SIZE) * sigma + c] + blocks[b_idx * sigma + c];
+    }
+
+    inline uint8_t access(size_t idx) const {
+        const size_t b = idx / B_SIZE;
+        const size_t off = idx - b * B_SIZE;
+        const uint8_t mode = block_mode(b);
+        const uint8_t* p = block_begin(b);
+
+        if (mode == MODE_CONST) return p[0];
+        if (mode == MODE_RAW) return p[off];
+        if (mode <= MODE_TOP7) {
+            const uint8_t num_pal = static_cast<uint8_t>((1U << mode) - 1U);
+            const uint8_t esc_code = num_pal;
+            const uint8_t* planes = p + num_pal;
+            const size_t w = off >> 6;
+            const uint8_t bit = static_cast<uint8_t>(off & 63);
+            uint8_t code = 0;
+            if (mode == MODE_TOP1) {
+                code = static_cast<uint8_t>((load_u64(planes + w * 8) >> bit) & 1ULL);
+            } else if (mode == MODE_TOP3) {
+                const uint8_t* wp = planes + w * 16;
+                code = static_cast<uint8_t>(((load_u64(wp) >> bit) & 1ULL) |
+                                            (((load_u64(wp + 8) >> bit) & 1ULL) << 1));
+            } else {
+                const uint8_t* wp = planes + w * 24;
+                code = static_cast<uint8_t>(((load_u64(wp) >> bit) & 1ULL) |
+                                            (((load_u64(wp + 8) >> bit) & 1ULL) << 1) |
+                                            (((load_u64(wp + 16) >> bit) & 1ULL) << 2));
+            }
+            if (code < esc_code) return p[code];
+            const uint8_t* exc = planes + static_cast<size_t>(mode) * PLANE_BYTES + 2;
+            uint32_t k = plane_count_slice(mode, planes, 0, off, esc_code);
+            return exc[k];
+        }
+        // MODE_SOARLE (SoA-RLE)
+        const uint16_t R = load_u16(p);
+        const uint8_t* ends = p + 2;
+        const uint8_t* vals = ends + static_cast<size_t>(R) * 2;
+        return vals[soarle_find_run(ends, R, static_cast<uint16_t>(off))];
+    }
+
+    inline uint32_t rank(uint8_t c, size_t idx) const {
+        if (__builtin_expect(idx == 0 || n == 0 || c >= sigma, 0)) return 0;
+        if (__builtin_expect(idx > n, 0)) idx = n;
+
+        const size_t b_idx = idx / B_SIZE;
+        const size_t offset = idx - b_idx * B_SIZE;
+
+        const size_t sb_idx = idx / S_SIZE;
+        const uint16_t meta = blk_rel_meta[b_idx];
+        const uint8_t* blk_ptr_p = payload.data() + sb_payload_off[sb_idx] + (meta & 0xFFF8U);
+        __builtin_prefetch(blk_ptr_p, 0, 0);
+        const uint32_t sb_val = superblocks[sb_idx * sigma + c];
+        const uint32_t base = sb_val + blocks[b_idx * sigma + c];
+        if (offset == 0) return base;
+
+        if ((b_idx + 1) * B_SIZE <= n) {
+            const size_t next_b = b_idx + 1;
+            const uint32_t next_sb = ((next_b * B_SIZE) % S_SIZE == 0)
+                                         ? superblocks[(sb_idx + 1) * sigma + c]
+                                         : sb_val;
+            const uint32_t next = next_sb + blocks[next_b * sigma + c];
+            if (base == next) return base;
+            if (next - base == B_SIZE) return base + static_cast<uint32_t>(offset);
+            if (offset > B_SIZE / 2) {
+                return next - count_in_block_slice(b_idx, offset, B_SIZE, c);
+            }
+        }
+        return base + count_in_block_slice(b_idx, 0, offset, c);
+    }
+
+    inline uint32_t count_in_slice(size_t l, size_t r, uint8_t c) const {
+        if (__builtin_expect(l > r || n == 0 || c >= sigma, 0)) return 0;
+        if (r >= n) r = n - 1;
+        if (l > r) return 0;
+
+        const size_t b_l = l / B_SIZE;
+        const size_t b_r = r / B_SIZE;
+        if (b_l == b_r) {
+            if ((b_l + 1) * B_SIZE <= n) {
+                uint32_t diff = block_count(b_l + 1, c) - block_count(b_l, c);
+                if (diff == 0) return 0;
+                if (diff == B_SIZE) return static_cast<uint32_t>(r - l + 1);
+            }
+            return count_in_block_slice(b_l, l - b_l * B_SIZE, r - b_l * B_SIZE + 1, c);
+        }
+
+        uint32_t total = count_in_block_slice(b_l, l - b_l * B_SIZE, B_SIZE, c);
+        if (b_r > b_l + 1) {
+            total += block_count(b_r, c) - block_count(b_l + 1, c);
+        }
+        total += count_in_block_slice(b_r, 0, r - b_r * B_SIZE + 1, c);
+        return total;
+    }
+
+    inline std::pair<size_t, size_t> rank_pair(uint8_t c, size_t l, size_t r_plus_1) const {
+        if (__builtin_expect(n == 0 || c >= sigma, 0)) return {0, 0};
+        size_t rl = rank(c, l);
+        if (__builtin_expect(l >= r_plus_1, 0)) return {rl, rl};
+        if (r_plus_1 > n) r_plus_1 = n;
+        if (l >= r_plus_1) return {rl, rl};
+        if (l / B_SIZE == (r_plus_1 - 1) / B_SIZE || (r_plus_1 - l) <= 128) {
+            return {rl, rl + count_in_slice(l, r_plus_1 - 1, c)};
+        }
+        return {rl, rank(c, r_plus_1)};
+    }
+
+    inline size_t select(uint8_t c, size_t k) const {
+        if (__builtin_expect(n == 0, 0)) return 0;
+        if (__builtin_expect(c >= sigma, 0)) return n;
+        const size_t num_sb = (n + S_SIZE - 1) / S_SIZE;
+        if (__builtin_expect(k >= superblocks[num_sb * sigma + c], 0)) return n;
+
+        size_t low_sb = 0, high_sb = num_sb - 1, sb = 0;
+        while (low_sb <= high_sb) {
+            size_t mid = low_sb + (high_sb - low_sb) / 2;
+            if (superblocks[mid * sigma + c] <= k) {
+                sb = mid;
+                low_sb = mid + 1;
+            } else {
+                if (mid == 0) break;
+                high_sb = mid - 1;
+            }
+        }
+
+        const size_t start_b = sb * (S_SIZE / B_SIZE);
+        const size_t num_b = (n + B_SIZE - 1) / B_SIZE;
+        const size_t end_b = std::min((sb + 1) * (S_SIZE / B_SIZE), num_b);
+        const uint32_t sb_base = superblocks[sb * sigma + c];
+
+        size_t low_b = start_b, high_b = end_b - 1, b = start_b;
+        while (low_b <= high_b) {
+            size_t mid = low_b + (high_b - low_b) / 2;
+            if (sb_base + blocks[mid * sigma + c] <= k) {
+                b = mid;
+                low_b = mid + 1;
+            } else {
+                if (mid == 0) break;
+                high_b = mid - 1;
+            }
+        }
+
+        uint32_t rem = static_cast<uint32_t>(k - (sb_base + blocks[b * sigma + c]));
+        const size_t base_pos = b * B_SIZE;
+        const size_t b_len = std::min(B_SIZE, n - base_pos);
+        const uint8_t mode = block_mode(b);
+        const uint8_t* p = block_begin(b);
+
+        if (mode == MODE_CONST) {
+            return (p[0] == c && rem < b_len) ? (base_pos + rem) : n;
+        }
+        if (mode == MODE_RAW) {
+            size_t off = select_bytes_avx2(p, b_len, c, rem);
+            return (off < b_len) ? (base_pos + off) : n;
+        }
+        if (mode <= MODE_TOP7) {
+            const uint8_t num_pal = static_cast<uint8_t>((1U << mode) - 1U);
+            const uint8_t esc_code = num_pal;
+            const uint8_t* planes = p + num_pal;
+            for (uint8_t code = 0; code < num_pal; ++code) {
+                if (p[code] == c) {
+                    size_t off = plane_select(mode, planes, code, rem);
+                    return (off < B_SIZE) ? (base_pos + off) : n;
+                }
+            }
+            const uint8_t* exc_hdr = planes + static_cast<size_t>(mode) * PLANE_BYTES;
+            const size_t exc_len = load_u16(exc_hdr);
+            size_t exc_idx = select_bytes_avx2(exc_hdr + 2, exc_len, c, rem);
+            if (exc_idx >= exc_len) return n;
+            size_t off = plane_select(mode, planes, esc_code, static_cast<uint32_t>(exc_idx));
+            return (off < B_SIZE) ? (base_pos + off) : n;
+        }
+        // MODE_SOARLE (SoA-RLE)
+        const uint16_t R = load_u16(p);
+        const uint8_t* ends = p + 2;
+        const uint8_t* vals = ends + static_cast<size_t>(R) * 2;
+        const __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
+        size_t cur = 0;
+        while (cur < R) {
+            size_t chunk_len = std::min<size_t>(32, R - cur);
+            __m256i v = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(vals + cur));
+            uint32_t mask = static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(v, tgt)));
+            if (chunk_len < 32) mask &= ((1U << chunk_len) - 1U);
+            while (mask) {
+                uint32_t bit = static_cast<uint32_t>(__builtin_ctz(mask));
+                size_t r = cur + bit;
+                uint16_t start = (r == 0) ? 0 : load_u16(ends + (r - 1) * 2);
+                uint16_t len = static_cast<uint16_t>(load_u16(ends + r * 2) - start);
+                if (rem < len) return base_pos + start + rem;
+                rem -= len;
+                mask &= mask - 1;
+            }
+            cur += chunk_len;
+        }
+        return n;
+    }
+
+    inline uint32_t simd_scan_min_ge(size_t l, size_t r, uint8_t min_target) const {
+        if (__builtin_expect(l > r || n == 0 || min_target >= sigma, 0)) return 256;
+        if (r >= n) r = n - 1;
+        if (l > r) return 256;
+
+        const size_t b_l = l / B_SIZE;
+        const size_t b_r = r / B_SIZE;
+        if (b_l == b_r) {
+            return min_ge_in_block_slice(b_l, l - b_l * B_SIZE, r - b_l * B_SIZE + 1, min_target);
+        }
+
+        uint32_t best = min_ge_in_block_slice(b_l, l - b_l * B_SIZE, B_SIZE, min_target);
+        if (best == min_target) return min_target;
+
+        if (b_r > b_l + 1) {
+            uint32_t mid_best = find_first_block_cand(b_l + 1, b_r, min_target, best);
+            if (mid_best < best) {
+                best = mid_best;
+                if (best == min_target) return min_target;
+            }
+        }
+
+        uint32_t right_best = min_ge_in_block_slice(b_r, 0, r - b_r * B_SIZE + 1, min_target);
+        return std::min(best, right_best);
+    }
+
+    inline uint32_t find_first_block_cand(size_t b_start, size_t b_end,
+                                          uint32_t cand_start, uint32_t cand_limit) const {
+        const uint32_t eff_limit = std::min<uint32_t>(cand_limit, sigma);
+        if (cand_start >= eff_limit) return cand_limit;
+
+        const size_t sb_s_idx = (b_start * B_SIZE) / S_SIZE;
+        const size_t sb_e_idx = (b_end * B_SIZE) / S_SIZE;
+        const uint16_t* b_s = blk_ptr(b_start);
+        const uint16_t* b_e = blk_ptr(b_end);
+
+        uint32_t cand = cand_start;
+        if (sb_s_idx == sb_e_idx) {
+            for (; cand + 16 <= eff_limit; cand += 16) {
+                __m256i vs = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b_s + cand));
+                __m256i ve = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b_e + cand));
+                uint32_t m32 = ~static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi16(vs, ve)));
+                uint32_t m16 = _pext_u32(m32, 0x55555555U);
+                if (m16 != 0) return cand + static_cast<uint32_t>(__builtin_ctz(m16));
+            }
+            for (; cand < eff_limit; ++cand) {
+                if (b_e[cand] > b_s[cand]) return cand;
+            }
+            return cand_limit;
+        }
+
+        const uint32_t* sb_s = sb_ptr(sb_s_idx);
+        const uint32_t* sb_e = sb_ptr(sb_e_idx);
+        for (; cand + 8 <= eff_limit; cand += 8) {
+            __m256i cs = _mm256_add_epi32(
+                _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_s + cand)),
+                _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_s + cand))));
+            __m256i ce = _mm256_add_epi32(
+                _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_e + cand)),
+                _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_e + cand))));
+            __m256i eq = _mm256_cmpeq_epi32(cs, ce);
+            uint32_t m8 = (~static_cast<uint32_t>(_mm256_movemask_ps(_mm256_castsi256_ps(eq)))) & 0xFFU;
+            if (m8 != 0) return cand + static_cast<uint32_t>(__builtin_ctz(m8));
+        }
+        for (; cand < eff_limit; ++cand) {
+            if (sb_e[cand] + b_e[cand] > sb_s[cand] + b_s[cand]) return cand;
+        }
+        return cand_limit;
+    }
+
+    inline void collect_present_bytes(size_t l, size_t r, uint64_t present[4]) const {
+        present[0] = present[1] = present[2] = present[3] = 0;
+        if (__builtin_expect(l > r || n == 0, 0)) return;
+        if (r >= n) r = n - 1;
+        if (l > r) return;
+
+        const size_t b_l = l / B_SIZE;
+        const size_t b_r = r / B_SIZE;
+        if (b_l == b_r) {
+            mark_present_in_block_slice(b_l, l - b_l * B_SIZE, r - b_l * B_SIZE + 1, present);
+            return;
+        }
+
+        const size_t b_start = (l + B_SIZE - 1) / B_SIZE;
+        const size_t b_end = (r + 1) / B_SIZE;
+        if (l < b_start * B_SIZE) {
+            mark_present_in_block_slice(b_l, l - b_l * B_SIZE, B_SIZE, present);
+        }
+        if (b_end * B_SIZE <= r) {
+            mark_present_in_block_slice(b_r, 0, r - b_r * B_SIZE + 1, present);
+        }
+
+        if (b_end > b_start) {
+            const size_t sb_start = (b_start * B_SIZE) / S_SIZE;
+            const size_t sb_end = (b_end * B_SIZE) / S_SIZE;
+            const uint16_t* b_s = blk_ptr(b_start);
+            const uint16_t* b_e = blk_ptr(b_end);
+            if (sb_start == sb_end) {
+                for (uint32_t c = 0; c < sigma; c += 16) {
+                    __m256i vs = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b_s + c));
+                    __m256i ve = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b_e + c));
+                    uint32_t m32 = ~static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi16(vs, ve)));
+                    uint64_t m16 = static_cast<uint64_t>(_pext_u32(m32, 0x55555555U));
+                    present[c >> 6] |= (m16 << (c & 63));
+                }
+            } else {
+                const uint32_t* sb_s = sb_ptr(sb_start);
+                const uint32_t* sb_e = sb_ptr(sb_end);
+                for (uint32_t c = 0; c < sigma; c += 8) {
+                    __m256i cs = _mm256_add_epi32(
+                        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_s + c)),
+                        _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_s + c))));
+                    __m256i ce = _mm256_add_epi32(
+                        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_e + c)),
+                        _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_e + c))));
+                    __m256i eq = _mm256_cmpeq_epi32(cs, ce);
+                    uint64_t m8 = (~static_cast<uint32_t>(_mm256_movemask_ps(_mm256_castsi256_ps(eq)))) & 0xFFU;
+                    present[c >> 6] |= (m8 << (c & 63));
+                }
+            }
+        }
+    }
+
+    inline void rank_all_at(size_t idx, uint32_t out_ranks[256]) const {
+        if (__builtin_expect(idx == 0 || n == 0, 0)) {
+            std::memset(out_ranks, 0, 256 * sizeof(uint32_t));
+            return;
+        }
+        if (__builtin_expect(idx > n, 0)) idx = n;
+        if (sigma < 256) {
+            std::memset(out_ranks + sigma, 0, (256 - sigma) * sizeof(uint32_t));
+        }
+
+        const size_t b_idx = idx / B_SIZE;
+        const size_t offset = idx - b_idx * B_SIZE;
+
+        auto finish_hist = [&](size_t s, size_t e, bool subtract, const uint32_t* sb_cnt, const uint16_t* b_cnt) {
+            alignas(32) uint16_t h[256] = {};
+            accumulate_block_hist(b_idx, s, e, h);
+            for (uint32_t c = 0; c < sigma; c += 8) {
+                __m256i base = _mm256_add_epi32(
+                    _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_cnt + c)),
+                    _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_cnt + c))));
+                __m256i tail32 = _mm256_cvtepu16_epi32(_mm_load_si128(reinterpret_cast<const __m128i*>(h + c)));
+                __m256i res = subtract ? _mm256_sub_epi32(base, tail32) : _mm256_add_epi32(base, tail32);
+                _mm256_storeu_si256(reinterpret_cast<__m256i*>(out_ranks + c), res);
+            }
+        };
+
+        if (offset > B_SIZE / 2 && (b_idx + 1) * B_SIZE <= n) {
+            const size_t next_b = b_idx + 1;
+            const size_t next_pos = next_b * B_SIZE;
+            finish_hist(offset, B_SIZE, true, sb_ptr(next_pos / S_SIZE), blk_ptr(next_b));
+            return;
+        }
+        finish_hist(0, offset, false, sb_ptr(idx / S_SIZE), blk_ptr(b_idx));
+    }
+
+    inline void count_histogram_in_slice(size_t left, size_t right, uint32_t counts[256]) const {
+        if (__builtin_expect(left > right || n == 0, 0)) return;
+        if (right >= n) right = n - 1;
+        if (left > right) return;
+
+        const size_t b_l = left / B_SIZE;
+        const size_t b_r = right / B_SIZE;
+        if (b_l == b_r) {
+            accumulate_block_hist(b_l, left - b_l * B_SIZE, right - b_l * B_SIZE + 1, counts);
+            return;
+        }
+
+        const size_t b_start = (left + B_SIZE - 1) / B_SIZE;
+        const size_t b_end = (right + 1) / B_SIZE;
+        if (left < b_start * B_SIZE) {
+            accumulate_block_hist(b_l, left - b_l * B_SIZE, B_SIZE, counts);
+        }
+        if (b_end * B_SIZE <= right) {
+            accumulate_block_hist(b_r, 0, right - b_r * B_SIZE + 1, counts);
+        }
+
+        if (b_end > b_start) {
+            const uint32_t* sb_s = sb_ptr((b_start * B_SIZE) / S_SIZE);
+            const uint32_t* sb_e = sb_ptr((b_end * B_SIZE) / S_SIZE);
+            const uint16_t* b_s = blk_ptr(b_start);
+            const uint16_t* b_e = blk_ptr(b_end);
+            for (uint32_t c = 0; c < sigma; ++c) {
+                counts[c] += (sb_e[c] + b_e[c]) - (sb_s[c] + b_s[c]);
+            }
+        }
+    }
+
+    inline void count_buckets_in_slice(size_t left, size_t right, size_t shift,
+                                       size_t num_buckets, uint64_t* res) const {
+        if (__builtin_expect(left > right || n == 0 || num_buckets == 0, 0)) return;
+        uint32_t counts[256] = {};
+        count_histogram_in_slice(left, right, counts);
+        const size_t limit = std::min<size_t>(8, num_buckets);
+        for (uint32_t c = 0; c < sigma; ++c) {
+            size_t part = c >> shift;
+            if (part < limit) res[part] += counts[c];
+        }
+    }
+
+    size_t serialize(std::ostream& out) const {
+        size_t written = 0;
+        out.write(reinterpret_cast<const char*>(&n), sizeof(n));
+        written += sizeof(n);
+        out.write(reinterpret_cast<const char*>(&sigma), sizeof(sigma));
+        written += sizeof(sigma);
+        written += write_pod_vec(superblocks, out);
+        written += write_pod_vec(blocks, out);
+        written += write_pod_vec(sb_payload_off, out);
+        written += write_pod_vec(blk_rel_meta, out);
+        written += write_pod_vec(payload, out);
+        return written;
+    }
+
+    void load(std::istream& in) {
+        in.read(reinterpret_cast<char*>(&n), sizeof(n));
+        in.read(reinterpret_cast<char*>(&sigma), sizeof(sigma));
+        read_pod_vec(superblocks, in);
+        read_pod_vec(blocks, in);
+        read_pod_vec(sb_payload_off, in);
+        read_pod_vec(blk_rel_meta, in);
+        read_pod_vec(payload, in);
+    }
+
+    size_t space_bytes() const {
+        return superblocks.size() * sizeof(uint32_t) +
+               blocks.size() * sizeof(uint16_t) +
+               sb_payload_off.size() * sizeof(uint64_t) +
+               blk_rel_meta.size() * sizeof(uint16_t) +
+               payload.size();
     }
 };
 
