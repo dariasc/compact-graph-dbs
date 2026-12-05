@@ -12,11 +12,20 @@
 #include <immintrin.h>
 #include <vector>
 
-#if defined(__GNUC__) || defined(__clang__)
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CGD_NO_AVX2)
 #pragma GCC target("avx2,bmi2")
 #endif
 
 namespace cgd::ring::detail {
+
+inline uint64_t select_in_word64(uint64_t w, uint64_t r) {
+#if defined(CGD_NO_AVX2)
+    for (uint64_t k = 0; k < r; ++k) w &= w - 1;
+    return static_cast<uint64_t>(__builtin_ctzll(w));
+#else
+    return static_cast<uint64_t>(__builtin_ctzll(_pdep_u64(1ULL << r, w)));
+#endif
+}
 
 class BitVectorRank {
 public:
@@ -152,8 +161,7 @@ public:
             uint64_t pop = _mm_popcnt_u64(bits[w]);
             if (cur + pop > k) {
                 uint64_t rem = k - cur;
-                uint64_t bit_mask = _pdep_u64(1ULL << rem, bits[w]);
-                return w * 64 + __builtin_ctzll(bit_mask);
+                return w * 64 + select_in_word64(bits[w], rem);
             }
             cur += pop;
         }
@@ -239,8 +247,7 @@ public:
             if (cur + word_zeros > k) {
                 uint64_t rem = k - cur;
                 uint64_t not_bits = ~val;
-                uint64_t bit_mask = _pdep_u64(1ULL << rem, not_bits);
-                return w * 64 + __builtin_ctzll(bit_mask);
+                return w * 64 + select_in_word64(not_bits, rem);
             }
             cur += word_zeros;
         }

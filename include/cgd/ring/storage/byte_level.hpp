@@ -14,9 +14,11 @@
 #include <immintrin.h>
 #include <vector>
 
-#if defined(__GNUC__) || defined(__clang__)
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CGD_NO_AVX2)
 #pragma GCC push_options
 #pragma GCC target("avx2,bmi2")
+#define CGD_ALWAYS_INLINE __attribute__((always_inline)) inline
+#elif defined(__GNUC__) || defined(__clang__)
 #define CGD_ALWAYS_INLINE __attribute__((always_inline)) inline
 #else
 #define CGD_ALWAYS_INLINE inline
@@ -24,9 +26,127 @@
 
 namespace cgd::ring::detail {
 
+#if defined(CGD_NO_AVX2)
+static CGD_ALWAYS_INLINE uint32_t sse_popcnt32(uint32_t x) {
+    return static_cast<uint32_t>(__builtin_popcount(x));
+}
+
+static CGD_ALWAYS_INLINE uint32_t sse_select_in_word32(uint32_t w, uint32_t r) {
+    for (uint32_t k = 0; k < r; ++k) w &= w - 1;
+    return static_cast<uint32_t>(__builtin_ctz(w));
+}
+
+static CGD_ALWAYS_INLINE uint32_t sse_count_bytes(const uint8_t* ptr, size_t len, uint8_t c) {
+    const __m128i tgt = _mm_set1_epi8(static_cast<char>(c));
+    const __m128i zero = _mm_setzero_si128();
+    uint32_t total = 0;
+    size_t i = 0;
+    while (i + 16 <= len) {
+        __m128i acc = zero;
+        const size_t lim = std::min(len, i + 16 * 255);
+        for (; i + 16 <= lim; i += 16) {
+            acc = _mm_sub_epi8(acc, _mm_cmpeq_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + i)), tgt));
+        }
+        __m128i sums = _mm_sad_epu8(acc, zero);
+        total += static_cast<uint32_t>(_mm_cvtsi128_si64(sums) + _mm_extract_epi64(sums, 1));
+    }
+    if (i < len) {
+        const size_t rem = len - i;
+        uint32_t mask = static_cast<uint32_t>(
+            _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + i)), tgt)));
+        total += sse_popcnt32(mask & ((1U << rem) - 1U));
+    }
+    return total;
+}
+
+static CGD_ALWAYS_INLINE void sse_pack_seen_mask(const uint8_t seen[256], uint64_t present[4]) {
+    const __m128i zero = _mm_setzero_si128();
+    for (int w = 0; w < 4; ++w) {
+        uint64_t m = 0;
+        for (int j = 0; j < 4; ++j) {
+            __m128i v = _mm_load_si128(reinterpret_cast<const __m128i*>(seen + w * 64 + j * 16));
+            uint64_t mj = (~static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(v, zero)))) & 0xFFFFU;
+            m |= mj << (j * 16);
+        }
+        present[w] = m;
+    }
+}
+
+static CGD_ALWAYS_INLINE __m128i sse_filter_ge_u8(__m128i chunk, __m128i tgt, __m128i all_ff) {
+    __m128i ge = _mm_cmpeq_epi8(_mm_max_epu8(chunk, tgt), chunk);
+    return _mm_blendv_epi8(all_ff, chunk, ge);
+}
+
+static CGD_ALWAYS_INLINE uint32_t sse_finish_min_ge(__m128i m128, const uint8_t* ptr, size_t len) {
+    m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 8));
+    m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 4));
+    m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 2));
+    m128 = _mm_min_epu8(m128, _mm_srli_si128(m128, 1));
+    uint8_t mb = static_cast<uint8_t>(_mm_extract_epi8(m128, 0));
+    if (mb < 255) return mb;
+    return (std::memchr(ptr, 255, len) != nullptr) ? 255U : 256U;
+}
+
+static CGD_ALWAYS_INLINE uint32_t sse_raw_min_ge(const uint8_t* ptr, size_t len, uint8_t min_target) {
+    if (len == 0) return 256;
+    const __m128i tgt = _mm_set1_epi8(static_cast<char>(min_target));
+    const __m128i all_ff = _mm_set1_epi8(static_cast<char>(0xFF));
+    if (len < 16) {
+        const __m128i indices = _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+        __m128i chunk = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr));
+        __m128i in_range = _mm_cmpgt_epi8(_mm_set1_epi8(static_cast<char>(len)), indices);
+        __m128i eq_tgt = _mm_and_si128(in_range, _mm_cmpeq_epi8(chunk, tgt));
+        if (!_mm_testz_si128(eq_tgt, eq_tgt)) return min_target;
+        __m128i ge = _mm_cmpeq_epi8(_mm_max_epu8(chunk, tgt), chunk);
+        return sse_finish_min_ge(_mm_blendv_epi8(all_ff, chunk, _mm_and_si128(in_range, ge)), ptr, len);
+    }
+    __m128i acc = all_ff;
+    size_t i = 0;
+    for (; i + 16 <= len; i += 16) {
+        __m128i c0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + i));
+        __m128i eq = _mm_cmpeq_epi8(c0, tgt);
+        if (!_mm_testz_si128(eq, eq)) return min_target;
+        acc = _mm_min_epu8(acc, sse_filter_ge_u8(c0, tgt, all_ff));
+    }
+    if (i < len) {
+        __m128i c0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + len - 16));
+        __m128i eq = _mm_cmpeq_epi8(c0, tgt);
+        if (!_mm_testz_si128(eq, eq)) return min_target;
+        acc = _mm_min_epu8(acc, sse_filter_ge_u8(c0, tgt, all_ff));
+    }
+    return sse_finish_min_ge(acc, ptr, len);
+}
+
+static CGD_ALWAYS_INLINE uint32_t sse_diff_mask16x8(const uint16_t* b_s, const uint16_t* b_e, uint32_t c0) {
+    __m128i eq = _mm_cmpeq_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b_s + c0)),
+                                 _mm_loadu_si128(reinterpret_cast<const __m128i*>(b_e + c0)));
+    return (~static_cast<uint32_t>(_mm_movemask_epi8(_mm_packs_epi16(eq, _mm_setzero_si128())))) & 0xFFU;
+}
+
+static CGD_ALWAYS_INLINE uint32_t sse_diff_mask32x4(const uint32_t* sb_s, const uint16_t* b_s,
+                                                    const uint32_t* sb_e, const uint16_t* b_e, uint32_t c0) {
+    __m128i cs = _mm_add_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(sb_s + c0)),
+                               _mm_cvtepu16_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(b_s + c0))));
+    __m128i ce = _mm_add_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(sb_e + c0)),
+                               _mm_cvtepu16_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(b_e + c0))));
+    return (~static_cast<uint32_t>(_mm_movemask_ps(_mm_castsi128_ps(_mm_cmpeq_epi32(cs, ce))))) & 0xFU;
+}
+#endif
+
 template <size_t B_SIZE = 2048, size_t S_SIZE = 65536>
 class BidirectionalByteRank {
 private:
+#if defined(CGD_NO_AVX2)
+    static CGD_ALWAYS_INLINE uint32_t count_bytes(const uint8_t* ptr, size_t len, uint8_t c) {
+        return sse_count_bytes(ptr, len, c);
+    }
+    static CGD_ALWAYS_INLINE void pack_seen_mask(const uint8_t seen[256], uint64_t present[4]) {
+        sse_pack_seen_mask(seen, present);
+    }
+#else
+    static CGD_ALWAYS_INLINE uint32_t count_bytes(const uint8_t* ptr, size_t len, uint8_t c) {
+        return count_bytes_avx2(ptr, len, _mm256_set1_epi8(static_cast<char>(c)));
+    }
     static CGD_ALWAYS_INLINE uint32_t count_bytes_avx2(const uint8_t* ptr, size_t len, __m256i tgt) {
         if (len <= 32) {
             __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
@@ -96,6 +216,7 @@ private:
         if (mb < 255) return mb;
         return (std::memchr(ptr, 255, len) != nullptr) ? 255U : 256U;
     }
+#endif
 
 public:
     struct Superblock { uint32_t count[256]; };
@@ -153,7 +274,6 @@ public:
         size_t b_idx = idx / B_SIZE;
         size_t block_start = b_idx * B_SIZE;
         size_t offset = idx - block_start;
-        __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
 
         if (offset > B_SIZE / 2 && (b_idx + 1) * B_SIZE <= n) {
             const uint8_t* ptr = data.data() + idx;
@@ -162,14 +282,14 @@ public:
             size_t next_b = b_idx + 1;
             size_t next_pos = next_b * B_SIZE;
             uint32_t total = superblocks[next_pos / S_SIZE].count[c] + blocks[next_b].count[c];
-            return total - count_bytes_avx2(ptr, next_pos - idx, tgt);
+            return total - count_bytes(ptr, next_pos - idx, c);
         }
 
         const uint8_t* ptr = data.data() + block_start;
         __builtin_prefetch(ptr, 0, 0);
         __builtin_prefetch(ptr + 64, 0, 0);
         uint32_t total = superblocks[idx / S_SIZE].count[c] + blocks[b_idx].count[c];
-        return total + count_bytes_avx2(ptr, offset, tgt);
+        return total + count_bytes(ptr, offset, c);
     }
 
     inline uint32_t rank_prefetch_next(
@@ -181,7 +301,6 @@ public:
         const size_t b_idx = idx / B_SIZE;
         const size_t block_start = b_idx * B_SIZE;
         const size_t offset = idx - block_start;
-        const __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
 
         auto prefetch_next = [&](uint32_t total) {
             if (next_idx) {
@@ -207,13 +326,13 @@ public:
             const size_t next_pos = next_b * B_SIZE;
             const uint32_t total = superblocks[next_pos / S_SIZE].count[c] + blocks[next_b].count[c];
             prefetch_next(total);
-            return total - count_bytes_avx2(ptr, next_pos - idx, tgt);
+            return total - count_bytes(ptr, next_pos - idx, c);
         }
 
         const uint8_t* ptr = data.data() + block_start;
         const uint32_t total = superblocks[idx / S_SIZE].count[c] + blocks[b_idx].count[c];
         prefetch_next(total);
-        return total + count_bytes_avx2(ptr, offset, tgt);
+        return total + count_bytes(ptr, offset, c);
     }
 
     inline uint32_t rank_prefetch_data(
@@ -224,7 +343,6 @@ public:
         const size_t b_idx = idx / B_SIZE;
         const size_t block_start = b_idx * B_SIZE;
         const size_t offset = idx - block_start;
-        const __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
 
         auto prefetch_data = [&](uint32_t total) {
             if (next_idx) {
@@ -242,13 +360,13 @@ public:
             const size_t next_pos = next_b * B_SIZE;
             const uint32_t total = superblocks[next_pos / S_SIZE].count[c] + blocks[next_b].count[c];
             prefetch_data(total);
-            return total - count_bytes_avx2(ptr, next_pos - idx, tgt);
+            return total - count_bytes(ptr, next_pos - idx, c);
         }
 
         const uint8_t* ptr = data.data() + block_start;
         const uint32_t total = superblocks[idx / S_SIZE].count[c] + blocks[b_idx].count[c];
         prefetch_data(total);
-        return total + count_bytes_avx2(ptr, offset, tgt);
+        return total + count_bytes(ptr, offset, c);
     }
 
     inline size_t select(uint8_t c, size_t k) const {
@@ -288,6 +406,17 @@ public:
         size_t pos = b * B_SIZE;
         size_t limit = std::min(pos + B_SIZE, n);
 
+#if defined(CGD_NO_AVX2)
+        const __m128i tgt = _mm_set1_epi8(static_cast<char>(c));
+        while (pos + 16 <= limit) {
+            uint32_t mask = static_cast<uint32_t>(_mm_movemask_epi8(
+                _mm_cmpeq_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(&data[pos])), tgt)));
+            uint32_t pop = sse_popcnt32(mask);
+            if (rem < pop) return pos + sse_select_in_word32(mask, rem);
+            rem -= pop;
+            pos += 16;
+        }
+#else
         __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
         while (pos + 32 <= limit) {
             __m256i chunk = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&data[pos]));
@@ -299,6 +428,7 @@ public:
             rem -= pop;
             pos += 32;
         }
+#endif
         while (pos < limit) {
             if (data[pos] == c) {
                 if (rem == 0) return pos;
@@ -344,6 +474,25 @@ public:
             const size_t sb_end = (b_end * B_SIZE) / S_SIZE;
             const uint16_t* b_s = blocks[b_start].count;
             const uint16_t* b_e = blocks[b_end].count;
+#if defined(CGD_NO_AVX2)
+            if (sb_start == sb_end) {
+                for (int w = 0; w < 4; ++w) {
+                    uint64_t word_mask = 0;
+                    for (int j = 0; j < 8; ++j)
+                        word_mask |= static_cast<uint64_t>(sse_diff_mask16x8(b_s, b_e, w * 64 + j * 8)) << (j * 8);
+                    present[w] |= word_mask;
+                }
+            } else {
+                const uint32_t* sb_s = superblocks[sb_start].count;
+                const uint32_t* sb_e = superblocks[sb_end].count;
+                for (int w = 0; w < 4; ++w) {
+                    uint64_t word_mask = 0;
+                    for (int j = 0; j < 16; ++j)
+                        word_mask |= static_cast<uint64_t>(sse_diff_mask32x4(sb_s, b_s, sb_e, b_e, w * 64 + j * 4)) << (j * 4);
+                    present[w] |= word_mask;
+                }
+            }
+#else
             if (sb_start == sb_end) {
                 for (int w = 0; w < 4; ++w) {
                     uint64_t word_mask = 0;
@@ -376,6 +525,7 @@ public:
                     present[w] |= word_mask;
                 }
             }
+#endif
         }
     }
 
@@ -387,6 +537,30 @@ public:
         const uint16_t* b_e = blocks[b_end].count;
 
         uint32_t cand = cand_start;
+#if defined(CGD_NO_AVX2)
+        if (sb_s_idx == sb_e_idx) {
+            for (; cand + 8 <= cand_limit; cand += 8) {
+                uint32_t m8 = sse_diff_mask16x8(b_s, b_e, cand);
+                if (m8 != 0) return cand + static_cast<uint32_t>(__builtin_ctz(m8));
+            }
+            for (; cand < cand_limit; ++cand) {
+                if (b_e[cand] > b_s[cand]) return cand;
+            }
+            return cand_limit;
+        }
+        {
+            const uint32_t* sb_s = superblocks[sb_s_idx].count;
+            const uint32_t* sb_e = superblocks[sb_e_idx].count;
+            for (; cand + 4 <= cand_limit; cand += 4) {
+                uint32_t m4 = sse_diff_mask32x4(sb_s, b_s, sb_e, b_e, cand);
+                if (m4 != 0) return cand + static_cast<uint32_t>(__builtin_ctz(m4));
+            }
+            for (; cand < cand_limit; ++cand) {
+                if (sb_e[cand] + b_e[cand] > sb_s[cand] + b_s[cand]) return cand;
+            }
+            return cand_limit;
+        }
+#else
         if (sb_s_idx == sb_e_idx) {
             for (; cand + 16 <= cand_limit; cand += 16) {
                 __m256i vs = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b_s + cand));
@@ -418,11 +592,12 @@ public:
             if (sb_e[cand] + b_e[cand] > sb_s[cand] + b_s[cand]) return cand;
         }
         return cand_limit;
+#endif
     }
 
     inline uint32_t count_in_slice(size_t l, size_t r, uint8_t c) const {
         if (__builtin_expect(l > r, 0)) return 0;
-        return count_bytes_avx2(data.data() + l, r - l + 1, _mm256_set1_epi8(static_cast<char>(c)));
+        return count_bytes(data.data() + l, r - l + 1, c);
     }
 
     inline std::pair<size_t, size_t> rank_pair(uint8_t c, size_t l, size_t r_plus_1) const {
@@ -479,6 +654,13 @@ public:
                 h[3][ptr[i + 3]]++;
             }
             for (; i < e; ++i) h[0][ptr[i]]++;
+#if defined(CGD_NO_AVX2)
+            for (int c = 0; c < 256; ++c) {
+                uint32_t base = sb_cnt[c] + b_cnt[c];
+                uint32_t tail = static_cast<uint16_t>(h[0][c] + h[1][c] + h[2][c] + h[3][c]);
+                out_ranks[c] = subtract ? base - tail : base + tail;
+            }
+#else
             for (int c = 0; c < 256; c += 8) {
                 __m256i base = _mm256_add_epi32(
                     _mm256_loadu_si256(reinterpret_cast<const __m256i*>(sb_cnt + c)),
@@ -491,6 +673,7 @@ public:
                 __m256i res = subtract ? _mm256_sub_epi32(base, tail32) : _mm256_add_epi32(base, tail32);
                 _mm256_storeu_si256(reinterpret_cast<__m256i*>(out_ranks + c), res);
             }
+#endif
         };
 
         if (offset > B_SIZE / 2 && (b_idx + 1) * B_SIZE <= n) {
@@ -506,7 +689,9 @@ public:
         if (__builtin_expect(l > r, 0)) return 256;
         const size_t len = r - l + 1;
         const uint8_t* ptr = data.data() + l;
-
+#if defined(CGD_NO_AVX2)
+        return sse_raw_min_ge(ptr, len, min_target);
+#else
         const __m256i tgt = _mm256_set1_epi8(static_cast<char>(min_target));
         const __m256i all_ff = _mm256_set1_epi8(static_cast<char>(0xFF));
 
@@ -567,6 +752,7 @@ public:
             min_acc = _mm256_min_epu8(min_acc, filter_ge_u8(c, tgt, all_ff));
         }
         return finish_min_ge(min_acc, ptr, len);
+#endif
     }
 
     size_t space_bytes() const {
@@ -577,7 +763,7 @@ public:
 } // namespace cgd::ring::detail
 
 #undef CGD_ALWAYS_INLINE
-#if defined(__GNUC__) || defined(__clang__)
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CGD_NO_AVX2)
 #pragma GCC pop_options
 #endif
 

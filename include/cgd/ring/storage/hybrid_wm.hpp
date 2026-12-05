@@ -27,7 +27,7 @@
 #include <utility>
 #include <vector>
 
-#if defined(__GNUC__) || defined(__clang__)
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CGD_NO_AVX2)
 #pragma GCC target("avx2,bmi2")
 #endif
 
