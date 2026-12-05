@@ -395,11 +395,6 @@ class algorithm {
         return execute(results, std::move(options));
     }
 
-    template <class Results>
-    completion join_sorted(Results& results, size_type limit_results = 0, size_type timeout_seconds = 0) {
-        return join(results, limit_results, timeout_seconds);
-    }
-
     void set_producer_mode(cgd::ltj::producer_mode mode) {
         m_producer_mode = mode;
     }

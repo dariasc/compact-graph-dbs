@@ -159,10 +159,6 @@ TEST_CASE("LTJ join kernel intersects cursors and restores state", "[ltj][join]"
     kernel.join(results);
     REQUIRE(results.tuples == expected);
 
-    tuple_sink<kernel_type::tuple_type> sorted_results;
-    kernel.join_sorted(sorted_results);
-    REQUIRE(sorted_results.tuples == expected);
-
     tuple_sink<kernel_type::tuple_type> limited_results;
     kernel.join(limited_results, 1);
     REQUIRE(limited_results.tuples == std::vector<kernel_type::tuple_type>{expected.front()});

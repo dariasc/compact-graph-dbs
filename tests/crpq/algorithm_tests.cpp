@@ -106,10 +106,6 @@ TEST_CASE("CRPQ joins invoke an RPQ after its shared endpoint is bound", "[crpq]
     };
     REQUIRE(normalize(std::move(results.tuples)) == expected);
 
-    result_sink sorted_results;
-    algorithm.join_sorted(sorted_results);
-    REQUIRE(normalize(std::move(sorted_results.tuples)) == expected);
-
     result_sink limited_results;
     REQUIRE(algorithm.join(limited_results, 1) == cgd::query::completion::result_limit_reached);
     REQUIRE(limited_results.tuples.size() == 1);

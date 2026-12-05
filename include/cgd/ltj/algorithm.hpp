@@ -170,12 +170,6 @@ template <class iterator_t, class veo_t> class algorithm {
         kernel.join(results, limit_results, timeout_seconds);
     }
 
-    template <class results_type>
-    void join_v2(results_type& results, size_type limit_results = 0, size_type timeout_seconds = 0) {
-        auto kernel = make_join_kernel();
-        kernel.join_sorted(results, limit_results, timeout_seconds);
-    }
-
     void print_veo(std::unordered_map<uint8_t, std::string>& variable_names) {
         std::cout << "veo: ";
         for (uint64_t j = 0; j < m_veo.size(); ++j) {

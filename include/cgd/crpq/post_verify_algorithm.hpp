@@ -589,11 +589,6 @@ class post_verify_algorithm {
     completion join(Results& results, execution_options options) {
         return execute(results, std::move(options));
     }
-
-    template <class Results>
-    completion join_sorted(Results& results, size_type limit_results = 0, size_type timeout_seconds = 0) {
-        return join(results, limit_results, timeout_seconds);
-    }
 };
 
 } // namespace cgd::crpq
