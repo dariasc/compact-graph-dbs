@@ -175,6 +175,85 @@ public:
         return total + count_bytes_avx2(ptr, offset, tgt);
     }
 
+    inline uint32_t rank_prefetch_next(
+        uint8_t c, size_t idx,
+        const BidirectionalByteRank* next_idx, uint8_t next_c, uint64_t cur_C) const {
+        if (__builtin_expect(idx == 0, 0)) return 0;
+        if (__builtin_expect(idx > n, 0)) idx = n;
+
+        const size_t b_idx = idx / B_SIZE;
+        const size_t block_start = b_idx * B_SIZE;
+        const size_t offset = idx - block_start;
+        const __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
+
+        auto prefetch_next = [&](uint32_t total) {
+            if (next_idx) {
+                const uint64_t est = cur_C + total;
+                if (est <= next_idx->n) {
+                    const size_t nb = est / B_SIZE;
+                    const size_t nsb = est / S_SIZE;
+                    __builtin_prefetch(&next_idx->superblocks[nsb].count[next_c], 0, 1);
+                    __builtin_prefetch(&next_idx->blocks[nb].count[next_c], 0, 1);
+                    const size_t noff = est - nb * B_SIZE;
+                    const uint8_t* dp = (noff > B_SIZE / 2)
+                        ? (next_idx->data.data() + est)
+                        : (next_idx->data.data() + nb * B_SIZE);
+                    __builtin_prefetch(dp, 0, 0);
+                    __builtin_prefetch(dp + 64, 0, 0);
+                }
+            }
+        };
+
+        if (offset > B_SIZE / 2 && (b_idx + 1) * B_SIZE <= n) {
+            const uint8_t* ptr = data.data() + idx;
+            const size_t next_b = b_idx + 1;
+            const size_t next_pos = next_b * B_SIZE;
+            const uint32_t total = superblocks[next_pos / S_SIZE].count[c] + blocks[next_b].count[c];
+            prefetch_next(total);
+            return total - count_bytes_avx2(ptr, next_pos - idx, tgt);
+        }
+
+        const uint8_t* ptr = data.data() + block_start;
+        const uint32_t total = superblocks[idx / S_SIZE].count[c] + blocks[b_idx].count[c];
+        prefetch_next(total);
+        return total + count_bytes_avx2(ptr, offset, tgt);
+    }
+
+    inline uint32_t rank_prefetch_data(
+        uint8_t c, size_t idx, const BidirectionalByteRank* next_idx, uint64_t cur_C) const {
+        if (__builtin_expect(idx == 0, 0)) return 0;
+        if (__builtin_expect(idx > n, 0)) idx = n;
+
+        const size_t b_idx = idx / B_SIZE;
+        const size_t block_start = b_idx * B_SIZE;
+        const size_t offset = idx - block_start;
+        const __m256i tgt = _mm256_set1_epi8(static_cast<char>(c));
+
+        auto prefetch_data = [&](uint32_t total) {
+            if (next_idx) {
+                const uint64_t est = cur_C + total;
+                if (est <= next_idx->n) {
+                    __builtin_prefetch(next_idx->data.data() + est, 0, 0);
+                    __builtin_prefetch(next_idx->data.data() + est + 64, 0, 0);
+                }
+            }
+        };
+
+        if (offset > B_SIZE / 2 && (b_idx + 1) * B_SIZE <= n) {
+            const uint8_t* ptr = data.data() + idx;
+            const size_t next_b = b_idx + 1;
+            const size_t next_pos = next_b * B_SIZE;
+            const uint32_t total = superblocks[next_pos / S_SIZE].count[c] + blocks[next_b].count[c];
+            prefetch_data(total);
+            return total - count_bytes_avx2(ptr, next_pos - idx, tgt);
+        }
+
+        const uint8_t* ptr = data.data() + block_start;
+        const uint32_t total = superblocks[idx / S_SIZE].count[c] + blocks[b_idx].count[c];
+        prefetch_data(total);
+        return total + count_bytes_avx2(ptr, offset, tgt);
+    }
+
     inline size_t select(uint8_t c, size_t k) const {
         if (__builtin_expect(n == 0, 0)) return 0;
         size_t num_sb = (n + S_SIZE - 1) / S_SIZE;
@@ -351,6 +430,28 @@ public:
 
     inline std::pair<size_t, size_t> rank_pair(uint8_t c, size_t l, size_t r_plus_1) const {
         size_t rl = rank(c, l);
+        if (__builtin_expect(l >= r_plus_1, 0)) return {rl, rl};
+        if (l / B_SIZE == (r_plus_1 - 1) / B_SIZE || (r_plus_1 - l) <= 128) {
+            return {rl, rl + count_in_slice(l, r_plus_1 - 1, c)};
+        }
+        return {rl, rank(c, r_plus_1)};
+    }
+
+    inline std::pair<size_t, size_t> rank_pair_prefetch_next(
+        uint8_t c, size_t l, size_t r_plus_1,
+        const BidirectionalByteRank* next_idx, uint8_t next_c, uint64_t cur_C) const {
+        size_t rl = rank_prefetch_next(c, l, next_idx, next_c, cur_C);
+        if (__builtin_expect(l >= r_plus_1, 0)) return {rl, rl};
+        if (l / B_SIZE == (r_plus_1 - 1) / B_SIZE || (r_plus_1 - l) <= 128) {
+            return {rl, rl + count_in_slice(l, r_plus_1 - 1, c)};
+        }
+        return {rl, rank_prefetch_next(c, r_plus_1, next_idx, next_c, cur_C)};
+    }
+
+    inline std::pair<size_t, size_t> rank_pair_prefetch_data(
+        uint8_t c, size_t l, size_t r_plus_1,
+        const BidirectionalByteRank* next_idx, uint64_t cur_C) const {
+        size_t rl = rank_prefetch_data(c, l, next_idx, cur_C);
         if (__builtin_expect(l >= r_plus_1, 0)) return {rl, rl};
         if (l / B_SIZE == (r_plus_1 - 1) / B_SIZE || (r_plus_1 - l) <= 128) {
             return {rl, rl + count_in_slice(l, r_plus_1 - 1, c)};
@@ -1504,6 +1605,96 @@ public:
         return base + count_in_block_slice(b_idx, 0, offset, c);
     }
 
+    inline uint32_t rank_prefetch_next(
+        uint8_t c, size_t idx,
+        const CompressedByteRank* next_idx, uint8_t next_c, uint64_t cur_C) const {
+        if (__builtin_expect(idx == 0 || c >= sigma, 0)) return 0;
+        if (__builtin_expect(idx > n, 0)) idx = n;
+
+        const size_t b_idx = idx / B_SIZE;
+        const size_t offset = idx - b_idx * B_SIZE;
+        const size_t sb_idx = idx / S_SIZE;
+
+        const uint16_t meta = blk_rel_meta[b_idx];
+        const uint8_t* blk_ptr_p = payload.data() + sb_payload_off[sb_idx] + (meta & 0xFFF8U);
+        __builtin_prefetch(blk_ptr_p, 0, 0);
+
+        const uint32_t sb_val = superblocks[sb_idx * sigma + c];
+        const uint32_t base = sb_val + blocks[b_idx * sigma + c];
+
+        if (next_idx) {
+            const uint64_t est = cur_C + base;
+            if (est <= next_idx->n && next_c < next_idx->sigma) {
+                const size_t nb = est / B_SIZE;
+                const size_t nsb = est / S_SIZE;
+                __builtin_prefetch(&next_idx->superblocks[nsb * next_idx->sigma + next_c], 0, 1);
+                __builtin_prefetch(&next_idx->blocks[nb * next_idx->sigma + next_c], 0, 1);
+                if ((nb + 1) * B_SIZE <= next_idx->n) {
+                    __builtin_prefetch(&next_idx->blocks[(nb + 1) * next_idx->sigma + next_c], 0, 1);
+                }
+                __builtin_prefetch(&next_idx->blk_rel_meta[nb], 0, 1);
+                __builtin_prefetch(&next_idx->sb_payload_off[nsb], 0, 1);
+            }
+        }
+
+        if (offset == 0) return base;
+
+        if ((b_idx + 1) * B_SIZE <= n) {
+            const size_t next_b = b_idx + 1;
+            const uint32_t next_sb = ((next_b * B_SIZE) % S_SIZE == 0)
+                                         ? superblocks[(sb_idx + 1) * sigma + c]
+                                         : sb_val;
+            const uint32_t next = next_sb + blocks[next_b * sigma + c];
+            if (base == next) return base;
+            if (next - base == B_SIZE) return base + static_cast<uint32_t>(offset);
+            if (offset > B_SIZE / 2) {
+                return next - count_in_block_slice(b_idx, offset, B_SIZE, c);
+            }
+        }
+        return base + count_in_block_slice(b_idx, 0, offset, c);
+    }
+
+    inline uint32_t rank_prefetch_data(
+        uint8_t c, size_t idx, const CompressedByteRank* next_idx, uint64_t cur_C) const {
+        if (__builtin_expect(idx == 0 || c >= sigma, 0)) return 0;
+        if (__builtin_expect(idx > n, 0)) idx = n;
+
+        const size_t b_idx = idx / B_SIZE;
+        const size_t offset = idx - b_idx * B_SIZE;
+        const size_t sb_idx = idx / S_SIZE;
+
+        const uint16_t meta = blk_rel_meta[b_idx];
+        const uint8_t* blk_ptr_p = payload.data() + sb_payload_off[sb_idx] + (meta & 0xFFF8U);
+        __builtin_prefetch(blk_ptr_p, 0, 0);
+
+        const uint32_t sb_val = superblocks[sb_idx * sigma + c];
+        const uint32_t base = sb_val + blocks[b_idx * sigma + c];
+
+        if (next_idx) {
+            const uint64_t est = cur_C + base;
+            if (est <= next_idx->n) {
+                __builtin_prefetch(&next_idx->blk_rel_meta[est / B_SIZE], 0, 1);
+                __builtin_prefetch(&next_idx->sb_payload_off[est / S_SIZE], 0, 1);
+            }
+        }
+
+        if (offset == 0) return base;
+
+        if ((b_idx + 1) * B_SIZE <= n) {
+            const size_t next_b = b_idx + 1;
+            const uint32_t next_sb = ((next_b * B_SIZE) % S_SIZE == 0)
+                                         ? superblocks[(sb_idx + 1) * sigma + c]
+                                         : sb_val;
+            const uint32_t next = next_sb + blocks[next_b * sigma + c];
+            if (base == next) return base;
+            if (next - base == B_SIZE) return base + static_cast<uint32_t>(offset);
+            if (offset > B_SIZE / 2) {
+                return next - count_in_block_slice(b_idx, offset, B_SIZE, c);
+            }
+        }
+        return base + count_in_block_slice(b_idx, 0, offset, c);
+    }
+
     inline uint32_t count_in_slice(size_t l, size_t r, uint8_t c) const {
         if (__builtin_expect(l > r || n == 0 || c >= sigma, 0)) return 0;
         if (r >= n) r = n - 1;
@@ -1531,6 +1722,34 @@ public:
     inline std::pair<size_t, size_t> rank_pair(uint8_t c, size_t l, size_t r_plus_1) const {
         if (__builtin_expect(n == 0 || c >= sigma, 0)) return {0, 0};
         size_t rl = rank(c, l);
+        if (__builtin_expect(l >= r_plus_1, 0)) return {rl, rl};
+        if (r_plus_1 > n) r_plus_1 = n;
+        if (l >= r_plus_1) return {rl, rl};
+        if (l / B_SIZE == (r_plus_1 - 1) / B_SIZE || (r_plus_1 - l) <= 128) {
+            return {rl, rl + count_in_slice(l, r_plus_1 - 1, c)};
+        }
+        return {rl, rank(c, r_plus_1)};
+    }
+
+    inline std::pair<size_t, size_t> rank_pair_prefetch_next(
+        uint8_t c, size_t l, size_t r_plus_1,
+        const CompressedByteRank* next_idx, uint8_t next_c, uint64_t cur_C) const {
+        if (__builtin_expect(n == 0 || c >= sigma, 0)) return {0, 0};
+        size_t rl = rank_prefetch_next(c, l, next_idx, next_c, cur_C);
+        if (__builtin_expect(l >= r_plus_1, 0)) return {rl, rl};
+        if (r_plus_1 > n) r_plus_1 = n;
+        if (l >= r_plus_1) return {rl, rl};
+        if (l / B_SIZE == (r_plus_1 - 1) / B_SIZE || (r_plus_1 - l) <= 128) {
+            return {rl, rl + count_in_slice(l, r_plus_1 - 1, c)};
+        }
+        return {rl, rank_prefetch_next(c, r_plus_1, next_idx, next_c, cur_C)};
+    }
+
+    inline std::pair<size_t, size_t> rank_pair_prefetch_data(
+        uint8_t c, size_t l, size_t r_plus_1,
+        const CompressedByteRank* next_idx, uint64_t cur_C) const {
+        if (__builtin_expect(n == 0 || c >= sigma, 0)) return {0, 0};
+        size_t rl = rank_prefetch_data(c, l, next_idx, cur_C);
         if (__builtin_expect(l >= r_plus_1, 0)) return {rl, rl};
         if (r_plus_1 > n) r_plus_1 = n;
         if (l >= r_plus_1) return {rl, rl};
