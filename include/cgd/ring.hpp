@@ -6,14 +6,24 @@
 #include <cgd/ring/index.hpp>
 #include <cgd/ring/unidirectional_index.hpp>
 #include <cgd/ltj/algorithm.hpp>
+#include <cgd/ltj/predictor.hpp>
 #include <cgd/ltj/veo/adaptive.hpp>
+#include <cgd/ltj/veo/simple.hpp>
 #include <cgd/ring/query/iterator.hpp>
 #include <cgd/ring/query/unidirectional_iterator.hpp>
-#include <cgd/ring/query/adaptive_intersection.hpp>
-#include <cgd/ring/query/simple_intersection.hpp>
 #include <cgd/ring/query/traits.hpp>
 
 namespace cgd::ring {
+
+namespace veo {
+
+template <class Iterator, class Trait = util::trait_intersect<3>>
+using adaptive_intersection = cgd::ltj::veo::adaptive<Iterator, cgd::ltj::intersection_predictor<Trait>>;
+
+template <class Iterator, class Trait = util::trait_intersect<3>>
+using simple_intersection = cgd::ltj::veo::simple<Iterator, cgd::ltj::intersection_predictor<Trait>>;
+
+} // namespace veo
 
 template <class Index> using ring_iterator = iterator<Index, uint8_t, uint64_t>;
 

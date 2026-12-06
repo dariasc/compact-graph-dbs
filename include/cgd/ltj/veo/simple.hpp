@@ -19,6 +19,7 @@
 #ifndef CGD_LTJ_VEO_SIMPLE_HPP
 #define CGD_LTJ_VEO_SIMPLE_HPP
 
+#include <cgd/ltj/predictor.hpp>
 #include <cgd/ltj/triple_pattern.hpp>
 #include <cgd/ltj/traits.hpp>
 #include <algorithm>
@@ -49,6 +50,7 @@ class simple {
 
     typedef std::pair<size_type, var_type> pair_type;
     typedef veo_trait_t veo_trait_type;
+    using predictor_type = detail::resolve_predictor_t<veo_trait_t, var_type, ltj_iter_type, index_scheme_type>;
     typedef std::priority_queue<pair_type, std::vector<pair_type>, std::greater<pair_type>> min_heap_type;
     typedef std::unordered_map<var_type, std::vector<ltj_iter_type*>> var_to_iterators_type;
 
@@ -60,22 +62,18 @@ class simple {
     size_type m_index = 0;
     size_type m_nolonely_size = 0;
 
-    void var_to_vector(const var_type var, const size_type size, std::unordered_map<var_type, size_type>& hash_table,
-                       std::vector<info_var_type>& vec) {
+    void var_to_vector(const var_type var, const var_to_iterators_type* var_iterators,
+                       std::unordered_map<var_type, size_type>& hash_table, std::vector<info_var_type>& vec) {
         auto it = hash_table.find(var);
         if (it == hash_table.end()) {
             info_var_type info;
             info.name = var;
-            info.weight = size;
+            info.weight = predictor_type::estimate(var, var_iterators->at(var), m_ptr_ring);
             info.n_triples = 1;
             vec.emplace_back(info);
             hash_table.insert({var, vec.size() - 1});
         } else {
-            info_var_type& info = vec[it->second];
-            ++info.n_triples;
-            if (info.weight > size) {
-                info.weight = size;
-            }
+            ++vec[it->second].n_triples;
         }
     }
 
@@ -127,24 +125,20 @@ class simple {
         for (const triple_pattern& triple_pattern : *m_ptr_triple_patterns) {
             bool s = false, p = false, o = false;
             var_type var_s{}, var_p{}, var_o{};
-            size_type size;
             if (triple_pattern.s_is_variable()) {
                 s = true;
                 var_s = (var_type)triple_pattern.term_s.value;
-                size = veo_trait_type::subject(m_ptr_iterators->at(i));
-                var_to_vector(var_s, size, hash_table_position, var_info);
+                var_to_vector(var_s, var_iterators, hash_table_position, var_info);
             }
             if (triple_pattern.p_is_variable()) {
                 p = true;
                 var_p = (var_type)triple_pattern.term_p.value;
-                size = veo_trait_type::predicate(m_ptr_iterators->at(i));
-                var_to_vector(var_p, size, hash_table_position, var_info);
+                var_to_vector(var_p, var_iterators, hash_table_position, var_info);
             }
             if (triple_pattern.o_is_variable()) {
                 o = true;
                 var_o = (var_type)triple_pattern.term_o.value;
-                size = veo_trait_type::object(m_ptr_iterators->at(i));
-                var_to_vector(var_o, size, hash_table_position, var_info);
+                var_to_vector(var_o, var_iterators, hash_table_position, var_info);
             }
 
             if (s && p) {

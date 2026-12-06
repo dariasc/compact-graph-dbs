@@ -19,7 +19,6 @@
 #include <cgd/crpq/query.hpp>
 #include <cgd/crpq/table_join_algorithm.hpp>
 #include <cgd/crpq/veo/adaptive.hpp>
-#include <cgd/crpq/veo/iring.hpp>
 #include <cgd/crpq/veo/simple.hpp>
 #include <cgd/ltj/join.hpp>
 #include <cgd/ltj/veo/simple.hpp>
