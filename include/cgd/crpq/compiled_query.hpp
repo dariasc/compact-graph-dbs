@@ -88,11 +88,10 @@ inline void compiled_query::append_triple(cgd::ltj::triple_pattern triple) {
     const auto same_variable = [](const cgd::ltj::term_pattern& left, const cgd::ltj::term_pattern& right) {
         return left.is_variable && right.is_variable && left.value == right.value;
     };
-    // TODO: Support equality constraints between positions in LTJ cursors and
-    // remove this rejection.
-    if (same_variable(triple.term_s, triple.term_p) || same_variable(triple.term_s, triple.term_o) ||
-        same_variable(triple.term_p, triple.term_o)) {
-        throw std::invalid_argument("Repeated variables within a triple pattern are not supported");
+    // Subject and object share the SO dictionary, whereas predicates use the separate P dictionary.
+    if (same_variable(triple.term_s, triple.term_p) || same_variable(triple.term_p, triple.term_o)) {
+        throw std::invalid_argument(
+            "Repeated variables across predicate and subject/object within a triple pattern are not supported");
     }
     register_variable(triple.term_s);
     register_variable(triple.term_p);
@@ -103,9 +102,7 @@ inline void compiled_query::append_triple(cgd::ltj::triple_pattern triple) {
 inline void compiled_query::append_path(const path_pattern& path, const predicate_map_type& predicates,
                                         std::size_t predicate_count) {
     cgd::rpq::automaton automaton(path.expression, predicates, predicate_count);
-    const bool repeated_endpoints =
-        path.term_s.is_variable && path.term_o.is_variable && path.term_s.value == path.term_o.value;
-    if (automaton.kind() == cgd::rpq::automaton::expression_kind::single_label && !repeated_endpoints) {
+    if (automaton.kind() == cgd::rpq::automaton::expression_kind::single_label) {
         const auto& label = automaton.simple_labels().front();
         cgd::ltj::triple_pattern triple;
         triple.term_p = {label.graph_predicate, false};

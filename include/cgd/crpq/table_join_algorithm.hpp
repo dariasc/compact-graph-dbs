@@ -65,7 +65,10 @@ class table_join_algorithm {
 
     void register_variable(const cgd::ltj::term_pattern& term, std::size_t cursor_id) {
         if (term.is_variable) {
-            m_var_to_cursors[checked_variable(term.value)].push_back(cursor_id);
+            auto& ids = m_var_to_cursors[checked_variable(term.value)];
+            if (ids.empty() || ids.back() != cursor_id) {
+                ids.push_back(cursor_id);
+            }
         }
     }
 
@@ -81,10 +84,21 @@ class table_join_algorithm {
             }
         }
 
+        auto exec_triples = triples;
         std::vector<triple_iterator_type> iterators;
-        iterators.reserve(triples.size());
+        iterators.reserve(exec_triples.size());
         bool has_empty_triple = false;
-        for (const auto& triple : triples) {
+        for (auto& triple : exec_triples) {
+            if (triple.s_is_variable() && triple.o_is_variable() && triple.term_s.value == triple.term_o.value) {
+                const auto s_var = checked_variable(triple.term_s.value);
+                const auto p_var = triple.p_is_variable() ? checked_variable(triple.term_p.value) : s_var;
+                for (var_type d = std::numeric_limits<var_type>::max();; --d) {
+                    if (d != s_var && d != p_var) {
+                        triple.term_o.value = d;
+                        break;
+                    }
+                }
+            }
             iterators.emplace_back(&triple, &index);
             has_empty_triple = has_empty_triple || iterators.back().is_empty();
         }
@@ -95,7 +109,10 @@ class table_join_algorithm {
         for (std::size_t i = 0; i < triples.size(); ++i) {
             const auto reg_var = [&](const cgd::ltj::term_pattern& term) {
                 if (term.is_variable) {
-                    var_iterators[checked_variable(term.value)].push_back(&iterators[i]);
+                    auto& vec = var_iterators[checked_variable(term.value)];
+                    if (vec.empty() || vec.back() != &iterators[i]) {
+                        vec.push_back(&iterators[i]);
+                    }
                 }
             };
             reg_var(triples[i].term_s);

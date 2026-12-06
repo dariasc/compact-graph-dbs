@@ -21,17 +21,50 @@ template <class Iterator> class triple_cursor {
 
   private:
     std::shared_ptr<const cgd::ltj::triple_pattern> m_pattern;
+    bool m_repeated_so = false;
+    bool m_bound_so = false;
+    var_type m_so_var = 0;
+    var_type m_dummy_o = 0;
+    std::shared_ptr<const cgd::ltj::triple_pattern> m_exec_pattern;
     iterator_type m_iterator;
+
+    static std::shared_ptr<const cgd::ltj::triple_pattern> make_exec_pattern(
+        const cgd::ltj::triple_pattern& pattern, bool repeated_so, var_type dummy_o) {
+        auto copy = std::make_shared<cgd::ltj::triple_pattern>(pattern);
+        if (repeated_so) {
+            copy->term_o.value = dummy_o;
+        }
+        return copy;
+    }
+
+    static var_type pick_dummy_var(const cgd::ltj::triple_pattern& pattern) {
+        const var_type s_var = static_cast<var_type>(pattern.term_s.value);
+        const var_type p_var = pattern.p_is_variable() ? static_cast<var_type>(pattern.term_p.value) : s_var;
+        for (var_type candidate = std::numeric_limits<var_type>::max();; --candidate) {
+            if (candidate != s_var && candidate != p_var) {
+                return candidate;
+            }
+        }
+    }
 
   public:
     triple_cursor(const cgd::ltj::triple_pattern& pattern, index_type& index)
-        : m_pattern(std::make_shared<const cgd::ltj::triple_pattern>(pattern)), m_iterator(m_pattern.get(), &index) {}
+        : m_pattern(std::make_shared<const cgd::ltj::triple_pattern>(pattern)),
+          m_repeated_so(pattern.s_is_variable() && pattern.o_is_variable() &&
+                        pattern.term_s.value == pattern.term_o.value),
+          m_so_var(m_repeated_so ? static_cast<var_type>(pattern.term_s.value) : var_type{}),
+          m_dummy_o(m_repeated_so ? pick_dummy_var(pattern) : var_type{}),
+          m_exec_pattern(make_exec_pattern(pattern, m_repeated_so, m_dummy_o)),
+          m_iterator(m_exec_pattern.get(), &index) {}
 
     bool is_empty() {
         return m_iterator.is_empty();
     }
 
     bool in_last_level() {
+        if (__builtin_expect(m_repeated_so, 0) && !m_bound_so) {
+            return false;
+        }
         return m_iterator.in_last_level();
     }
 
@@ -53,10 +86,16 @@ template <class Iterator> class triple_cursor {
     }
 
     value_type leap(var_type variable) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            return leap_repeated(0, false);
+        }
         return m_iterator.leap(variable);
     }
 
     value_type leap(var_type variable, value_type lower_bound) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            return leap_repeated(lower_bound, true);
+        }
         return m_iterator.leap(variable, lower_bound);
     }
 
@@ -65,10 +104,24 @@ template <class Iterator> class triple_cursor {
     }
 
     void down(var_type variable, value_type value) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            m_iterator.down(m_so_var, value);
+            m_iterator.leap(m_dummy_o, value);
+            m_iterator.down(m_dummy_o, value);
+            m_bound_so = true;
+            return;
+        }
         m_iterator.down(variable, value);
     }
 
     void up(var_type variable) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            m_iterator.up(m_dummy_o);
+            m_iterator.leap_done();
+            m_iterator.up(m_so_var);
+            m_bound_so = false;
+            return;
+        }
         m_iterator.up(variable);
     }
 
@@ -95,6 +148,9 @@ template <class Iterator> class triple_cursor {
     }
 
     value_type next_candidate(var_type variable, bool first, value_type previous, cgd::query::execution_context&) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            return first ? leap(variable) : leap(variable, previous + 1);
+        }
         if constexpr (requires(iterator_type& it, var_type v) {
                           it.seek_last(v);
                           it.seek_last_next(v);
@@ -107,6 +163,11 @@ template <class Iterator> class triple_cursor {
     }
 
     bool supports(var_type variable, value_type candidate, cgd::query::execution_context&) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            const bool supported = leap(variable, candidate) == candidate;
+            m_iterator.leap_done();
+            return supported;
+        }
         const bool supported = m_iterator.leap(variable, candidate) == candidate;
         m_iterator.leap_done();
         return supported;
@@ -134,6 +195,22 @@ template <class Iterator> class triple_cursor {
 
     const cgd::ltj::triple_pattern& pattern() const {
         return *m_pattern;
+    }
+
+  private:
+    value_type leap_repeated(value_type lower_bound, bool has_lower_bound) {
+        value_type v = has_lower_bound ? m_iterator.leap(m_so_var, lower_bound) : m_iterator.leap(m_so_var);
+        while (v != 0) {
+            m_iterator.down(m_so_var, v);
+            const value_type match = m_iterator.leap(m_dummy_o, v);
+            m_iterator.leap_done();
+            m_iterator.up(m_so_var);
+            if (match == v) {
+                return v;
+            }
+            v = m_iterator.leap(m_so_var, v + 1);
+        }
+        return 0;
     }
 };
 

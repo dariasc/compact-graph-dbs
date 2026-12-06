@@ -363,16 +363,40 @@ TEST_CASE("repeated path endpoints preserve equality", "[crpq][join][path][repea
     }
 }
 
-TEST_CASE("CRPQ compilation rejects triple shapes LTJ cannot evaluate", "[crpq][compile][validation]") {
-    cgd::crpq::query repeated_triple{triple(variable(0), 1, variable(0))};
-    REQUIRE_THROWS_AS(cgd::crpq::compiled_query(repeated_triple, {{"<p>", 1}}), std::invalid_argument);
+TEST_CASE("CRPQ compilation rejects dictionary-mismatched repeated variables and keeps S==O in LTJ",
+          "[crpq][compile][validation]") {
+    cgd::ltj::triple_pattern sp;
+    sp.var_s(0);
+    sp.var_p(0);
+    sp.const_o(1);
+    cgd::crpq::query repeated_sp{sp};
+    REQUIRE_THROWS_AS(cgd::crpq::compiled_query(repeated_sp, {{"<p>", 1}}), std::invalid_argument);
+
+    cgd::ltj::triple_pattern po;
+    po.const_s(1);
+    po.var_p(0);
+    po.var_o(0);
+    cgd::crpq::query repeated_po{po};
+    REQUIRE_THROWS_AS(cgd::crpq::compiled_query(repeated_po, {{"<p>", 1}}), std::invalid_argument);
+
+    cgd::ltj::triple_pattern all;
+    all.var_s(0);
+    all.var_p(0);
+    all.var_o(0);
+    cgd::crpq::query repeated_all{all};
+    REQUIRE_THROWS_AS(cgd::crpq::compiled_query(repeated_all, {{"<p>", 1}}), std::invalid_argument);
+
+    cgd::crpq::query repeated_so{triple(variable(0), 1, variable(0))};
+    const cgd::crpq::compiled_query compiled_so(repeated_so, {{"<p>", 1}});
+    REQUIRE(compiled_so.patterns().size() == 1);
+    REQUIRE(std::holds_alternative<cgd::ltj::triple_pattern>(compiled_so.patterns().front()));
 
     cgd::crpq::query repeated_single_label{
         cgd::crpq::path_pattern{variable(0), "<p>", variable(0)},
     };
     const cgd::crpq::compiled_query compiled_self_loop(repeated_single_label, {{"<p>", 1}});
     REQUIRE(compiled_self_loop.patterns().size() == 1);
-    REQUIRE(std::holds_alternative<cgd::crpq::compiled_path_pattern>(compiled_self_loop.patterns().front()));
+    REQUIRE(std::holds_alternative<cgd::ltj::triple_pattern>(compiled_self_loop.patterns().front()));
 }
 
 TEST_CASE("bidirectional reachability agrees with unidirectional reachability", "[crpq][join][bidirectional]") {
