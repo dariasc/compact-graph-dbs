@@ -13,15 +13,17 @@
 
 #include <cgd/crpq/compiled_query.hpp>
 #include <cgd/crpq/detail/mixed_cursor.hpp>
+#include <cgd/crpq/veo/predictor.hpp>
 
 namespace cgd::crpq::veo {
 
-template <class Index, class TripleIterator>
+template <class Index, class TripleIterator, class Predictor = scalar_min_predictor>
 class adaptive {
   public:
     using index_type = Index;
     using triple_iterator_type = TripleIterator;
-    using cursor_type = detail::mixed_cursor<index_type, triple_iterator_type>;
+    using predictor_type = Predictor;
+    using cursor_type = cgd::crpq::detail::mixed_cursor<index_type, triple_iterator_type>;
     using var_type = typename cursor_type::var_type;
     using size_type = uint64_t;
     using cursor_id = std::size_t;
@@ -111,7 +113,6 @@ class adaptive {
             const auto v = static_cast<var_type>(var_id);
             auto it = m_var_to_cursors->find(v);
             if (it != m_var_to_cursors->end() && it->second.size() > 1) {
-                size_type min_w = std::numeric_limits<size_type>::max();
                 size_type grounded_cnt = 0;
                 for (const auto id : it->second) {
                     const auto& pat = plan->patterns()[id];
@@ -122,11 +123,10 @@ class adaptive {
                             ++grounded_cnt;
                         }
                     }
-                    min_w = std::min(min_w, (*m_cursors)[id].weight(v));
                 }
                 info_var_type info;
                 info.name = v;
-                info.weight = min_w;
+                info.weight = predictor_type::estimate(v, *m_cursors, it->second, m_index);
                 info.pos = m_var_info.size();
                 info.n_grounded = grounded_cnt;
                 info.is_bound = false;
@@ -234,17 +234,11 @@ class adaptive {
             for (const auto& rel : related) {
                 const auto pos = m_hash_table_position.at(rel);
                 if (!m_var_info[pos].is_bound) {
-                    size_type min_w = std::numeric_limits<size_type>::max();
                     const auto& cursor_ids = m_var_to_cursors->at(rel);
-                    for (const auto id : cursor_ids) {
-                        const size_type w = (*m_cursors)[id].weight(rel);
-                        if (w < min_w) {
-                            min_w = w;
-                        }
-                    }
-                    if (min_w != m_var_info[pos].weight) {
+                    const size_type next_w = predictor_type::estimate(rel, *m_cursors, cursor_ids, m_index);
+                    if (next_w != m_var_info[pos].weight) {
                         version.push_back(update_type{pos, m_var_info[pos].weight});
-                        m_var_info[pos].weight = min_w;
+                        m_var_info[pos].weight = next_w;
                     }
                 }
             }
@@ -280,6 +274,9 @@ class adaptive {
         return m_var_info.size();
     }
 };
+
+template <class Index, class TripleIterator, uint64_t Depth = 3>
+using iring_adaptive = adaptive<Index, TripleIterator, intersection_predictor<Index, TripleIterator, Depth>>;
 
 } // namespace cgd::crpq::veo
 

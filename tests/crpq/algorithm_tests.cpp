@@ -106,10 +106,6 @@ TEST_CASE("CRPQ joins invoke an RPQ after its shared endpoint is bound", "[crpq]
     };
     REQUIRE(normalize(std::move(results.tuples)) == expected);
 
-    result_sink sorted_results;
-    algorithm.join_sorted(sorted_results);
-    REQUIRE(normalize(std::move(sorted_results.tuples)) == expected);
-
     result_sink limited_results;
     REQUIRE(algorithm.join(limited_results, 1) == cgd::query::completion::result_limit_reached);
     REQUIRE(limited_results.tuples.size() == 1);
@@ -1110,12 +1106,12 @@ TEST_CASE("CRPQ iring algorithm evaluates mixed queries and agrees with standard
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("hybrid ring (h-ring)") {
-        using hring_index_t = cgd::ring::hybrid_index;
-        using hring_iter_t = cgd::ring::iterator<hring_index_t, uint8_t, uint64_t>;
-        using iring_algo_t = cgd::crpq::iring_algorithm<hring_index_t, hring_iter_t>;
+    SECTION("compressed byte ring (cb-ring)") {
+        using cbring_index_t = cgd::ring::compressed_byte_index;
+        using cbring_iter_t = cgd::ring::iterator<cbring_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<cbring_index_t, cbring_iter_t>;
 
-        hring_index_t index(data);
+        cbring_index_t index(data);
         iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
         result_sink results;
         REQUIRE(algo.join(results) == cgd::query::completion::complete);
@@ -1146,12 +1142,12 @@ TEST_CASE("CRPQ iring algorithm evaluates mixed queries and agrees with standard
         REQUIRE(normalize(std::move(results.tuples)) == expected);
     }
 
-    SECTION("hybrid unidirectional ring (h-uring)") {
-        using huring_index_t = cgd::ring::hybrid_unidirectional_index;
-        using huring_iter_t = cgd::ring::unidirectional_iterator<huring_index_t, uint8_t, uint64_t>;
-        using iring_algo_t = cgd::crpq::iring_algorithm<huring_index_t, huring_iter_t>;
+    SECTION("compressed byte unidirectional ring (cb-uring)") {
+        using cburing_index_t = cgd::ring::compressed_byte_unidirectional_index;
+        using cburing_iter_t = cgd::ring::unidirectional_iterator<cburing_index_t, uint8_t, uint64_t>;
+        using iring_algo_t = cgd::crpq::iring_algorithm<cburing_index_t, cburing_iter_t>;
 
-        huring_index_t index(data);
+        cburing_index_t index(data);
         iring_algo_t algo(source, index, {{"<p>", 1}, {"<q>", 2}});
         result_sink results;
         REQUIRE(algo.join(results) == cgd::query::completion::complete);
@@ -1228,16 +1224,16 @@ TEST_CASE("CRPQ adaptive iring algorithm evaluates mixed queries and agrees with
         REQUIRE(normalize(std::move(bring_results.tuples)) == expected);
     }
 
-    SECTION("hybrid ring (h-ring) with adaptive iring") {
-        using hring_index_t = cgd::ring::hybrid_index;
-        using hring_iter_t = cgd::ring::iterator<hring_index_t, uint8_t, uint64_t>;
-        using hring_iring_adaptive_t = cgd::crpq::iring_adaptive_algorithm<hring_index_t, hring_iter_t>;
+    SECTION("compressed byte ring (cb-ring) with adaptive iring") {
+        using cbring_index_t = cgd::ring::compressed_byte_index;
+        using cbring_iter_t = cgd::ring::iterator<cbring_index_t, uint8_t, uint64_t>;
+        using cbring_iring_adaptive_t = cgd::crpq::iring_adaptive_algorithm<cbring_index_t, cbring_iter_t>;
 
-        hring_index_t hring_idx(data);
-        hring_iring_adaptive_t hring_algo(source, hring_idx, {{"<p>", 1}, {"<q>", 2}});
-        result_sink hring_results;
-        REQUIRE(hring_algo.join(hring_results) == cgd::query::completion::complete);
-        REQUIRE(normalize(std::move(hring_results.tuples)) == expected);
+        cbring_index_t cbring_idx(data);
+        cbring_iring_adaptive_t cbring_algo(source, cbring_idx, {{"<p>", 1}, {"<q>", 2}});
+        result_sink cbring_results;
+        REQUIRE(cbring_algo.join(cbring_results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(cbring_results.tuples)) == expected);
     }
 
     SECTION("byte unidirectional ring (b-uring) with adaptive iring") {
@@ -1252,16 +1248,16 @@ TEST_CASE("CRPQ adaptive iring algorithm evaluates mixed queries and agrees with
         REQUIRE(normalize(std::move(buring_results.tuples)) == expected);
     }
 
-    SECTION("hybrid unidirectional ring (h-uring) with adaptive iring") {
-        using huring_index_t = cgd::ring::hybrid_unidirectional_index;
-        using huring_iter_t = cgd::ring::unidirectional_iterator<huring_index_t, uint8_t, uint64_t>;
-        using huring_iring_adaptive_t = cgd::crpq::iring_adaptive_algorithm<huring_index_t, huring_iter_t>;
+    SECTION("compressed byte unidirectional ring (cb-uring) with adaptive iring") {
+        using cburing_index_t = cgd::ring::compressed_byte_unidirectional_index;
+        using cburing_iter_t = cgd::ring::unidirectional_iterator<cburing_index_t, uint8_t, uint64_t>;
+        using cburing_iring_adaptive_t = cgd::crpq::iring_adaptive_algorithm<cburing_index_t, cburing_iter_t>;
 
-        huring_index_t huring_idx(data);
-        huring_iring_adaptive_t huring_algo(source, huring_idx, {{"<p>", 1}, {"<q>", 2}});
-        result_sink huring_results;
-        REQUIRE(huring_algo.join(huring_results) == cgd::query::completion::complete);
-        REQUIRE(normalize(std::move(huring_results.tuples)) == expected);
+        cburing_index_t cburing_idx(data);
+        cburing_iring_adaptive_t cburing_algo(source, cburing_idx, {{"<p>", 1}, {"<q>", 2}});
+        result_sink cburing_results;
+        REQUIRE(cburing_algo.join(cburing_results) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(cburing_results.tuples)) == expected);
     }
 }
 
@@ -1373,13 +1369,13 @@ TEST_CASE("Mixed QID-143-like CRPQ produces consistent results across VEOs and i
         REQUIRE(normalize(std::move(r2.tuples)) == expected);
     }
 
-    SECTION("h-ring adaptive and iring-adaptive match") {
-        using hring_index_t = cgd::ring::hybrid_index;
-        using hring_iter_t = cgd::ring::iterator<hring_index_t, uint8_t, uint64_t>;
-        hring_index_t hring_idx(data);
+    SECTION("cb-ring adaptive and iring-adaptive match") {
+        using cbring_index_t = cgd::ring::compressed_byte_index;
+        using cbring_iter_t = cgd::ring::iterator<cbring_index_t, uint8_t, uint64_t>;
+        cbring_index_t cbring_idx(data);
 
-        cgd::crpq::algorithm<hring_index_t, hring_iter_t> a1(q, hring_idx, preds);
-        cgd::crpq::iring_adaptive_algorithm<hring_index_t, hring_iter_t> a2(q, hring_idx, preds);
+        cgd::crpq::algorithm<cbring_index_t, cbring_iter_t> a1(q, cbring_idx, preds);
+        cgd::crpq::iring_adaptive_algorithm<cbring_index_t, cbring_iter_t> a2(q, cbring_idx, preds);
         result_sink r1, r2;
         REQUIRE(a1.join(r1) == cgd::query::completion::complete);
         REQUIRE(a2.join(r2) == cgd::query::completion::complete);

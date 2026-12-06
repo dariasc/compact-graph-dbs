@@ -32,13 +32,13 @@ class bwt_interval {
     struct leap_cache {
         uint64_t cached_ans = 0;
         const void* cached_bwt = nullptr;
-        uint64_t l_stack[12];
-        uint64_t r_stack[12];
+        uint64_t l_stack[8];
+        uint64_t r_stack[8];
 
         leap_cache() noexcept = default;
         leap_cache(const leap_cache& o) noexcept : cached_ans(o.cached_ans), cached_bwt(o.cached_bwt) {
             if (cached_ans != 0) {
-                for (int i = 0; i < 12; ++i) {
+                for (int i = 0; i < 8; ++i) {
                     l_stack[i] = o.l_stack[i];
                     r_stack[i] = o.r_stack[i];
                 }
@@ -48,7 +48,7 @@ class bwt_interval {
             cached_ans = o.cached_ans;
             cached_bwt = o.cached_bwt;
             if (cached_ans != 0) {
-                for (int i = 0; i < 12; ++i) {
+                for (int i = 0; i < 8; ++i) {
                     l_stack[i] = o.l_stack[i];
                     r_stack[i] = o.r_stack[i];
                 }

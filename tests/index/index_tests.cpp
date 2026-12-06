@@ -270,13 +270,15 @@ TEST_CASE("Ring intersection estimates preserve interval cardinality", "[ring][i
 TEST_CASE("CLTJ and Ring indices handle boundary datasets", "[construction]") {
     using ring_iterator = cgd::ring::iterator<cgd::ring::index<>, uint8_t, uint64_t>;
     using ring_veo = cgd::ltj::veo::adaptive<ring_iterator, cgd::ring::util::trait_size>;
-    using iring_veo =
-        cgd::ring::veo::adaptive_intersection<ring_iterator,
-                                             cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>;
+    using iring_veo = cgd::ltj::veo::adaptive<
+        ring_iterator,
+        cgd::ltj::intersection_predictor<cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>>;
     using uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::unidirectional_index<>, uint8_t, uint64_t>;
     using uring_veo = cgd::ltj::veo::adaptive<uring_iterator, cgd::ring::util::trait_size>;
-    using iuring_veo = cgd::ring::veo::adaptive_intersection<
-        uring_iterator, cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>;
+    using iuring_veo = cgd::ltj::veo::adaptive<
+        uring_iterator,
+        cgd::ltj::intersection_predictor<
+            cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>>;
 
     auto require_results = [&](const std::vector<cgd::rdf::triple>& data, const std::string& query,
                                result_type expected) {
@@ -293,33 +295,37 @@ TEST_CASE("CLTJ and Ring indices handle boundary datasets", "[construction]") {
         REQUIRE(test_support::run_query_on_data<cgd::ring::unidirectional_index<>, uring_iterator, iuring_veo>(data, query) == expected);
         using byte_iterator = cgd::ring::iterator<cgd::ring::byte_index, uint8_t, uint64_t>;
         using byte_veo = cgd::ltj::veo::adaptive<byte_iterator, cgd::ring::util::trait_size>;
-        using byte_iring_veo =
-            cgd::ring::veo::adaptive_intersection<byte_iterator,
-                                                 cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>;
+        using byte_iring_veo = cgd::ltj::veo::adaptive<
+            byte_iterator,
+            cgd::ltj::intersection_predictor<cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>>;
         REQUIRE(test_support::run_query_on_data<cgd::ring::byte_index, byte_iterator, byte_veo>(data, query) == expected);
         REQUIRE(test_support::run_query_on_data<cgd::ring::byte_index, byte_iterator, byte_iring_veo>(data, query) == expected);
 
-        using hybrid_iterator = cgd::ring::iterator<cgd::ring::hybrid_index, uint8_t, uint64_t>;
+        using hybrid_iterator = cgd::ring::iterator<cgd::ring::compressed_byte_index, uint8_t, uint64_t>;
         using hybrid_veo = cgd::ltj::veo::adaptive<hybrid_iterator, cgd::ring::util::trait_size>;
-        using hybrid_iring_veo =
-            cgd::ring::veo::adaptive_intersection<hybrid_iterator,
-                                                 cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>;
-        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_index, hybrid_iterator, hybrid_veo>(data, query) == expected);
-        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_index, hybrid_iterator, hybrid_iring_veo>(data, query) == expected);
+        using hybrid_iring_veo = cgd::ltj::veo::adaptive<
+            hybrid_iterator,
+            cgd::ltj::intersection_predictor<cgd::ring::util::trait_intersect<test_support::ring_intersection_depth>>>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::compressed_byte_index, hybrid_iterator, hybrid_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::compressed_byte_index, hybrid_iterator, hybrid_iring_veo>(data, query) == expected);
 
         using byte_uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::byte_unidirectional_index, uint8_t, uint64_t>;
         using byte_uring_veo = cgd::ltj::veo::adaptive<byte_uring_iterator, cgd::ring::util::trait_size>;
-        using byte_iuring_veo = cgd::ring::veo::adaptive_intersection<
-            byte_uring_iterator, cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>;
+        using byte_iuring_veo = cgd::ltj::veo::adaptive<
+            byte_uring_iterator,
+            cgd::ltj::intersection_predictor<
+                cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>>;
         REQUIRE(test_support::run_query_on_data<cgd::ring::byte_unidirectional_index, byte_uring_iterator, byte_uring_veo>(data, query) == expected);
         REQUIRE(test_support::run_query_on_data<cgd::ring::byte_unidirectional_index, byte_uring_iterator, byte_iuring_veo>(data, query) == expected);
 
-        using hybrid_uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::hybrid_unidirectional_index, uint8_t, uint64_t>;
+        using hybrid_uring_iterator = cgd::ring::unidirectional_iterator<cgd::ring::compressed_byte_unidirectional_index, uint8_t, uint64_t>;
         using hybrid_uring_veo = cgd::ltj::veo::adaptive<hybrid_uring_iterator, cgd::ring::util::trait_size>;
-        using hybrid_iuring_veo = cgd::ring::veo::adaptive_intersection<
-            hybrid_uring_iterator, cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>;
-        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_unidirectional_index, hybrid_uring_iterator, hybrid_uring_veo>(data, query) == expected);
-        REQUIRE(test_support::run_query_on_data<cgd::ring::hybrid_unidirectional_index, hybrid_uring_iterator, hybrid_iuring_veo>(data, query) == expected);
+        using hybrid_iuring_veo = cgd::ltj::veo::adaptive<
+            hybrid_uring_iterator,
+            cgd::ltj::intersection_predictor<
+                cgd::ring::util::trait_intersect_unidirectional<test_support::ring_intersection_depth>>>;
+        REQUIRE(test_support::run_query_on_data<cgd::ring::compressed_byte_unidirectional_index, hybrid_uring_iterator, hybrid_uring_veo>(data, query) == expected);
+        REQUIRE(test_support::run_query_on_data<cgd::ring::compressed_byte_unidirectional_index, hybrid_uring_iterator, hybrid_iuring_veo>(data, query) == expected);
     };
 
     SECTION("empty graph") {
@@ -375,9 +381,9 @@ TEST_CASE("Ring indices preserve queries across serialization", "[ring][serializ
     REQUIRE(test_support::round_trip_preserves_query<cgd::ring::byte_index, byte_iterator, byte_veo>(
         "?x 1 ?y . ?y 1 ?z"));
 
-    using hybrid_iterator = cgd::ring::iterator<cgd::ring::hybrid_index, uint8_t, uint64_t>;
+    using hybrid_iterator = cgd::ring::iterator<cgd::ring::compressed_byte_index, uint8_t, uint64_t>;
     using hybrid_veo = cgd::ltj::veo::adaptive<hybrid_iterator, cgd::ring::util::trait_size>;
-    REQUIRE(test_support::round_trip_preserves_query<cgd::ring::hybrid_index, hybrid_iterator, hybrid_veo>(
+    REQUIRE(test_support::round_trip_preserves_query<cgd::ring::compressed_byte_index, hybrid_iterator, hybrid_veo>(
         "?x 1 ?y . ?y 1 ?z"));
 }
 
@@ -410,9 +416,9 @@ TEST_CASE("Ring indices preserve queries across copy and move operations", "[rin
     REQUIRE(test_support::copy_and_move_preserve_query<cgd::ring::byte_index, byte_iterator, byte_veo>(
         "?x 1 ?y . ?y 1 ?z"));
 
-    using hybrid_iterator = cgd::ring::iterator<cgd::ring::hybrid_index, uint8_t, uint64_t>;
+    using hybrid_iterator = cgd::ring::iterator<cgd::ring::compressed_byte_index, uint8_t, uint64_t>;
     using hybrid_veo = cgd::ltj::veo::adaptive<hybrid_iterator, cgd::ring::util::trait_size>;
-    REQUIRE(test_support::copy_and_move_preserve_query<cgd::ring::hybrid_index, hybrid_iterator, hybrid_veo>(
+    REQUIRE(test_support::copy_and_move_preserve_query<cgd::ring::compressed_byte_index, hybrid_iterator, hybrid_veo>(
         "?x 1 ?y . ?y 1 ?z"));
 }
 
@@ -459,7 +465,8 @@ TEST_CASE("multiary Ring adaptive-intersection matches Ring on triangle with var
     auto run_ad_int = [&](auto& idx) {
         using idx_t = std::decay_t<decltype(idx)>;
         using it_t = cgd::ring::iterator<idx_t, uint8_t, uint64_t>;
-        using alg_t = cgd::ltj::algorithm<it_t, cgd::ring::veo::adaptive_intersection<it_t, cgd::ring::util::trait_intersect<3>>>;
+        using alg_t = cgd::ltj::algorithm<
+            it_t, cgd::ltj::veo::adaptive<it_t, cgd::ltj::intersection_predictor<cgd::ring::util::trait_intersect<3>>>>;
         using res_t = cgd::ltj::results::collector<typename alg_t::tuple_type>;
         auto q = make_query();
         alg_t alg(&q, &idx);
@@ -471,7 +478,7 @@ TEST_CASE("multiary Ring adaptive-intersection matches Ring on triangle with var
     auto d1 = data, d2 = data, d3 = data;
     cgd::ring::index<> ring_idx(d1);
     cgd::ring::byte_index byte_idx(d2);
-    cgd::ring::hybrid_index hybrid_idx(d3);
+    cgd::ring::compressed_byte_index hybrid_idx(d3);
 
     REQUIRE(run_ad_int(ring_idx) == 1);
     REQUIRE(run_ad_int(byte_idx) == 1);

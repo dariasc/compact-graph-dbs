@@ -19,6 +19,7 @@
 #ifndef CGD_LTJ_VEO_ADAPTIVE_HPP
 #define CGD_LTJ_VEO_ADAPTIVE_HPP
 
+#include <cgd/ltj/predictor.hpp>
 #include <cgd/ltj/triple_pattern.hpp>
 #include <cgd/ltj/traits.hpp>
 #include <list>
@@ -60,6 +61,7 @@ class adaptive {
 
     typedef std::pair<size_type, var_type> pair_type;
     typedef veo_trait_t veo_trait_type;
+    using predictor_type = detail::resolve_predictor_t<veo_trait_t, var_type, ltj_iter_type, index_scheme_type>;
     typedef std::unordered_map<var_type, std::vector<ltj_iter_type*>> var_to_iterators_type;
     typedef std::stack<version_type> versions_type;
     typedef std::stack<size_type> bound_type;
@@ -77,7 +79,7 @@ class adaptive {
     bound_type m_bound;
     versions_type m_versions;
 
-    bool var_to_vector(const var_type var, const size_type size) {
+    bool var_to_vector(const var_type var) {
         const auto& iters = m_ptr_var_iterators->at(var);
         if (iters.size() == 1) {
             m_lonely.emplace_back(var);
@@ -87,17 +89,12 @@ class adaptive {
             if (it == m_hash_table_position.end()) {
                 info_var_type info;
                 info.name = var;
-                info.weight = size;
+                info.weight = predictor_type::estimate(var, iters, m_ptr_ring);
                 info.is_bound = false;
                 info.pos = m_var_info.size();
                 m_var_info.emplace_back(info);
                 m_hash_table_position.insert({var, info.pos});
                 m_not_bound.push_back(info.pos);
-            } else {
-                info_var_type& info = m_var_info[it->second];
-                if (info.weight > size) {
-                    info.weight = size;
-                }
             }
             return true;
         }
@@ -121,25 +118,20 @@ class adaptive {
         m_ptr_ring = r;
 
         // 1. Filling var_info with data about each variable
-        size_type i = 0;
         for (const triple_pattern& triple_pattern : *m_ptr_triple_patterns) {
-            size_type size;
             bool s = false, p = false, o = false;
             var_type var_s{}, var_p{}, var_o{};
             if (triple_pattern.s_is_variable()) {
                 var_s = (var_type)triple_pattern.term_s.value;
-                size = veo_trait_type::subject(m_ptr_iterators->at(i));
-                s = var_to_vector(var_s, size);
+                s = var_to_vector(var_s);
             }
             if (triple_pattern.p_is_variable()) {
                 var_p = (var_type)triple_pattern.term_p.value;
-                size = veo_trait_type::predicate(m_ptr_iterators->at(i));
-                p = var_to_vector(var_p, size);
+                p = var_to_vector(var_p);
             }
             if (triple_pattern.o_is_variable()) {
                 var_o = (var_type)triple_pattern.term_o.value;
-                size = veo_trait_type::object(m_ptr_iterators->at(i));
-                o = var_to_vector(var_o, size);
+                o = var_to_vector(var_o);
             }
 
             if (s && p) {
@@ -151,7 +143,6 @@ class adaptive {
             if (p && o) {
                 var_to_related(var_p, var_o);
             }
-            ++i;
         }
         m_index = 0;
     }
@@ -205,27 +196,11 @@ class adaptive {
             for (const auto& rel : related) { // Iterates on the related variables
                 const auto pos = m_hash_table_position[rel];
                 if (!m_var_info[pos].is_bound) {
-                    bool u = false;
-                    size_type min_w = m_var_info[pos].weight, w;
-                    auto& iters = m_ptr_var_iterators->at(rel);
-                    for (ltj_iter_type* iter : iters) { // Check each iterator
-                        if (iter->is_variable_subject(rel)) {
-                            w = veo_trait_type::subject(*iter); // New weight
-                        } else if (iter->is_variable_predicate(rel)) {
-                            w = veo_trait_type::predicate(*iter);
-                        } else {
-                            w = veo_trait_type::object(*iter);
-                        }
-                        if (min_w > w) {
-                            min_w = w;
-                            u = true;
-                        }
-                    }
-
-                    if (u) {
-                        update_type update{pos, m_var_info[pos].weight};
-                        version.emplace_back(update); // Store an update
-                        m_var_info[pos].weight = min_w;
+                    const size_type next_weight =
+                        predictor_type::estimate(rel, m_ptr_var_iterators->at(rel), m_ptr_ring);
+                    if (next_weight != m_var_info[pos].weight) {
+                        version.emplace_back(update_type{pos, m_var_info[pos].weight});
+                        m_var_info[pos].weight = next_weight;
                     }
                 }
             }

@@ -62,25 +62,41 @@ template <class Cursor> struct cursor_traits {
     }
 
     static uint64_t producer_cost(cursor_type& cursor, var_type variable) {
-        return cursor.producer_cost(variable);
+        if constexpr (requires { cursor.producer_cost(variable); }) {
+            return cursor.producer_cost(variable);
+        }
+        return estimate(cursor, variable);
     }
 
     static value_type next_candidate(cursor_type& cursor, var_type variable, bool first, value_type previous,
                                      cgd::query::execution_context& context) {
-        return cursor.next_candidate(variable, first, previous, context);
+        if constexpr (requires { cursor.next_candidate(variable, first, previous, context); }) {
+            return cursor.next_candidate(variable, first, previous, context);
+        }
+        return first ? seek(cursor, variable) : seek(cursor, variable, previous + 1);
     }
 
     static bool supports(cursor_type& cursor, var_type variable, value_type candidate,
                          cgd::query::execution_context& context) {
-        return cursor.supports(variable, candidate, context);
+        if constexpr (requires { cursor.supports(variable, candidate, context); }) {
+            return cursor.supports(variable, candidate, context);
+        }
+        return seek(cursor, variable, candidate) == candidate;
     }
 
     static void candidate_done(cursor_type& cursor, var_type variable) {
-        cursor.candidate_done(variable);
+        if constexpr (requires { cursor.candidate_done(variable); }) {
+            cursor.candidate_done(variable);
+        } else {
+            seek_done(cursor);
+        }
     }
 
     static bool valid(cursor_type& cursor, cgd::query::execution_context& context) {
-        return cursor.valid(context);
+        if constexpr (requires { cursor.valid(context); }) {
+            return cursor.valid(context);
+        }
+        return !is_empty(cursor);
     }
 
     static bool is_leap_preferred(cursor_type& cursor, var_type variable) {
