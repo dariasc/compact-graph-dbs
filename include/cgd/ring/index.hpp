@@ -717,6 +717,81 @@ template <class bwt_so_t = bwt<>, class bwt_p_t = bwt_plain> class index {
         approx_intersect_fwd(k, src_value, m_bwt_p, m_bwt_o, res);
         return res;
     }
+
+    inline bool has_S(uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && m_bwt_o.get_C(s_value + 1) > m_bwt_o.get_C(s_value);
+    }
+
+    inline bool has_P(uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && m_bwt_s.get_C(p_value + 1) > m_bwt_s.get_C(p_value);
+    }
+
+    inline bool has_O(uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && m_bwt_p.get_C(o_value + 1) > m_bwt_p.get_C(o_value);
+    }
+
+    inline bool has_O_in_S(const bwt_interval& I, uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && I.contains(o_value, m_bwt_o);
+    }
+
+    inline bool has_O_in_PS(const bwt_interval& I, uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && I.contains(o_value, m_bwt_o);
+    }
+
+    inline bool has_S_in_P(const bwt_interval& I, uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && I.contains(s_value, m_bwt_s);
+    }
+
+    inline bool has_S_in_OP(const bwt_interval& I, uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && I.contains(s_value, m_bwt_s);
+    }
+
+    inline bool has_P_in_O(const bwt_interval& I, uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && I.contains(p_value, m_bwt_p);
+    }
+
+    inline bool has_P_in_SO(const bwt_interval& I, uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && I.contains(p_value, m_bwt_p);
+    }
+
+    inline bool has_O_in_SP(const bwt_interval& I, uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && I.contains(o_value, m_bwt_o);
+    }
+
+    inline bool has_S_in_PO(const bwt_interval& I, uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && I.contains(s_value, m_bwt_s);
+    }
+
+    inline bool has_P_in_OS(const bwt_interval& I, uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && I.contains(p_value, m_bwt_p);
+    }
+
+    inline bool has_P_in_S(uint64_t s_value, uint64_t p_value) const {
+        if (p_value == 0 || p_value > m_max_p || s_value == 0 || s_value > m_max_s) {
+            return false;
+        }
+        const uint64_t l = m_bwt_s.get_C(p_value);
+        const uint64_t r_excl = m_bwt_s.get_C(p_value + 1);
+        return l < r_excl && m_bwt_s.range_contains(s_value, l, r_excl - 1);
+    }
+
+    inline bool has_O_in_P(uint64_t p_value, uint64_t o_value) const {
+        if (o_value == 0 || o_value > m_max_o || p_value == 0 || p_value > m_max_p) {
+            return false;
+        }
+        const uint64_t l = m_bwt_p.get_C(o_value);
+        const uint64_t r_excl = m_bwt_p.get_C(o_value + 1);
+        return l < r_excl && m_bwt_p.range_contains(p_value, l, r_excl - 1);
+    }
+
+    inline bool has_S_in_O(uint64_t o_value, uint64_t s_value) const {
+        if (s_value == 0 || s_value > m_max_s || o_value == 0 || o_value > m_max_o) {
+            return false;
+        }
+        const uint64_t l = m_bwt_o.get_C(s_value);
+        const uint64_t r_excl = m_bwt_o.get_C(s_value + 1);
+        return l < r_excl && m_bwt_o.range_contains(o_value, l, r_excl - 1);
+    }
 };
 
 using compressed_index = index<bwt_rrr, bwt_rrr>;

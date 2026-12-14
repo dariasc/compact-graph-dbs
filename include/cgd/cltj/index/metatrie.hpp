@@ -81,7 +81,12 @@ template <class Trie> class cltj_index_metatrie {
                     sdsl::util::init_support(m_rank_obj, &m_objects);
                 }
             }
-            m_tries[i] = trie_type(syms, lengths);
+            if constexpr (std::is_constructible_v<trie_type, const std::vector<uint32_t>&,
+                                                  const std::vector<size_type>&, size_type>) {
+                m_tries[i] = trie_type(syms, lengths, m_gaps[i / 2]);
+            } else {
+                m_tries[i] = trie_type(syms, lengths);
+            }
         }
     }
 

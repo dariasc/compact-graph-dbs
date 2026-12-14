@@ -243,7 +243,7 @@ bool for_each_predicate_endpoint(Index& index, uint64_t predicate, bool is_subje
         const auto cnt = trie->children(parent);
         const auto beg = trie->first_child(parent);
         for (std::size_t i = 0; i < cnt; ++i) {
-            if (!callback(static_cast<uint64_t>(trie->seq[beg + i]))) {
+            if (!callback(static_cast<uint64_t>(trie->access(beg + i)))) {
                 return false;
             }
         }

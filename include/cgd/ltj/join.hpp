@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <iostream>
 #include <unordered_map>
 #include <utility>
@@ -46,6 +47,18 @@ template <class Cursor, class VariableOrdering> class join_kernel {
     bool m_is_empty;
     producer_mode m_producer_mode = producer_mode::dynamic;
 
+    static constexpr bool has_wm_intersect = requires(cursor_type& c, var_type v) {
+        c.try_get_wm_data(v);
+    };
+    struct empty_wm_ws {};
+    template <class C, bool Enabled> struct wm_ws_holder {
+        using type = empty_wm_ws;
+    };
+    template <class C> struct wm_ws_holder<C, true> {
+        using type = std::deque<typename C::wm_intersect_workspace_type>;
+    };
+    typename wm_ws_holder<cursor_type, has_wm_intersect>::type m_wm_workspaces;
+
     cursor_type& cursor(cursor_id id) {
         return m_cursors->at(id);
     }
@@ -56,35 +69,42 @@ template <class Cursor, class VariableOrdering> class join_kernel {
         }
     }
 
-    value_type seek_sorted(const cursor_ids_type& cursor_ids, var_type variable) {
-        value_type candidate = cursor_traits_type::seek(cursor(cursor_ids[0]), variable);
-        if (candidate == 0) {
+    value_type seek_sorted(const cursor_ids_type& cursor_ids, var_type variable,
+                           cgd::query::execution_context& context) {
+        value_type candidate = cursor_traits_type::seek(cursor(cursor_ids[0]), variable, context);
+        if (candidate == 0 || context.expired()) {
             finish_seek(cursor_ids);
             return 0;
         }
-        return seek_sorted_after_first(cursor_ids, variable, candidate);
+        return seek_sorted_after_first(cursor_ids, variable, candidate, context);
     }
 
-    value_type seek_sorted(const cursor_ids_type& cursor_ids, var_type variable, value_type lower_bound) {
-        value_type candidate = cursor_traits_type::seek(cursor(cursor_ids[0]), variable, lower_bound);
-        if (candidate == 0) {
+    value_type seek_sorted(const cursor_ids_type& cursor_ids, var_type variable, value_type lower_bound,
+                           cgd::query::execution_context& context) {
+        value_type candidate = cursor_traits_type::seek(cursor(cursor_ids[0]), variable, lower_bound, context);
+        if (candidate == 0 || context.expired()) {
             finish_seek(cursor_ids);
             return 0;
         }
-        return seek_sorted_after_first(cursor_ids, variable, candidate);
+        return seek_sorted_after_first(cursor_ids, variable, candidate, context);
     }
 
-    value_type seek_sorted_after_first(const cursor_ids_type& cursor_ids, var_type variable, value_type candidate) {
+    value_type seek_sorted_after_first(const cursor_ids_type& cursor_ids, var_type variable, value_type candidate,
+                                       cgd::query::execution_context& context) {
         size_type cursor_index = 1;
         size_type matching_cursor = 0;
 
         while (cursor_index < cursor_ids.size()) {
+            if (context.expired()) {
+                finish_seek(cursor_ids);
+                return 0;
+            }
             if (cursor_index == matching_cursor) {
                 ++cursor_index;
                 continue;
             }
 
-            const auto next = cursor_traits_type::seek(cursor(cursor_ids[cursor_index]), variable, candidate);
+            const auto next = cursor_traits_type::seek(cursor(cursor_ids[cursor_index]), variable, candidate, context);
             if (next == 0) {
                 finish_seek(cursor_ids);
                 return 0;
@@ -165,6 +185,27 @@ template <class Cursor, class VariableOrdering> class join_kernel {
                 ordering_traits_type::done(*m_ordering);
                 return !context.should_stop(results.size());
             }
+            if constexpr (has_wm_intersect) {
+                const auto wd = cursor(only_id).try_get_wm_data(variable);
+                if (wd.wm_ptr != nullptr && !wd.wm_ptr->empty()) {
+                    wd.wm_ptr->for_each_value_in_range_with_ranks(
+                        wd.range[0], wd.range[1],
+                        [&](value_type candidate, uint64_t r_l, uint64_t r_r) {
+                            if (context.should_stop(results.size())) {
+                                return false;
+                            }
+                            tuple[depth] = {variable, candidate};
+                            cursor(only_id).down_with_ranks(variable, candidate, r_l, r_r);
+                            ordering_traits_type::down(*m_ordering);
+                            const bool complete = search(depth + 1, tuple, results, emit, context);
+                            cursor_traits_type::unbind(cursor(only_id), variable);
+                            ordering_traits_type::up(*m_ordering);
+                            return complete && !context.should_stop(results.size());
+                        });
+                    ordering_traits_type::done(*m_ordering);
+                    return !context.should_stop(results.size());
+                }
+            }
         }
 
         cursor_ids_type leap_cursors;
@@ -182,9 +223,23 @@ template <class Cursor, class VariableOrdering> class join_kernel {
             min_leap_cost = std::min(min_leap_cost, cursor_traits_type::producer_cost(cursor(id), variable));
         }
 
+        // Filters are tested from most to least selective (lowest estimated cost first),
+        // so that candidates are discarded as early and as cheaply as possible.
         uint64_t min_filter_cost = std::numeric_limits<uint64_t>::max();
-        for (const auto id : filter_cursors) {
-            min_filter_cost = std::min(min_filter_cost, cursor_traits_type::producer_cost(cursor(id), variable));
+        if (filter_cursors.size() == 1) {
+            min_filter_cost = cursor_traits_type::producer_cost(cursor(filter_cursors[0]), variable);
+        } else if (filter_cursors.size() > 1) {
+            absl::InlinedVector<std::pair<uint64_t, cursor_id>, 4> costed;
+            costed.reserve(filter_cursors.size());
+            for (const auto id : filter_cursors) {
+                costed.emplace_back(cursor_traits_type::producer_cost(cursor(id), variable), id);
+            }
+            std::stable_sort(costed.begin(), costed.end(),
+                             [](const auto& a, const auto& b) { return a.first < b.first; });
+            min_filter_cost = costed.front().first;
+            for (std::size_t i = 0; i < costed.size(); ++i) {
+                filter_cursors[i] = costed[i].second;
+            }
         }
 
         const bool has_eligible_filter = (min_filter_cost < std::numeric_limits<uint64_t>::max() / 4);
@@ -194,54 +249,191 @@ template <class Cursor, class VariableOrdering> class join_kernel {
              (m_producer_mode == producer_mode::dynamic && min_leap_cost <= min_filter_cost));
 
         if (use_leap) {
-            if (leap_cursors.size() == 2) {
-                if (cursor_traits_type::estimate(cursor(leap_cursors[1]), variable) <
-                    cursor_traits_type::estimate(cursor(leap_cursors[0]), variable)) {
-                    std::swap(leap_cursors[0], leap_cursors[1]);
+            bool handled_by_wm = false;
+            if constexpr (has_wm_intersect) {
+                if (leap_cursors.size() >= 2 && leap_cursors.size() <= 64) {
+                    using wm_t = typename cursor_type::wm_type;
+                    const wm_t* wms[64];
+                    uint64_t L[64], R[64];
+                    size_t wm_cnt = 0;
+                    int expected_k_byte = -1;
+                    uint64_t min_wm_sz = std::numeric_limits<uint64_t>::max();
+                    uint64_t min_incompat_sz = std::numeric_limits<uint64_t>::max();
+                    cursor_ids_type incompat_cursors;
+
+                    cursor_ids_type wm_cursor_ids;
+
+                    for (const auto id : leap_cursors) {
+                        const auto wd = cursor(id).try_get_wm_data(variable);
+                        if (wd.wm_ptr != nullptr && !wd.wm_ptr->empty() &&
+                            (expected_k_byte < 0 || wd.wm_ptr->k_byte == expected_k_byte)) {
+                            if (expected_k_byte < 0) {
+                                expected_k_byte = wd.wm_ptr->k_byte;
+                            }
+                            wms[wm_cnt] = wd.wm_ptr;
+                            L[wm_cnt] = wd.range[0];
+                            R[wm_cnt] = wd.range[1];
+                            wm_cursor_ids.push_back(id);
+                            const uint64_t sz = (L[wm_cnt] <= R[wm_cnt]) ? (R[wm_cnt] - L[wm_cnt] + 1) : 0;
+                            min_wm_sz = std::min(min_wm_sz, sz);
+                            ++wm_cnt;
+                        } else {
+                            incompat_cursors.push_back(id);
+                            min_incompat_sz = std::min(min_incompat_sz, cursor_traits_type::estimate(cursor(id), variable));
+                        }
+                    }
+
+                    if (wm_cnt >= 2 && (incompat_cursors.empty() || min_wm_sz <= min_incompat_sz)) {
+                        handled_by_wm = true;
+                        if (m_wm_workspaces.size() <= depth) {
+                            m_wm_workspaces.resize(depth + 1);
+                        }
+                        auto& ws = m_wm_workspaces[depth];
+
+                        if (is_last_depth) {
+                            cursor_type::for_each_wm_intersect(wms, L, R, wm_cnt, ws, [&](value_type candidate) {
+                                if (context.should_stop(results.size())) {
+                                    return false;
+                                }
+                                for (const auto id : incompat_cursors) {
+                                    if (!cursor_traits_type::supports(cursor(id), variable, candidate, context)) {
+                                        return !context.should_stop(results.size());
+                                    }
+                                }
+                                for (const auto id : filter_cursors) {
+                                    if (!cursor_traits_type::supports(cursor(id), variable, candidate, context)) {
+                                        return !context.should_stop(results.size());
+                                    }
+                                }
+                                if (context.should_stop(results.size())) {
+                                    return false;
+                                }
+                                tuple[depth] = {variable, candidate};
+                                emit(results, tuple);
+                                return !context.should_stop(results.size());
+                            });
+                        } else {
+                            using target_bwt_ptr_t = decltype(cursor(wm_cursor_ids[0]).target_bwt_for_down(variable));
+                            target_bwt_ptr_t unique_targets[64];
+                            uint8_t target_group[64];
+                            size_t num_unique_targets = 0;
+                            for (size_t j = 0; j < wm_cnt; ++j) {
+                                target_bwt_ptr_t tb = cursor(wm_cursor_ids[j]).target_bwt_for_down(variable);
+                                if (tb == nullptr) {
+                                    target_group[j] = 0xFF;
+                                } else {
+                                    size_t g = 0;
+                                    for (; g < num_unique_targets; ++g) {
+                                        if (unique_targets[g] == tb) break;
+                                    }
+                                    if (g == num_unique_targets) {
+                                        unique_targets[num_unique_targets++] = tb;
+                                    }
+                                    target_group[j] = static_cast<uint8_t>(g);
+                                }
+                            }
+
+                            cursor_type::for_each_wm_intersect_with_ranks(
+                                wms, L, R, wm_cnt, ws,
+                                [&](value_type candidate, const uint64_t* r_l, const uint64_t* r_r) {
+                                    if (context.should_stop(results.size())) {
+                                        return false;
+                                    }
+                                    for (const auto id : incompat_cursors) {
+                                        if (!cursor_traits_type::supports(cursor(id), variable, candidate, context)) {
+                                            return !context.should_stop(results.size());
+                                        }
+                                    }
+                                    for (const auto id : filter_cursors) {
+                                        if (!cursor_traits_type::supports(cursor(id), variable, candidate, context)) {
+                                            return !context.should_stop(results.size());
+                                        }
+                                    }
+                                    if (context.should_stop(results.size())) {
+                                        return false;
+                                    }
+                                    tuple[depth] = {variable, candidate};
+                                    uint64_t cached_c[64];
+                                    for (size_t g = 0; g < num_unique_targets; ++g) {
+                                        cached_c[g] = unique_targets[g]->get_C(candidate);
+                                    }
+                                    for (size_t j = 0; j < wm_cnt; ++j) {
+                                        if (target_group[j] != 0xFF) {
+                                            cursor(wm_cursor_ids[j]).down_with_ranks_and_offset(
+                                                variable, candidate, r_l[j], r_r[j], cached_c[target_group[j]]);
+                                        } else {
+                                            cursor(wm_cursor_ids[j]).down_with_ranks(variable, candidate, r_l[j], r_r[j]);
+                                        }
+                                    }
+                                    for (const auto id : incompat_cursors) {
+                                        cursor_traits_type::bind(cursor(id), variable, candidate);
+                                    }
+                                    for (const auto id : filter_cursors) {
+                                        cursor_traits_type::bind(cursor(id), variable, candidate);
+                                    }
+                                    ordering_traits_type::down(*m_ordering);
+                                    const bool complete = search(depth + 1, tuple, results, emit, context);
+                                    for (const auto id : cursor_ids) {
+                                        cursor_traits_type::unbind(cursor(id), variable);
+                                    }
+                                    ordering_traits_type::up(*m_ordering);
+                                    return complete && !context.should_stop(results.size());
+                                });
+                        }
+                        finish_seek(leap_cursors);
+                    }
                 }
-            } else {
-                std::sort(leap_cursors.begin(), leap_cursors.end(), [&](cursor_id left, cursor_id right) {
-                    return cursor_traits_type::estimate(cursor(left), variable) <
-                           cursor_traits_type::estimate(cursor(right), variable);
-                });
             }
-
-            value_type candidate = seek_sorted(leap_cursors, variable);
-            while (candidate != 0) {
-                if (context.should_stop(results.size())) {
-                    break;
+            if (!handled_by_wm) {
+                if (leap_cursors.size() == 2) {
+                    if (cursor_traits_type::estimate(cursor(leap_cursors[1]), variable) <
+                        cursor_traits_type::estimate(cursor(leap_cursors[0]), variable)) {
+                        std::swap(leap_cursors[0], leap_cursors[1]);
+                    }
+                } else {
+                    std::sort(leap_cursors.begin(), leap_cursors.end(), [&](cursor_id left, cursor_id right) {
+                        return cursor_traits_type::estimate(cursor(left), variable) <
+                               cursor_traits_type::estimate(cursor(right), variable);
+                    });
                 }
 
-                bool supported = true;
-                for (const auto id : filter_cursors) {
-                    if (!cursor_traits_type::supports(cursor(id), variable, candidate, context)) {
-                        supported = false;
+                value_type candidate = seek_sorted(leap_cursors, variable, context);
+                while (candidate != 0) {
+                    if (context.should_stop(results.size())) {
                         break;
                     }
-                }
-                if (context.should_stop(results.size())) {
-                    break;
-                }
-                if (supported) {
-                    tuple[depth] = {variable, candidate};
-                    for (const auto id : cursor_ids) {
-                        cursor_traits_type::bind(cursor(id), variable, candidate);
+
+                    bool supported = true;
+                    for (const auto id : filter_cursors) {
+                        if (!cursor_traits_type::supports(cursor(id), variable, candidate, context)) {
+                            supported = false;
+                            break;
+                        }
                     }
-                    ordering_traits_type::down(*m_ordering);
-                    const bool complete = search(depth + 1, tuple, results, emit, context);
-                    for (const auto id : cursor_ids) {
-                        cursor_traits_type::unbind(cursor(id), variable);
+                    if (context.should_stop(results.size())) {
+                        break;
                     }
-                    ordering_traits_type::up(*m_ordering);
-                    if (!complete) {
-                        finish_seek(leap_cursors);
-                        ordering_traits_type::done(*m_ordering);
-                        return false;
+                    if (supported) {
+                        tuple[depth] = {variable, candidate};
+                        for (const auto id : cursor_ids) {
+                            cursor_traits_type::bind(cursor(id), variable, candidate);
+                        }
+                        ordering_traits_type::down(*m_ordering);
+                        const bool complete = search(depth + 1, tuple, results, emit, context);
+                        for (const auto id : cursor_ids) {
+                            cursor_traits_type::unbind(cursor(id), variable);
+                        }
+                        ordering_traits_type::up(*m_ordering);
+                        if (!complete) {
+                            finish_seek(leap_cursors);
+                            ordering_traits_type::done(*m_ordering);
+                            return false;
+                        }
                     }
+                    candidate = seek_sorted(leap_cursors, variable, candidate + 1, context);
                 }
-                candidate = seek_sorted(leap_cursors, variable, candidate + 1);
+                finish_seek(leap_cursors);
             }
-            finish_seek(leap_cursors);
         } else {
             cursor_id producer = cursor_ids[0];
             uint64_t min_cost = std::numeric_limits<uint64_t>::max();
@@ -269,11 +461,22 @@ template <class Cursor, class VariableOrdering> class join_kernel {
                 }
                 previous = candidate;
 
+                // Ordered iterators are tested first (their test is much cheaper),
+                // then the RPQ filters from most to least selective.
                 bool supported = true;
-                for (const auto id : cursor_ids) {
+                for (const auto id : leap_cursors) {
                     if (id != producer && !cursor_traits_type::supports(cursor(id), variable, candidate, context)) {
                         supported = false;
                         break;
+                    }
+                }
+                if (supported) {
+                    for (const auto id : filter_cursors) {
+                        if (id != producer &&
+                            !cursor_traits_type::supports(cursor(id), variable, candidate, context)) {
+                            supported = false;
+                            break;
+                        }
                     }
                 }
                 if (context.should_stop(results.size())) {
@@ -317,6 +520,9 @@ template <class Cursor, class VariableOrdering> class join_kernel {
             }
         }
         tuple_type tuple(ordering_traits_type::size(*m_ordering));
+        if constexpr (has_wm_intersect) {
+            m_wm_workspaces.resize(ordering_traits_type::size(*m_ordering));
+        }
         search(0, tuple, results, emit, context);
     }
 

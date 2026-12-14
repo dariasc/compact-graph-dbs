@@ -1335,7 +1335,7 @@ TEST_CASE("path_cursor filters anchor degree by boundary predicates for 2-variab
         cursor.up(1);
     }
 
-    SECTION("1-variable RPQ keeps unfiltered degree") {
+    SECTION("1-variable RPQ with constant subject also uses boundary-predicate-filtered degree") {
         cgd::crpq::query q{cgd::crpq::path_pattern{cgd::ltj::term_pattern{100, false}, "(<p2>)+", variable(0)}};
         cgd::crpq::compiled_query compiled(q, preds);
         REQUIRE(compiled.patterns().size() == 1);
@@ -1343,7 +1343,74 @@ TEST_CASE("path_cursor filters anchor degree by boundary predicates for 2-variab
         cgd::crpq::detail::path_cursor<index_type, iterator_type> cursor(
             std::move(std::get<cgd::crpq::compiled_path_pattern>(compiled.patterns()[0])), index);
 
-        REQUIRE(cursor.weight(0) == cgd::rpq::detail::outgoing_degree(index, 100));
+        // <p2> outgoing degree of 100 (1), not the raw outgoing degree (21).
+        REQUIRE(cursor.weight(0) == 1);
+        REQUIRE(cursor.producer_cost(0) == 1);
+    }
+
+    SECTION("1-variable RPQ with constant object also uses boundary-predicate-filtered degree") {
+        cgd::crpq::query q{cgd::crpq::path_pattern{variable(0), "(<p2>)+", cgd::ltj::term_pattern{100, false}}};
+        cgd::crpq::compiled_query compiled(q, preds);
+        REQUIRE(compiled.patterns().size() == 1);
+
+        cgd::crpq::detail::path_cursor<index_type, iterator_type> cursor(
+            std::move(std::get<cgd::crpq::compiled_path_pattern>(compiled.patterns()[0])), index);
+
+        // <p2> incoming degree of 100 (2), not the raw incoming degree.
+        REQUIRE(cursor.weight(0) == 2);
+    }
+}
+
+TEST_CASE("path_cursor probes directly on bidirectional_session with uniform per-anchor budget",
+          "[crpq][veo][bidirectional]") {
+    using index_type = cgd::ring::index<>;
+    using iterator_type = cgd::ring::iterator<index_type, uint8_t, uint64_t>;
+    using cursor_type = cgd::crpq::detail::path_cursor<index_type, iterator_type>;
+
+    // Chain of length 100 on <p2> (completes within kProbeBudget = 1024)
+    // and chain of length 1100 starting at 10000 (exceeds kProbeBudget = 1024).
+    std::vector<cgd::rdf::triple> data;
+    for (uint64_t i = 1; i <= 100; ++i) {
+        data.push_back({i, 2, i + 1});
+    }
+    for (uint64_t i = 10000; i < 11100; ++i) {
+        data.push_back({i, 2, i + 1});
+    }
+    index_type index(data);
+    const std::unordered_map<std::string, uint64_t> preds{{"<p2>", 2}};
+
+    SECTION("2-variable RPQ exceeding probe budget returns observed lower bound and supports() stays exact") {
+        cgd::crpq::query q{cgd::crpq::path_pattern{variable(0), "(<p2>)+", variable(1)}};
+        cgd::crpq::compiled_query compiled(q, preds);
+        cursor_type cursor(
+            std::move(std::get<cgd::crpq::compiled_path_pattern>(compiled.patterns()[0])),
+            index, cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::bidirectional);
+
+        cursor.down(0, 10000);
+        const auto w = cursor.weight(1);
+        REQUIRE(w >= cursor_type::kProbeBudget);
+        REQUIRE(cursor.producer_cost(1) == w);
+
+        cgd::query::execution_context ctx;
+        REQUIRE(cursor.supports(1, 10010, ctx));
+        REQUIRE(cursor.supports(1, 11099, ctx));
+        REQUIRE_FALSE(cursor.supports(1, 10000, ctx));
+        cursor.up(0);
+    }
+
+    SECTION("1-variable RPQ within probe budget completes with exact cardinality") {
+        cgd::crpq::query q{cgd::crpq::path_pattern{cgd::ltj::term_pattern{1, false}, "(<p2>)+", variable(0)}};
+        cgd::crpq::compiled_query compiled(q, preds);
+        cursor_type cursor(
+            std::move(std::get<cgd::crpq::compiled_path_pattern>(compiled.patterns()[0])),
+            index, cgd::rpq::evaluation::nodewise, cgd::rpq::reachability_mode::bidirectional);
+
+        const auto w = cursor.weight(0);
+        REQUIRE(w == 100);
+
+        cgd::query::execution_context ctx;
+        REQUIRE(cursor.supports(0, 101, ctx));
+        REQUIRE_FALSE(cursor.supports(0, 1, ctx));
     }
 }
 
@@ -1441,7 +1508,8 @@ TEST_CASE("path_cursor::producer_cost reflects completed session size on subsequ
 
     SECTION("completed non-empty session reports exact discovered size") {
         cursor.down(0, 100);
-        REQUIRE(cursor.producer_cost(1) == 1); // 1-step <p2> degree before traversal
+        // Bounded BFS probe discovers all 5 reachable nodes immediately.
+        REQUIRE(cursor.producer_cost(1) == 5);
 
         std::vector<uint64_t> vals;
         for (uint64_t v = cursor.next_candidate(1, true, 0, ctx); v != 0;
@@ -1628,6 +1696,152 @@ TEST_CASE("CRPQ handles absent single-label predicates (sentinel ID 0) on CLTJ a
         result_sink results;
         REQUIRE(alg.join(results) == cgd::query::completion::complete);
         REQUIRE(results.tuples.empty());
+    }
+}
+
+namespace {
+
+template <class RingIndex, class RingIterator>
+void verify_ring_iterator_supports(std::vector<cgd::rdf::triple> data) {
+    RingIndex index(data);
+    cgd::ltj::triple_pattern pattern;
+    pattern.var_s(0);
+    pattern.var_p(1);
+    pattern.var_o(2);
+
+    const std::vector<uint64_t> probes{0, 1, 2, 3, 10, 11, 12, 20, 21, 99};
+
+    auto check_at_current_level = [&](RingIterator& it, uint8_t var) {
+        for (const uint64_t c : probes) {
+            const bool expected = (c != 0) && (it.leap(var, c) == c);
+            it.leap_done();
+            REQUIRE(it.supports(var, c) == expected);
+        }
+    };
+
+    RingIterator it(&pattern, &index);
+    REQUIRE_FALSE(it.is_empty());
+
+    // Level 0: S, P, O
+    for (uint8_t v = 0; v < 3; ++v) {
+        check_at_current_level(it, v);
+    }
+
+    // Level 1 and Level 2 across all 6 variable orders
+    const std::array<std::array<uint8_t, 3>, 6> orders{{
+        {0, 1, 2},
+        {0, 2, 1},
+        {1, 0, 2},
+        {1, 2, 0},
+        {2, 0, 1},
+        {2, 1, 0},
+    }};
+    const std::array<uint64_t, 3> anchor_vals{10, 1, 11};
+    for (const auto& ord : orders) {
+        it.down(ord[0], anchor_vals[ord[0]]);
+        check_at_current_level(it, ord[1]);
+        check_at_current_level(it, ord[2]);
+
+        it.down(ord[1], anchor_vals[ord[1]]);
+        check_at_current_level(it, ord[2]);
+        it.up(ord[1]);
+
+        it.up(ord[0]);
+    }
+}
+
+} // namespace
+
+TEST_CASE("Ring iterators supports() matches leap() across all levels and directions", "[crpq][ring][supports]") {
+    auto data = graph();
+    SECTION("standard Ring") {
+        verify_ring_iterator_supports<cgd::ring::index<>, cgd::ring::iterator<cgd::ring::index<>, uint8_t, uint64_t>>(data);
+    }
+    SECTION("byte Ring") {
+        verify_ring_iterator_supports<cgd::ring::byte_index,
+                                      cgd::ring::iterator<cgd::ring::byte_index, uint8_t, uint64_t>>(data);
+    }
+    SECTION("standard uRing") {
+        verify_ring_iterator_supports<
+            cgd::ring::unidirectional_index<>,
+            cgd::ring::unidirectional_iterator<cgd::ring::unidirectional_index<>, uint8_t, uint64_t>>(data);
+    }
+    SECTION("byte uRing") {
+        verify_ring_iterator_supports<
+            cgd::ring::byte_unidirectional_index,
+            cgd::ring::unidirectional_iterator<cgd::ring::byte_unidirectional_index, uint8_t, uint64_t>>(data);
+    }
+}
+
+TEST_CASE("RPQ producer validates candidates against Ring triple cursors including repeated S/O",
+          "[crpq][join][ring][supports]") {
+    std::vector<cgd::rdf::triple> data{
+        {10, 1, 11},
+        {11, 1, 12},
+        {12, 1, 13},
+        {11, 2, 99},
+        {13, 2, 99},
+        {12, 3, 12},
+        {13, 3, 14},
+    };
+    const cgd::rpq::automaton::predicate_map_type preds{{"<p>", 1}, {"<q>", 2}, {"<r>", 3}};
+
+    cgd::crpq::query q{
+        cgd::crpq::path_pattern{constant(10), "(<p>)+", variable(0)},
+        triple(variable(0), 2, variable(1)),
+        triple(variable(0), 3, variable(0)),
+    };
+
+    cgd::cltj::index cltj_idx(data);
+    using cltj_alg_t = cgd::crpq::algorithm<cgd::cltj::index, cgd::cltj::iterator<cgd::cltj::index, uint8_t, uint64_t>>;
+    cltj_alg_t cltj_alg(q, cltj_idx, preds);
+    result_sink expected_sink;
+    REQUIRE(cltj_alg.join(expected_sink) == cgd::query::completion::complete);
+    const auto expected = normalize(std::move(expected_sink.tuples));
+    REQUIRE(expected.empty()); // Only node 12 has (12, 3, 12), and 12 has no predicate 2; let's also test without (x,3,x)
+
+    cgd::crpq::query q_match{
+        cgd::crpq::path_pattern{constant(10), "(<p>)+", variable(0)},
+        triple(variable(0), 2, variable(1)),
+    };
+    cltj_alg_t cltj_match_alg(q_match, cltj_idx, preds);
+    result_sink expected_match_sink;
+    REQUIRE(cltj_match_alg.join(expected_match_sink) == cgd::query::completion::complete);
+    const auto expected_match = normalize(std::move(expected_match_sink.tuples));
+    REQUIRE(expected_match == std::vector<tuple_type>{{{0, 11}, {1, 99}}, {{0, 13}, {1, 99}}});
+
+    auto check_ring = [&](auto& idx, auto tag) {
+        using idx_t = std::decay_t<decltype(idx)>;
+        using it_t = decltype(tag);
+        using alg_t = cgd::crpq::algorithm<idx_t, it_t>;
+
+        alg_t alg1(q, idx, preds);
+        result_sink r1;
+        REQUIRE(alg1.join(r1) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(r1.tuples)) == expected);
+
+        alg_t alg2(q_match, idx, preds);
+        result_sink r2;
+        REQUIRE(alg2.join(r2) == cgd::query::completion::complete);
+        REQUIRE(normalize(std::move(r2.tuples)) == expected_match);
+    };
+
+    {
+        cgd::ring::index<> idx(data);
+        check_ring(idx, cgd::ring::iterator<cgd::ring::index<>, uint8_t, uint64_t>{});
+    }
+    {
+        cgd::ring::byte_index idx(data);
+        check_ring(idx, cgd::ring::iterator<cgd::ring::byte_index, uint8_t, uint64_t>{});
+    }
+    {
+        cgd::ring::unidirectional_index<> idx(data);
+        check_ring(idx, cgd::ring::unidirectional_iterator<cgd::ring::unidirectional_index<>, uint8_t, uint64_t>{});
+    }
+    {
+        cgd::ring::byte_unidirectional_index idx(data);
+        check_ring(idx,
+                   cgd::ring::unidirectional_iterator<cgd::ring::byte_unidirectional_index, uint8_t, uint64_t>{});
     }
 }
 

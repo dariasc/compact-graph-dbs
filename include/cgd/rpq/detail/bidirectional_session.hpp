@@ -33,9 +33,11 @@ template <class Index> class bidirectional_session {
 
     absl::flat_hash_map<value_type, uint64_t> m_forward_seen;
     std::deque<product_state> m_forward_frontier;
+    std::size_t m_forward_accepted = 0;
 
     absl::flat_hash_map<value_type, uint64_t> m_backward_seen;
     std::deque<product_state> m_backward_frontier;
+    std::size_t m_backward_accepted = 0;
 
     bool m_matched = false;
 
@@ -51,11 +53,15 @@ template <class Index> class bidirectional_session {
                 return true;
             }
             auto entry = m_forward_seen.emplace(node, 0).first;
+            const bool was_accepted = m_machine->accepts_forward(entry->second);
             states &= ~entry->second;
             if (states == 0) {
                 return true;
             }
             entry->second |= states;
+            if (!was_accepted && m_machine->accepts_forward(entry->second)) {
+                ++m_forward_accepted;
+            }
 
             auto bwd_it = m_backward_seen.find(node);
             if (bwd_it != m_backward_seen.end() && (states & bwd_it->second) != 0) {
@@ -100,11 +106,15 @@ template <class Index> class bidirectional_session {
                 return true;
             }
             auto entry = m_backward_seen.emplace(node, 0).first;
+            const bool was_accepted = m_machine->accepts_backward(entry->second);
             states &= ~entry->second;
             if (states == 0) {
                 return true;
             }
             entry->second |= states;
+            if (!was_accepted && m_machine->accepts_backward(entry->second)) {
+                ++m_backward_accepted;
+            }
 
             auto fwd_it = m_forward_seen.find(node);
             if (fwd_it != m_forward_seen.end() && (states & fwd_it->second) != 0) {
@@ -142,6 +152,7 @@ template <class Index> class bidirectional_session {
         m_source = source;
         m_forward_seen.clear();
         m_forward_frontier.clear();
+        m_forward_accepted = 0;
 
         if (source == 0 || !contains_node(*m_index, source)) {
             return;
@@ -153,6 +164,9 @@ template <class Index> class bidirectional_session {
         }
 
         m_forward_seen.emplace(source, states);
+        if (m_machine->accepts_forward(states)) {
+            ++m_forward_accepted;
+        }
         m_forward_frontier.push_back(product_state{source, states});
 
         auto bwd_it = m_backward_seen.find(source);
@@ -165,6 +179,7 @@ template <class Index> class bidirectional_session {
         m_target = target;
         m_backward_seen.clear();
         m_backward_frontier.clear();
+        m_backward_accepted = 0;
 
         if (target == 0 || !contains_node(*m_index, target)) {
             return;
@@ -176,6 +191,9 @@ template <class Index> class bidirectional_session {
         }
 
         m_backward_seen.emplace(target, states);
+        if (m_machine->accepts_backward(states)) {
+            ++m_backward_accepted;
+        }
         m_backward_frontier.push_back(product_state{target, states});
 
         auto fwd_it = m_forward_seen.find(target);
@@ -193,6 +211,78 @@ template <class Index> class bidirectional_session {
 
     evaluation strategy() const noexcept {
         return m_strategy;
+    }
+
+    value_type source() const noexcept {
+        return m_source;
+    }
+
+    value_type target() const noexcept {
+        return m_target;
+    }
+
+    std::size_t probe_forward(value_type source, std::size_t max_accepted, std::size_t max_steps,
+                              cgd::query::execution_context& context) {
+        if (source != m_source || m_forward_seen.empty()) {
+            m_matched = false;
+            init_source(source);
+        }
+        std::size_t steps = 0;
+        while (!m_forward_frontier.empty() && m_forward_accepted < max_accepted && steps < max_steps &&
+               !context.expired()) {
+            expand_one_forward();
+            ++steps;
+        }
+        return steps;
+    }
+
+    std::size_t probe_backward(value_type target, std::size_t max_accepted, std::size_t max_steps,
+                               cgd::query::execution_context& context) {
+        if (target != m_target || m_backward_seen.empty()) {
+            m_matched = false;
+            init_target(target);
+        }
+        std::size_t steps = 0;
+        while (!m_backward_frontier.empty() && m_backward_accepted < max_accepted && steps < max_steps &&
+               !context.expired()) {
+            expand_one_backward();
+            ++steps;
+        }
+        return steps;
+    }
+
+    bool forward_complete() const noexcept {
+        return m_forward_frontier.empty();
+    }
+
+    bool backward_complete() const noexcept {
+        return m_backward_frontier.empty();
+    }
+
+    std::size_t forward_accepted() const noexcept {
+        return m_forward_accepted;
+    }
+
+    std::size_t backward_accepted() const noexcept {
+        return m_backward_accepted;
+    }
+
+    std::size_t forward_frontier_size() const noexcept {
+        return m_forward_frontier.size();
+    }
+
+    std::size_t backward_frontier_size() const noexcept {
+        return m_backward_frontier.size();
+    }
+
+    bool contains_forward_only(value_type target) const {
+        const auto it = m_forward_seen.find(target);
+        return it != m_forward_seen.end() && m_machine->accepts_forward(it->second);
+    }
+
+    bool contains_backward_only(value_type source) const {
+        const auto it = m_backward_seen.find(source);
+        return it != m_backward_seen.end() && m_machine->accepts_backward(it->second);
     }
 
     void reset(value_type source, value_type target) {

@@ -430,7 +430,7 @@ template <class index_scheme_t, class var_t, class cons_t> class metatrie_iterat
         }
         size_type value;
         if (c == -1ULL) {
-            value = trie->seq[beg];
+            value = trie->access(beg);
             m_status[m_nfixed + 1].beg = beg; // First position in the sequence
         } else {
             const auto p = trie->binary_search_seek(c, beg, end);
@@ -505,7 +505,9 @@ template <class index_scheme_t, class var_t, class cons_t> class metatrie_iterat
 
         // Count children
         auto cnt = trie->children(it);
-        const auto root_gap = m_ptr_index->gaps[m_trie_i / 2];
+        // it is a node of the first level of the full trie t_i - s_i, so its children are found
+        // with the gap of that trie (nodes in its first level)
+        const auto root_gap = m_ptr_index->gaps[(t_i - s_i) / 2];
         // Leftmost
         auto first = trie->child(it, 1, root_gap);
         leftmost_leaf = trie->first_child(first);

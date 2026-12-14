@@ -32,25 +32,38 @@ class bwt_interval {
     struct leap_cache {
         uint64_t cached_ans = 0;
         const void* cached_bwt = nullptr;
+        uint8_t seen_mask = 0;
+        uint8_t present_valid = 0;
         uint64_t l_stack[8];
         uint64_t r_stack[8];
+        uint64_t present_stack[8][4];
 
         leap_cache() noexcept = default;
-        leap_cache(const leap_cache& o) noexcept : cached_ans(o.cached_ans), cached_bwt(o.cached_bwt) {
+        leap_cache(const leap_cache& o) noexcept
+            : cached_ans(o.cached_ans), cached_bwt(o.cached_bwt),
+              seen_mask(o.seen_mask), present_valid(o.present_valid) {
             if (cached_ans != 0) {
                 for (int i = 0; i < 8; ++i) {
                     l_stack[i] = o.l_stack[i];
                     r_stack[i] = o.r_stack[i];
+                    if ((present_valid >> i) & 1U) {
+                        for (int w = 0; w < 4; ++w) present_stack[i][w] = o.present_stack[i][w];
+                    }
                 }
             }
         }
         leap_cache& operator=(const leap_cache& o) noexcept {
             cached_ans = o.cached_ans;
             cached_bwt = o.cached_bwt;
+            seen_mask = o.seen_mask;
+            present_valid = o.present_valid;
             if (cached_ans != 0) {
                 for (int i = 0; i < 8; ++i) {
                     l_stack[i] = o.l_stack[i];
                     r_stack[i] = o.r_stack[i];
+                    if ((present_valid >> i) & 1U) {
+                        for (int w = 0; w < 4; ++w) present_stack[i][w] = o.present_stack[i][w];
+                    }
                 }
             }
             return *this;
@@ -93,6 +106,10 @@ class bwt_interval {
         } else {
             return B.backward_step(l, r, val);
         }
+    }
+
+    template <class Bwt> bool contains(uint64_t val, const Bwt& B) const {
+        return B.range_contains(val, l, r);
     }
 
     inline uint64_t end() {

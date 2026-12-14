@@ -27,6 +27,7 @@
 
 #include <cgd/ring/storage/interval.hpp>
 #include <cgd/ring/query/range_iterator.hpp>
+#include <cgd/ring/query/wavelet_intersect.hpp>
 #include <cgd/rdf/types.hpp>
 #include <cgd/ltj/triple_pattern.hpp>
 
@@ -44,6 +45,8 @@ template <class ring_t, class var_t, class cons_t> class unidirectional_iterator
         const wm_type* wm_ptr;
         sdsl::range_type range;
     };
+    using wm_intersect_workspace_type = wavelet_intersect_workspace;
+    static constexpr bool supports_byte_wm_intersect = requires { wm_type::is_multiary; };
     typedef wavelet_range_iterator<typename ring_type::bwt_type::wm_type> wt_iterator_type;
 
   private:
@@ -91,24 +94,24 @@ template <class ring_t, class var_t, class cons_t> class unidirectional_iterator
 
             m_level = 3;
         } else if (!m_ptr_triple_pattern->s_is_variable() && !m_ptr_triple_pattern->p_is_variable()) {
-            // P -> S avoids forward steps.
+            // S -> P uses the shallower P wavelet matrix (m_bwt_p_ops) on the smaller S interval.
 
-            auto p_aux = m_ptr_ring->next_P(m_intervals[0], m_ptr_triple_pattern->term_p.value);
-            if (p_aux != m_ptr_triple_pattern->term_p.value) {
-                m_is_empty = true;
-                return;
-            }
-            m_state[0] = cgd::rdf::p;
-
-            m_intervals[1] = m_ptr_ring->down_P(p_aux);
-            auto s_aux = m_ptr_ring->next_S_in_P(m_intervals[1], m_ptr_triple_pattern->term_s.value);
+            auto s_aux = m_ptr_ring->next_S(m_intervals[0], m_ptr_triple_pattern->term_s.value);
             if (s_aux != m_ptr_triple_pattern->term_s.value) {
                 m_is_empty = true;
                 return;
             }
-            m_state[1] = cgd::rdf::s;
+            m_state[0] = cgd::rdf::s;
 
-            m_intervals[2] = m_ptr_ring->down_P_S(m_intervals[1], s_aux);
+            m_intervals[1] = m_ptr_ring->down_S(s_aux);
+            auto p_aux = m_ptr_ring->next_P_in_S(m_intervals[1], m_ptr_triple_pattern->term_p.value);
+            if (p_aux != m_ptr_triple_pattern->term_p.value) {
+                m_is_empty = true;
+                return;
+            }
+            m_state[1] = cgd::rdf::p;
+
+            m_intervals[2] = m_ptr_ring->down_S_P(m_intervals[1], p_aux);
             m_level = 2;
         } else if (!m_ptr_triple_pattern->p_is_variable() && !m_ptr_triple_pattern->o_is_variable()) {
             // O -> P avoids forward steps.
@@ -257,6 +260,73 @@ template <class ring_t, class var_t, class cons_t> class unidirectional_iterator
         down(var, c);
     }
 
+    const typename ring_type::bwt_type* target_bwt_for_down(var_type var) const
+        requires (supports_byte_wm_intersect) {
+        if (m_level != 1) return nullptr;
+        if (m_state[0] == cgd::rdf::s) {
+            return is_variable_predicate(var) ? &m_ptr_ring->o_ops() : &m_ptr_ring->p_spo();
+        }
+        if (m_state[0] == cgd::rdf::p) {
+            return is_variable_subject(var) ? &m_ptr_ring->o_spo() : &m_ptr_ring->s_ops();
+        }
+        return is_variable_subject(var) ? &m_ptr_ring->p_ops() : &m_ptr_ring->s_spo();
+    }
+
+    void down_with_ranks_and_offset(var_type var, size_type c, uint64_t r_l, uint64_t r_r, uint64_t off) {
+        if (m_level == 1) {
+            if (m_state[0] == cgd::rdf::s) {
+                m_state[1] = is_variable_predicate(var) ? cgd::rdf::p : cgd::rdf::o;
+            } else if (m_state[0] == cgd::rdf::p) {
+                m_state[1] = is_variable_subject(var) ? cgd::rdf::s : cgd::rdf::o;
+            } else {
+                m_state[1] = is_variable_subject(var) ? cgd::rdf::s : cgd::rdf::p;
+            }
+            m_intervals[2] = bwt_interval(r_l + off, r_r + off);
+            ++m_level;
+            return;
+        }
+        down(var, c);
+    }
+
+    void down_with_ranks(var_type var, size_type c, uint64_t r_l, uint64_t r_r) {
+        if (m_level == 1) {
+            uint64_t off = 0;
+            if (m_state[0] == cgd::rdf::s) {
+                if (is_variable_predicate(var)) {
+                    off = m_ptr_ring->o_ops().get_C(c);
+                    m_state[1] = cgd::rdf::p;
+                } else {
+                    off = m_ptr_ring->p_spo().get_C(c);
+                    m_state[1] = cgd::rdf::o;
+                }
+            } else if (m_state[0] == cgd::rdf::p) {
+                if (is_variable_subject(var)) {
+                    off = m_ptr_ring->o_spo().get_C(c);
+                    m_state[1] = cgd::rdf::s;
+                } else {
+                    off = m_ptr_ring->s_ops().get_C(c);
+                    m_state[1] = cgd::rdf::o;
+                }
+            } else {
+                if (is_variable_subject(var)) {
+                    off = m_ptr_ring->p_ops().get_C(c);
+                    m_state[1] = cgd::rdf::s;
+                } else {
+                    off = m_ptr_ring->s_spo().get_C(c);
+                    m_state[1] = cgd::rdf::p;
+                }
+            }
+            m_intervals[2] = bwt_interval(r_l + off, r_r + off);
+            ++m_level;
+            return;
+        }
+        down(var, c);
+    }
+
+    inline bool is_backward_compatible(var_type) const {
+        return true;
+    }
+
     void up(var_type) {
         if (m_level == 0)
             return;
@@ -355,6 +425,55 @@ template <class ring_t, class var_t, class cons_t> class unidirectional_iterator
         }
     }
 
+    bool supports(var_type var, size_type c) const {
+        if (m_is_empty || c == 0 || m_level > 2) {
+            return false;
+        }
+        if (m_level == 0) {
+            if (is_variable_subject(var)) {
+                return m_ptr_ring->has_S(c);
+            } else if (is_variable_predicate(var)) {
+                return m_ptr_ring->has_P(c);
+            } else {
+                return m_ptr_ring->has_O(c);
+            }
+        } else if (m_level == 1) {
+            if (m_state[0] == cgd::rdf::s) {
+                if (is_variable_predicate(var)) {
+                    return m_ptr_ring->has_P_in_S(m_intervals[1], c);
+                } else {
+                    return m_ptr_ring->has_O_in_S(m_intervals[1], c);
+                }
+            } else if (m_state[0] == cgd::rdf::p) {
+                if (is_variable_subject(var)) {
+                    return m_ptr_ring->has_S_in_P(m_intervals[1], c);
+                } else {
+                    return m_ptr_ring->has_O_in_P(m_intervals[1], c);
+                }
+            } else {
+                if (is_variable_subject(var)) {
+                    return m_ptr_ring->has_S_in_O(m_intervals[1], c);
+                } else {
+                    return m_ptr_ring->has_P_in_O(m_intervals[1], c);
+                }
+            }
+        } else {
+            if (m_state[0] == cgd::rdf::s && m_state[1] == cgd::rdf::p) {
+                return m_ptr_ring->has_O_in_SP(m_intervals[2], c);
+            } else if (m_state[0] == cgd::rdf::p && m_state[1] == cgd::rdf::s) {
+                return m_ptr_ring->has_O_in_PS(m_intervals[2], c);
+            } else if (m_state[0] == cgd::rdf::p && m_state[1] == cgd::rdf::o) {
+                return m_ptr_ring->has_S_in_PO(m_intervals[2], c);
+            } else if (m_state[0] == cgd::rdf::o && m_state[1] == cgd::rdf::p) {
+                return m_ptr_ring->has_S_in_OP(m_intervals[2], c);
+            } else if (m_state[0] == cgd::rdf::o && m_state[1] == cgd::rdf::s) {
+                return m_ptr_ring->has_P_in_OS(m_intervals[2], c);
+            } else {
+                return m_ptr_ring->has_P_in_SO(m_intervals[2], c);
+            }
+        }
+    }
+
     inline wm_data_type get_wm_data(var_type var) {
         sdsl::range_type range{m_intervals[m_level].left(), m_intervals[m_level].right()};
         if (m_level == 0) {
@@ -402,6 +521,24 @@ template <class ring_t, class var_t, class cons_t> class unidirectional_iterator
         }
     }
 
+    inline wm_data_type try_get_wm_data(var_type var) requires (supports_byte_wm_intersect) {
+        return get_wm_data(var);
+    }
+
+    template <class Callback>
+    static bool for_each_wm_intersect(const wm_type* const* wms, const uint64_t* L, const uint64_t* R,
+                                      size_t k, wm_intersect_workspace_type& ws, Callback&& cb)
+        requires (supports_byte_wm_intersect) {
+        return cgd::ring::for_each_wavelet_intersect(wms, L, R, k, ws, std::forward<Callback>(cb));
+    }
+
+    template <class Callback>
+    static bool for_each_wm_intersect_with_ranks(const wm_type* const* wms, const uint64_t* L, const uint64_t* R,
+                                                 size_t k, wm_intersect_workspace_type& ws, Callback&& cb)
+        requires (supports_byte_wm_intersect) {
+        return cgd::ring::for_each_wavelet_intersect_with_ranks(wms, L, R, k, ws, std::forward<Callback>(cb));
+    }
+
     inline bool in_last_level() const {
         return m_level == 2;
     }
@@ -436,6 +573,29 @@ template <class ring_t, class var_t, class cons_t> class unidirectional_iterator
                 return m_ptr_ring->all_P_OPS_in_range(m_intervals[2]);
             } else {
                 return m_ptr_ring->all_S_SPO_in_range(m_intervals[2]);
+            }
+        }
+    }
+
+    template <class Callback>
+    bool for_each_seek_all(var_type, Callback&& cb) {
+        if (m_state[0] == cgd::rdf::s) {
+            if (m_state[1] == cgd::rdf::p) {
+                return m_ptr_ring->for_each_O_OPS_in_range(m_intervals[2], std::forward<Callback>(cb));
+            } else {
+                return m_ptr_ring->for_each_P_SPO_in_range(m_intervals[2], std::forward<Callback>(cb));
+            }
+        } else if (m_state[0] == cgd::rdf::p) {
+            if (m_state[1] == cgd::rdf::s) {
+                return m_ptr_ring->for_each_O_SPO_in_range(m_intervals[2], std::forward<Callback>(cb));
+            } else {
+                return m_ptr_ring->for_each_S_OPS_in_range(m_intervals[2], std::forward<Callback>(cb));
+            }
+        } else {
+            if (m_state[1] == cgd::rdf::s) {
+                return m_ptr_ring->for_each_P_OPS_in_range(m_intervals[2], std::forward<Callback>(cb));
+            } else {
+                return m_ptr_ring->for_each_S_SPO_in_range(m_intervals[2], std::forward<Callback>(cb));
             }
         }
     }

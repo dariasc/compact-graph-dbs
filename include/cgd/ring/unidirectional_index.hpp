@@ -416,6 +416,30 @@ template <class bwt_t = bwt<>> class unidirectional_index {
         return m_bwt_o_ops.values_in_range(I.left(), I.right());
     }
 
+    template <class Callback>
+    bool for_each_O_SPO_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_o_spo.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_o_spo.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            for (const auto v : m_bwt_o_spo.values_in_range(I.left(), I.right())) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
+    }
+
+    template <class Callback>
+    bool for_each_O_OPS_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_o_ops.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_o_ops.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            for (const auto v : m_bwt_o_ops.values_in_range(I.left(), I.right())) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
+    }
+
     bwt_interval open_OPS() {
         return bwt_interval(1, m_n_triples);
     }
@@ -462,6 +486,30 @@ template <class bwt_t = bwt<>> class unidirectional_index {
         return m_bwt_s_ops.values_in_range(I.left(), I.right());
     }
 
+    template <class Callback>
+    bool for_each_S_SPO_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_s_spo.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_s_spo.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            for (const auto v : m_bwt_s_spo.values_in_range(I.left(), I.right())) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
+    }
+
+    template <class Callback>
+    bool for_each_S_OPS_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_s_ops.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_s_ops.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            for (const auto v : m_bwt_s_ops.values_in_range(I.left(), I.right())) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
+    }
+
     bwt_interval open_SOP() {
         return bwt_interval(1, m_n_triples);
     }
@@ -506,6 +554,30 @@ template <class bwt_t = bwt<>> class unidirectional_index {
 
     std::vector<uint64_t> all_P_OPS_in_range(bwt_interval& I) {
         return m_bwt_p_ops.values_in_range(I.left(), I.right());
+    }
+
+    template <class Callback>
+    bool for_each_P_SPO_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_p_spo.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_p_spo.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            for (const auto v : m_bwt_p_spo.values_in_range(I.left(), I.right())) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
+    }
+
+    template <class Callback>
+    bool for_each_P_OPS_in_range(bwt_interval& I, Callback&& cb) {
+        if constexpr (requires { m_bwt_p_ops.for_each_value_in_range(I.left(), I.right(), cb); }) {
+            return m_bwt_p_ops.for_each_value_in_range(I.left(), I.right(), std::forward<Callback>(cb));
+        } else {
+            for (const auto v : m_bwt_p_ops.values_in_range(I.left(), I.right())) {
+                if (!cb(v)) return false;
+            }
+            return true;
+        }
     }
 
     bwt_interval open_SPO() {
@@ -696,6 +768,66 @@ template <class bwt_t = bwt<>> class unidirectional_index {
         std::vector<size_type> res(1ULL << k);
         approx_intersect_bwd(k, I, m_bwt_o_ops, res);
         return res;
+    }
+
+    inline bool has_S(uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && m_bwt_o_spo.get_C(s_value + 1) > m_bwt_o_spo.get_C(s_value);
+    }
+
+    inline bool has_P(uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && m_bwt_s_spo.get_C(p_value + 1) > m_bwt_s_spo.get_C(p_value);
+    }
+
+    inline bool has_O(uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && m_bwt_p_spo.get_C(o_value + 1) > m_bwt_p_spo.get_C(o_value);
+    }
+
+    inline bool has_O_in_S(const bwt_interval& I, uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && I.contains(o_value, m_bwt_o_spo);
+    }
+
+    inline bool has_O_in_PS(const bwt_interval& I, uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && I.contains(o_value, m_bwt_o_spo);
+    }
+
+    inline bool has_S_in_P(const bwt_interval& I, uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && I.contains(s_value, m_bwt_s_spo);
+    }
+
+    inline bool has_S_in_OP(const bwt_interval& I, uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && I.contains(s_value, m_bwt_s_spo);
+    }
+
+    inline bool has_P_in_O(const bwt_interval& I, uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && I.contains(p_value, m_bwt_p_spo);
+    }
+
+    inline bool has_P_in_SO(const bwt_interval& I, uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && I.contains(p_value, m_bwt_p_spo);
+    }
+
+    inline bool has_P_in_S(const bwt_interval& I, uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && I.contains(p_value, m_bwt_p_ops);
+    }
+
+    inline bool has_O_in_SP(const bwt_interval& I, uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && I.contains(o_value, m_bwt_o_ops);
+    }
+
+    inline bool has_O_in_P(const bwt_interval& I, uint64_t o_value) const {
+        return o_value != 0 && o_value <= m_max_o && I.contains(o_value, m_bwt_o_ops);
+    }
+
+    inline bool has_S_in_PO(const bwt_interval& I, uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && I.contains(s_value, m_bwt_s_ops);
+    }
+
+    inline bool has_S_in_O(const bwt_interval& I, uint64_t s_value) const {
+        return s_value != 0 && s_value <= m_max_s && I.contains(s_value, m_bwt_s_ops);
+    }
+
+    inline bool has_P_in_OS(const bwt_interval& I, uint64_t p_value) const {
+        return p_value != 0 && p_value <= m_max_p && I.contains(p_value, m_bwt_p_ops);
     }
 };
 

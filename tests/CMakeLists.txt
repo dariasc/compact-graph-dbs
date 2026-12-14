@@ -37,6 +37,11 @@ target_link_libraries(compact-graph-dbs-index-tests PRIVATE
     compact_graph_dbs_cltj
     compact_graph_dbs_ring)
 
+add_compact_graph_dbs_test(compact-graph-dbs-wavelet-intersect-tests
+    ring/wavelet_intersect_tests.cpp)
+target_link_libraries(compact-graph-dbs-wavelet-intersect-tests PRIVATE
+    compact_graph_dbs_ring)
+
 add_compact_graph_dbs_test(compact-graph-dbs-ltj-tests
     ltj/join_tests.cpp)
 target_link_libraries(compact-graph-dbs-ltj-tests PRIVATE compact_graph_dbs_cltj)

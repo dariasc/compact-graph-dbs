@@ -196,6 +196,10 @@ class byte_bwt {
         return m_L.range_next_value(x, l, r, cache);
     }
 
+    inline bool range_contains(uint64_t x, uint64_t l, uint64_t r) const {
+        return m_L.range_count(l, r, x) > 0;
+    }
+
     template <class Callback>
     bool for_each_value_in_range(uint64_t pos_min, uint64_t pos_max, Callback&& cb) const {
         return m_L.for_each_value_in_range(pos_min, pos_max, std::forward<Callback>(cb));

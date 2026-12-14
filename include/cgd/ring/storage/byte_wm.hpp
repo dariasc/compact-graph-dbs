@@ -252,8 +252,20 @@ public:
 
     // Count occurrences of val in [left..right] without computing global bucket start
     inline size_type range_count(size_type left, size_type right, value_type val) const {
-        if (__builtin_expect(left > right || val > max_val, 0)) return 0;
+        if (__builtin_expect(left >= n || left > right || val > max_val, 0)) return 0;
         if (__builtin_expect(right >= n, 0)) right = n - 1;
+        if (left == right) {
+            size_type idx = left;
+            for (int l = 0; l < k_byte; ++l) {
+                const uint8_t target_b = (val >> ((k_byte - 1 - l) * 8)) & 0xFF;
+                const uint8_t b = byte_levels[l].index.access(idx);
+                if (b != target_b) return 0;
+                if (l + 1 < k_byte) {
+                    idx = byte_levels[l].C[b] + byte_levels[l].index.rank(b, idx);
+                }
+            }
+            return 1;
+        }
 
         size_type cur_l = left;
         size_type cur_r = right + 1;
@@ -480,75 +492,169 @@ private:
         }
     }
 
-    template <class Callback>
-    bool for_each_value_helper(int d, size_type l, size_type r, value_type prefix, Callback& cb) const {
-        if (l > r) return true;
-        if (d == static_cast<int>(total_levels)) {
-            return cb(prefix);
-        }
-        if (l == r) {
-            value_type val = prefix;
-            size_type idx = l;
-            for (int ld = d; ld < static_cast<int>(total_levels); ++ld) {
-                uint8_t b = byte_levels[ld].index.access(idx);
-                val = (val << 8) | b;
-                if (ld + 1 < static_cast<int>(total_levels)) {
-                    idx = byte_levels[ld].C[b] + byte_levels[ld].index.rank(b, idx);
-                }
+    struct WavefrontNode {
+        size_type l;
+        size_type r;
+        value_type prefix;
+    };
+
+    template <bool WithRanks, class Callback>
+    bool emit_singleton(int d, size_type idx, value_type prefix, Callback& cb) const {
+        value_type val = prefix;
+        const int L = static_cast<int>(total_levels);
+        for (int ld = d; ld < L; ++ld) {
+            const auto& lvl = byte_levels[ld];
+            const uint8_t b = lvl.index.access(idx);
+            val = (val << 8) | b;
+            if (ld + 1 < L) {
+                idx = lvl.C[b] + lvl.index.rank(b, idx);
+            } else if constexpr (WithRanks) {
+                const size_type st = start_pos(val);
+                const size_type cur_l = lvl.C[b] + lvl.index.rank(b, idx);
+                const size_type r_l = (cur_l >= st) ? (cur_l - st) : 0;
+                return cb(val, r_l, r_l);
             }
+        }
+        if constexpr (!WithRanks) {
             return cb(val);
         }
+        return true;
+    }
+
+    template <bool WithRanks, class Callback>
+    bool for_each_value_wavefront(int d, const WavefrontNode* nodes, size_t cnt, Callback& cb) const {
+        if (cnt == 0) return true;
+        if (cnt == 1 && nodes[0].l == nodes[0].r) {
+            return emit_singleton<WithRanks>(d, nodes[0].l, nodes[0].prefix, cb);
+        }
         const auto& lvl = byte_levels[d];
-        uint64_t present[4];
-        lvl.index.collect_present_bytes(l, r, present);
+
+        const size_t pf_meta_lead = std::min<size_t>(cnt, 8);
+        const size_t pf_pay_lead = std::min<size_t>(cnt, 4);
+        for (size_t i = 0; i < pf_meta_lead; ++i) lvl.index.prefetch_data_at(nodes[i].l);
+        for (size_t i = 0; i < pf_pay_lead; ++i) lvl.index.prefetch_payload_at(nodes[i].l, nodes[i].l != nodes[i].r);
 
         if (d + 1 == static_cast<int>(total_levels)) {
-            for (int word = 0; word < 4; ++word) {
-                uint64_t mask = present[word];
-                while (mask) {
-                    int bit = __builtin_ctzll(mask);
-                    uint8_t b = static_cast<uint8_t>(word * 64 + bit);
-                    mask &= mask - 1;
-                    if (!cb((prefix << 8) | b)) return false;
+            uint8_t syms[256];
+            uint32_t rl[256], rr[256];
+            for (size_t i = 0; i < cnt; ++i) {
+                if (i + 8 < cnt) lvl.index.prefetch_data_at(nodes[i + 8].l);
+                if (i + 4 < cnt) lvl.index.prefetch_payload_at(nodes[i + 4].l, nodes[i + 4].l != nodes[i + 4].r);
+                if constexpr (!WithRanks) {
+                    if (nodes[i].l == nodes[i].r) {
+                        if (!cb((nodes[i].prefix << 8) | lvl.index.access(nodes[i].l))) return false;
+                    } else {
+                        uint64_t present[4];
+                        lvl.index.collect_present_bytes(nodes[i].l, nodes[i].r, present);
+                        for (int word = 0; word < 4; ++word) {
+                            uint64_t mask = present[word];
+                            while (mask) {
+                                const uint8_t b = static_cast<uint8_t>(word * 64 + __builtin_ctzll(mask));
+                                mask &= mask - 1;
+                                if (!cb((nodes[i].prefix << 8) | b)) return false;
+                            }
+                        }
+                    }
+                } else {
+                    if (nodes[i].l == nodes[i].r) {
+                        const uint8_t b = lvl.index.access(nodes[i].l);
+                        const value_type val = (nodes[i].prefix << 8) | b;
+                        const size_type st = start_pos(val);
+                        const size_type cur_l = lvl.C[b] + lvl.index.rank(b, nodes[i].l);
+                        const size_type r_l = (cur_l >= st) ? (cur_l - st) : 0;
+                        if (!cb(val, r_l, r_l)) return false;
+                    } else {
+                        const int k = lvl.index.range_ranks(nodes[i].l, nodes[i].r, syms, rl, rr);
+                        for (int j = 0; j < k; ++j) {
+                            const uint8_t b = syms[j];
+                            const value_type val = (nodes[i].prefix << 8) | b;
+                            const size_type st = start_pos(val);
+                            const size_type cur_l = lvl.C[b] + rl[j];
+                            const size_type cur_r_incl = lvl.C[b] + rr[j] - 1;
+                            const size_type out_rl = (cur_l >= st) ? (cur_l - st) : 0;
+                            const size_type out_rr = (cur_r_incl >= st) ? (cur_r_incl - st) : 0;
+                            if (!cb(val, out_rl, out_rr)) return false;
+                        }
+                    }
                 }
             }
             return true;
         }
 
-        const int distinct_cnt = __builtin_popcountll(present[0]) + __builtin_popcountll(present[1]) +
-                                 __builtin_popcountll(present[2]) + __builtin_popcountll(present[3]);
-        if (distinct_cnt >= 8) {
-            alignas(32) uint32_t ranks_l[256], ranks_r[256];
-            lvl.index.rank_all_at(l, ranks_l);
-            lvl.index.rank_all_at(r + 1, ranks_r);
-            for (int word = 0; word < 4; ++word) {
-                uint64_t mask = present[word];
-                while (mask) {
-                    int bit = __builtin_ctzll(mask);
-                    uint8_t b = static_cast<uint8_t>(word * 64 + bit);
-                    if (!for_each_value_helper(d + 1, lvl.C[b] + ranks_l[b],
-                                               lvl.C[b] + ranks_r[b] - 1, (prefix << 8) | b, cb)) {
-                        return false;
-                    }
-                    mask &= mask - 1;
-                }
+        static constexpr size_t CHUNK = 32;
+        WavefrontNode next_buf[CHUNK];
+        size_t next_cnt = 0;
+        auto flush = [&]() -> bool {
+            if (next_cnt == 0) return true;
+            const bool ok = for_each_value_wavefront<WithRanks>(d + 1, next_buf, next_cnt, cb);
+            next_cnt = 0;
+            return ok;
+        };
+
+        uint8_t syms[256];
+        uint32_t rl[256], rr[256];
+        for (size_t i = 0; i < cnt; ++i) {
+            if (i + 8 < cnt) lvl.index.prefetch_data_at(nodes[i + 8].l);
+            if (i + 4 < cnt) lvl.index.prefetch_payload_at(nodes[i + 4].l, nodes[i + 4].l != nodes[i + 4].r);
+
+            const size_type l = nodes[i].l;
+            const size_type r = nodes[i].r;
+            const value_type pref = nodes[i].prefix;
+            if (l == r) {
+                const uint8_t b = lvl.index.access(l);
+                const size_type nl = lvl.C[b] + lvl.index.rank(b, l);
+                next_buf[next_cnt++] = {nl, nl, (pref << 8) | b};
+                if (next_cnt == CHUNK && !flush()) return false;
+                continue;
             }
-            return true;
-        }
-        for (int word = 0; word < 4; ++word) {
-            uint64_t mask = present[word];
-            while (mask) {
-                int bit = __builtin_ctzll(mask);
-                uint8_t b = static_cast<uint8_t>(word * 64 + bit);
-                auto [rl, rr] = lvl.index.rank_pair(b, l, r + 1);
-                if (!for_each_value_helper(d + 1, lvl.C[b] + rl,
-                                           lvl.C[b] + rr - 1, (prefix << 8) | b, cb)) {
-                    return false;
-                }
-                mask &= mask - 1;
+            const int k = lvl.index.range_ranks(l, r, syms, rl, rr);
+            for (int j = 0; j < k; ++j) {
+                const uint8_t b = syms[j];
+                next_buf[next_cnt++] = {lvl.C[b] + rl[j], lvl.C[b] + rr[j] - 1, (pref << 8) | b};
+                if (next_cnt == CHUNK && !flush()) return false;
             }
         }
-        return true;
+        return flush();
+    }
+
+    static inline uint32_t next_bit_ge(const uint64_t present[4], uint32_t min_target) {
+        if (min_target >= 256) return 256;
+        int word = static_cast<int>(min_target >> 6);
+        uint64_t mask = present[word] & (~0ULL << (min_target & 63U));
+        if (mask) return static_cast<uint32_t>(word * 64 + __builtin_ctzll(mask));
+        for (int w = word + 1; w < 4; ++w) {
+            if (present[w]) return static_cast<uint32_t>(w * 64 + __builtin_ctzll(present[w]));
+        }
+        return 256;
+    }
+
+    template <class Cache>
+    inline uint32_t find_symbol_ge_cached(int d, size_type l, size_type r, uint32_t min_target, Cache& cache) const {
+        if (min_target >= 256 || l > r) return 256;
+        if ((cache.present_valid >> d) & 1U) {
+            return next_bit_ge(cache.present_stack[d], min_target);
+        }
+        if ((cache.seen_mask >> d) & 1U) {
+            byte_levels[d].index.collect_present_bytes(l, r, cache.present_stack[d]);
+            cache.present_valid |= static_cast<uint8_t>(1U << d);
+            return next_bit_ge(cache.present_stack[d], min_target);
+        }
+        cache.seen_mask |= static_cast<uint8_t>(1U << d);
+        return find_symbol_ge_no_rank(d, l, r, min_target);
+    }
+
+    template <class Cache>
+    inline std::pair<uint8_t, std::pair<size_type, size_type>> find_first_symbol_ge_cached(
+        int d, size_type l, size_type r, uint32_t min_target, Cache& cache) const {
+        uint32_t best_b = find_symbol_ge_cached(d, l, r, min_target, cache);
+        if (best_b < 256) {
+            uint8_t b = static_cast<uint8_t>(best_b);
+            const auto* next_idx = (d + 1 < k_byte) ? &byte_levels[d + 1].index : nullptr;
+            auto [rl, rr] = byte_levels[d].index.rank_pair_prefetch_data(
+                b, l, r + 1, next_idx, byte_levels[d].C[b]);
+            return {b, {rl, rr}};
+        }
+        return {255, {0, 0}};
     }
 
     template <class Cache>
@@ -556,6 +662,9 @@ private:
         if (l > r) return 0;
         value_type res = prefix;
         for (int l_byte = d; l_byte < k_byte; ++l_byte) {
+            uint8_t keep = static_cast<uint8_t>((1U << l_byte) - 1U);
+            cache.seen_mask &= keep;
+            cache.present_valid &= keep;
             cache.l_stack[l_byte] = l;
             cache.r_stack[l_byte] = r;
             if (l == r) {
@@ -572,10 +681,10 @@ private:
                 return res;
             }
             if (l_byte + 1 == k_byte) {
-                uint32_t min_b = find_symbol_ge_no_rank(l_byte, l, r, 0);
+                uint32_t min_b = find_symbol_ge_cached(l_byte, l, r, 0, cache);
                 return (min_b < 256) ? ((res << 8) | min_b) : 0;
             }
-            auto [min_b, ranks] = find_first_symbol_ge(l_byte, l, r, 0);
+            auto [min_b, ranks] = find_first_symbol_ge_cached(l_byte, l, r, 0, cache);
             if (ranks.second <= ranks.first) return 0;
             res = (res << 8) | min_b;
             l = byte_levels[l_byte].C[min_b] + ranks.first;
@@ -615,21 +724,26 @@ private:
         int l_byte = d;
         uint8_t target_b = (x >> ((k_byte - 1 - l_byte) * 8)) & 0xFF;
         if (l_byte + 1 == k_byte) {
-            uint32_t sym = find_symbol_ge_no_rank(l_byte, l, r, target_b);
+            uint32_t sym = find_symbol_ge_cached(l_byte, l, r, target_b, cache);
             return (sym < 256) ? ((prefix << 8) | sym) : 0;
         }
 
-        auto [sym, ranks] = find_first_symbol_ge(l_byte, l, r, target_b);
+        auto [sym, ranks] = find_first_symbol_ge_cached(l_byte, l, r, target_b, cache);
         if (ranks.second <= ranks.first) return 0;
 
         if (sym == target_b) {
             size_type next_l = byte_levels[l_byte].C[target_b] + ranks.first;
             size_type next_r = byte_levels[l_byte].C[target_b] + ranks.second - 1;
+            if (!((cache.seen_mask >> (d + 1)) & 1U) || cache.l_stack[d + 1] != next_l || cache.r_stack[d + 1] != next_r) {
+                uint8_t keep = static_cast<uint8_t>((1U << (d + 1)) - 1U);
+                cache.seen_mask &= keep;
+                cache.present_valid &= keep;
+            }
             value_type ans = range_next_value_helper_cached(d + 1, x, next_l, next_r, (prefix << 8) | target_b, cache);
             if (ans != 0) return ans;
 
             if (target_b < 255) {
-                auto [next_b, next_ranks] = find_first_symbol_ge(l_byte, l, r, static_cast<uint32_t>(target_b) + 1);
+                auto [next_b, next_ranks] = find_first_symbol_ge_cached(l_byte, l, r, static_cast<uint32_t>(target_b) + 1, cache);
                 if (next_ranks.second > next_ranks.first) {
                     size_type n_l = byte_levels[l_byte].C[next_b] + next_ranks.first;
                     size_type n_r = byte_levels[l_byte].C[next_b] + next_ranks.second - 1;
@@ -647,6 +761,8 @@ private:
 public:
     template <class Cache>
     value_type range_minimum_query(size_type l, size_type r, Cache& cache) const {
+        cache.seen_mask = 0;
+        cache.present_valid = 0;
         if (l > r || l >= n) {
             cache.cached_ans = 0;
             return 0;
@@ -669,6 +785,8 @@ public:
     value_type range_next_value(value_type x, size_type l, size_type r, Cache& cache) const {
         if (l > r || l >= n || x > max_val) {
             cache.cached_ans = 0;
+            cache.seen_mask = 0;
+            cache.present_valid = 0;
             return 0;
         }
         if (r >= n) r = n - 1;
@@ -686,19 +804,26 @@ public:
                 ++start_d;
             }
         } else {
+            cache.seen_mask = 0;
+            cache.present_valid = 0;
             cache.l_stack[0] = l;
             cache.r_stack[0] = r;
         }
 
-        value_type ans = range_next_value_helper_cached(
-            start_d, x, cache.l_stack[start_d], cache.r_stack[start_d], prefix, cache);
+        value_type ans = 0;
+        if (cache.cached_ans != 0 && cache.l_stack[start_d] == cache.r_stack[start_d]) {
+            ans = (x <= cache.cached_ans) ? cache.cached_ans : 0;
+        } else {
+            ans = range_next_value_helper_cached(
+                start_d, x, cache.l_stack[start_d], cache.r_stack[start_d], prefix, cache);
+        }
         if (ans == 0 && start_d > 0) {
             for (int d = start_d - 1; d >= 0; --d) {
                 int shift = (k_byte - 1 - d) * 8;
                 uint8_t target_b = (x >> shift) & 0xFF;
                 if (target_b < 255) {
-                    auto [next_b, next_ranks] = find_first_symbol_ge(
-                        d, cache.l_stack[d], cache.r_stack[d], static_cast<uint32_t>(target_b) + 1);
+                    auto [next_b, next_ranks] = find_first_symbol_ge_cached(
+                        d, cache.l_stack[d], cache.r_stack[d], static_cast<uint32_t>(target_b) + 1, cache);
                     if (next_ranks.second > next_ranks.first) {
                         size_type n_l = byte_levels[d].C[next_b] + next_ranks.first;
                         size_type n_r = byte_levels[d].C[next_b] + next_ranks.second - 1;
@@ -719,7 +844,20 @@ public:
     bool for_each_value_in_range(size_type l, size_type r, Callback&& cb) const {
         if (l > r || l >= n) return true;
         if (r >= n) r = n - 1;
-        return for_each_value_helper(0, l, r, 0, cb);
+        if (l == r) return emit_singleton<false>(0, l, 0, cb);
+        const WavefrontNode root{l, r, 0};
+        return for_each_value_wavefront<false>(0, &root, 1, cb);
+    }
+
+    // Stream all distinct values in [l..r] in ascending order along with each value's
+    // exact backward_step rank pair [r_l, r_r] (inclusive)
+    template <class Callback>
+    bool for_each_value_in_range_with_ranks(size_type l, size_type r, Callback&& cb) const {
+        if (l > r || l >= n) return true;
+        if (r >= n) r = n - 1;
+        if (l == r) return emit_singleton<true>(0, l, 0, cb);
+        const WavefrontNode root{l, r, 0};
+        return for_each_value_wavefront<true>(0, &root, 1, cb);
     }
 
     // All distinct values in [l..r] in ascending order

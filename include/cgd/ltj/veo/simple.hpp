@@ -44,14 +44,16 @@ class simple {
     typedef struct {
         var_type name;
         size_type weight;
+        size_type fwd_steps;
         size_type n_triples;
         std::unordered_set<var_type> related;
     } info_var_type;
 
-    typedef std::pair<size_type, var_type> pair_type;
+    typedef std::tuple<size_type, size_type, var_type> heap_entry_type;
     typedef veo_trait_t veo_trait_type;
     using predictor_type = detail::resolve_predictor_t<veo_trait_t, var_type, ltj_iter_type, index_scheme_type>;
-    typedef std::priority_queue<pair_type, std::vector<pair_type>, std::greater<pair_type>> min_heap_type;
+    typedef std::priority_queue<heap_entry_type, std::vector<heap_entry_type>, std::greater<heap_entry_type>>
+        min_heap_type;
     typedef std::unordered_map<var_type, std::vector<ltj_iter_type*>> var_to_iterators_type;
 
   private:
@@ -69,6 +71,12 @@ class simple {
             info_var_type info;
             info.name = var;
             info.weight = predictor_type::estimate(var, var_iterators->at(var), m_ptr_ring);
+            info.fwd_steps = 0;
+            if constexpr (requires(const ltj_iter_type& it_ref, var_type v) { it_ref.is_backward_compatible(v); }) {
+                for (const auto* it_ptr : var_iterators->at(var)) {
+                    if (!it_ptr->is_backward_compatible(var)) ++info.fwd_steps;
+                }
+            }
             info.n_triples = 1;
             vec.emplace_back(info);
             hash_table.insert({var, vec.size() - 1});
@@ -91,7 +99,7 @@ class simple {
         for (const auto& e : vec[pos_var].related) {
             auto pos_rel = hash_table[e];
             if (!checked[pos_rel] && vec[pos_rel].n_triples > 1) {
-                heap.push({vec[pos_rel].weight, e});
+                heap.push({vec[pos_rel].weight, vec[pos_rel].fwd_steps, e});
                 checked[pos_rel] = true;
             }
         }
@@ -105,7 +113,10 @@ class simple {
             if (linfo.n_triples == 1 && rinfo.n_triples > 1) {
                 return false;
             }
-            return linfo.weight < rinfo.weight;
+            if (linfo.weight != rinfo.weight) {
+                return linfo.weight < rinfo.weight;
+            }
+            return linfo.fwd_steps < rinfo.fwd_steps;
         }
     };
 
@@ -175,7 +186,7 @@ class simple {
                 auto var_name = var_info[i].name;
                 fill_heap(var_name, hash_table_position, var_info, checked, heap);
                 while (!heap.empty()) {
-                    var_name = heap.top().second;
+                    var_name = std::get<2>(heap.top());
                     heap.pop();
                     m_order.push_back(var_name);
                     fill_heap(var_name, hash_table_position, var_info, checked, heap);

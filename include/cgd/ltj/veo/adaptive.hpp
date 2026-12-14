@@ -143,6 +143,29 @@ class adaptive {
             if (p && o) {
                 var_to_related(var_p, var_o);
             }
+            if constexpr (!requires(const ltj_iter_type& it, var_type v) { it.is_backward_compatible(v); }) {
+                // Lonely variables are bound last, in the order they were found. In a pattern (?s, p, ?o) where
+                // both ?s and ?o are lonely and p is not, bind ?o before ?s: this follows the cycle s->p->o->s of
+                // the full tries (pos), so that no trie switch is needed.
+                if (triple_pattern.s_is_variable() && !s && triple_pattern.o_is_variable() && !o &&
+                    !(triple_pattern.p_is_variable() && !p) && var_s != var_o && m_lonely.size() >= 2) {
+                    std::swap(m_lonely[m_lonely.size() - 2], m_lonely[m_lonely.size() - 1]);
+                }
+            }
+        }
+        // For lonely pairs sharing a single 2-variable triple (e.g., (C, ?p, ?o) or (?s, ?p, C)),
+        // order the backward-compatible variable first so Ring avoids a slow forward-step enumeration.
+        if constexpr (requires(const ltj_iter_type& it, var_type v) { it.is_backward_compatible(v); }) {
+            for (size_t i = 0; i + 1 < m_lonely.size(); ++i) {
+                const auto& iters_a = m_ptr_var_iterators->at(m_lonely[i]);
+                const auto& iters_b = m_ptr_var_iterators->at(m_lonely[i + 1]);
+                if (iters_a.size() == 1 && iters_b.size() == 1 && iters_a[0] == iters_b[0]) {
+                    if (!iters_a[0]->is_backward_compatible(m_lonely[i]) &&
+                        iters_b[0]->is_backward_compatible(m_lonely[i + 1])) {
+                        std::swap(m_lonely[i], m_lonely[i + 1]);
+                    }
+                }
+            }
         }
         m_index = 0;
     }
@@ -164,14 +187,35 @@ class adaptive {
     inline var_type next() {
         if (m_index < m_var_info.size()) { // No lonely
             size_type min = -1ULL;
+            size_type min_fwd = -1ULL;
             list_iterator_type min_iter;
             // Lineal search on variables that are not is_bound
             for (auto iter = m_not_bound.begin(); iter != m_not_bound.end(); ++iter) {
-                // Take the one with the smallest weight
+                // Take the one with the smallest weight; on ties prefer fewer forward-step cursors
                 const auto& v = m_var_info[*iter];
-                if (min > v.weight) {
+                if (v.weight < min) {
                     min = v.weight;
                     min_iter = iter;
+                    if constexpr (requires(const ltj_iter_type& it, var_type var) { it.is_backward_compatible(var); }) {
+                        size_type fwd = 0;
+                        for (const auto* it_ptr : m_ptr_var_iterators->at(v.name)) {
+                            if (!it_ptr->is_backward_compatible(v.name)) ++fwd;
+                        }
+                        min_fwd = fwd;
+                    }
+                } else if (v.weight == min) {
+                    if constexpr (requires(const ltj_iter_type& it, var_type var) { it.is_backward_compatible(var); }) {
+                        size_type fwd = 0;
+                        for (const auto* it_ptr : m_ptr_var_iterators->at(v.name)) {
+                            if (!it_ptr->is_backward_compatible(v.name)) ++fwd;
+                        }
+                        if (fwd < min_fwd || (fwd == min_fwd && *iter < *min_iter)) {
+                            min_fwd = fwd;
+                            min_iter = iter;
+                        }
+                    } else if (*iter < *min_iter) {
+                        min_iter = iter;
+                    }
                 }
             }
             // Remove from list

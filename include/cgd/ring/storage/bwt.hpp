@@ -221,6 +221,33 @@ class bwt {
         return m_L.range_next_value(x, l, r);
     }
 
+    inline bool range_contains(uint64_t x, uint64_t l, uint64_t r) const {
+        if (l > r || l >= m_L.size()) {
+            return false;
+        }
+        if (r >= m_L.size()) {
+            r = m_L.size() - 1;
+        }
+        if (m_L.max_level < 64 && x >= (1ULL << m_L.max_level)) {
+            return false;
+        }
+        auto v = m_L.root();
+        sdsl::range_type rng{l, r};
+        for (uint32_t level = 0; level < m_L.max_level; ++level) {
+            const uint64_t bit = (x >> (m_L.max_level - 1 - level)) & 1ULL;
+            auto c_r = m_L.expand(v, rng);
+            rng = bit ? std::get<1>(c_r) : std::get<0>(c_r);
+            if (sdsl::empty(rng)) {
+                return false;
+            }
+            if (level + 1 < m_L.max_level) {
+                auto c_v = m_L.expand(v);
+                v = bit ? std::get<1>(c_v) : std::get<0>(c_v);
+            }
+        }
+        return true;
+    }
+
     template <class Callback>
     bool for_each_value_in_range(uint64_t pos_min, uint64_t pos_max, Callback&& cb) const {
         if (pos_min > pos_max || pos_min >= m_L.size()) {

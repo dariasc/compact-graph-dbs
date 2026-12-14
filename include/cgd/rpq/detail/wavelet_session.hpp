@@ -140,6 +140,18 @@ template <class Index, class Frontier> class wavelet_session {
         return m_results.has_any(context, [this](auto& current_context) { return expand(current_context); });
     }
 
+    bool probe_step(cgd::query::execution_context& context) {
+        return expand(context);
+    }
+
+    bool peek_accepted(value_type value) const {
+        return accepted(value);
+    }
+
+    std::size_t frontier_size() const {
+        return m_frontier.size();
+    }
+
     bool complete() const {
         return m_results.complete();
     }

@@ -240,7 +240,7 @@ template <class Trie> std::vector<uint64_t> children_values(const Trie& trie, ui
     const auto first = trie.first_child(node);
     std::vector<uint64_t> values;
     for (uint64_t i = first; i < first + count; ++i) {
-        values.push_back(trie.seq[i]);
+        values.push_back(trie.access(i));
     }
     return values;
 }

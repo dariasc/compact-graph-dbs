@@ -25,6 +25,10 @@ class uncompact_trie {
   public:
     const sdsl::int_vector<>& seq = m_seq;
 
+    inline value_type access(size_type i) const {
+        return static_cast<value_type>(m_seq[i]);
+    }
+
     uncompact_trie() = default;
 
     uncompact_trie(const std::vector<uint32_t>& syms, const std::vector<size_type>& lengths) {

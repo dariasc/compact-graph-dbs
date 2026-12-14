@@ -11,13 +11,27 @@
 
 namespace cgd::crpq::detail {
 
-template <class Iterator> class triple_cursor {
+template <class It, bool Enabled> struct wm_types_base {};
+template <class It> struct wm_types_base<It, true> {
+    using wm_type = typename It::wm_type;
+    using wm_data_type = typename It::wm_data_type;
+    using wm_intersect_workspace_type = typename It::wm_intersect_workspace_type;
+};
+
+template <class Iterator>
+class triple_cursor : public wm_types_base<Iterator, requires(Iterator& it, typename Iterator::var_type v) {
+                          it.try_get_wm_data(v);
+                      }> {
   public:
     using iterator_type = Iterator;
     using var_type = typename iterator_type::var_type;
     using value_type = typename iterator_type::value_type;
     using size_type = typename iterator_type::size_type;
     using index_type = typename iterator_type::index_scheme_type;
+
+    static constexpr bool has_wm_intersect = requires(iterator_type& it, var_type v) {
+        it.try_get_wm_data(v);
+    };
 
   private:
     std::shared_ptr<const cgd::ltj::triple_pattern> m_pattern;
@@ -87,14 +101,28 @@ template <class Iterator> class triple_cursor {
 
     value_type leap(var_type variable) {
         if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
-            return leap_repeated(0, false);
+            return leap_repeated(0, false, nullptr);
         }
         return m_iterator.leap(variable);
     }
 
     value_type leap(var_type variable, value_type lower_bound) {
         if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
-            return leap_repeated(lower_bound, true);
+            return leap_repeated(lower_bound, true, nullptr);
+        }
+        return m_iterator.leap(variable, lower_bound);
+    }
+
+    value_type leap(var_type variable, cgd::query::execution_context& context) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            return leap_repeated(0, false, &context);
+        }
+        return m_iterator.leap(variable);
+    }
+
+    value_type leap(var_type variable, value_type lower_bound, cgd::query::execution_context& context) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            return leap_repeated(lower_bound, true, &context);
         }
         return m_iterator.leap(variable, lower_bound);
     }
@@ -112,6 +140,60 @@ template <class Iterator> class triple_cursor {
             return;
         }
         m_iterator.down(variable, value);
+    }
+
+    auto target_bwt_for_down(var_type variable) const requires (has_wm_intersect) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            return static_cast<decltype(m_iterator.target_bwt_for_down(variable))>(nullptr);
+        }
+        return m_iterator.target_bwt_for_down(variable);
+    }
+
+    void down_with_ranks_and_offset(var_type variable, value_type value, uint64_t r_l, uint64_t r_r, uint64_t off)
+        requires (has_wm_intersect) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            down(variable, value);
+            return;
+        }
+        m_iterator.down_with_ranks_and_offset(variable, value, r_l, r_r, off);
+    }
+
+    void down_with_ranks(var_type variable, value_type value, uint64_t r_l, uint64_t r_r)
+        requires (has_wm_intersect) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            down(variable, value);
+            return;
+        }
+        m_iterator.down_with_ranks(variable, value, r_l, r_r);
+    }
+
+    auto try_get_wm_data(var_type variable) const requires (has_wm_intersect) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            return typename iterator_type::wm_data_type{nullptr, {1, 0}};
+        }
+        return m_iterator.try_get_wm_data(variable);
+    }
+
+    bool is_backward_compatible(var_type variable) const
+        requires (requires(const iterator_type& it, var_type v) { it.is_backward_compatible(v); }) {
+        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+            return false;
+        }
+        return m_iterator.is_backward_compatible(variable);
+    }
+
+    template <class WM, class WS, class Callback>
+    static bool for_each_wm_intersect(const WM* const* wms, const uint64_t* L, const uint64_t* R,
+                                      size_t k, WS& ws, Callback&& cb)
+        requires (has_wm_intersect) {
+        return iterator_type::for_each_wm_intersect(wms, L, R, k, ws, std::forward<Callback>(cb));
+    }
+
+    template <class WM, class WS, class Callback>
+    static bool for_each_wm_intersect_with_ranks(const WM* const* wms, const uint64_t* L, const uint64_t* R,
+                                                 size_t k, WS& ws, Callback&& cb)
+        requires (has_wm_intersect) {
+        return iterator_type::for_each_wm_intersect_with_ranks(wms, L, R, k, ws, std::forward<Callback>(cb));
     }
 
     void up(var_type variable) {
@@ -163,14 +245,29 @@ template <class Iterator> class triple_cursor {
     }
 
     bool supports(var_type variable, value_type candidate, cgd::query::execution_context&) {
-        if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
-            const bool supported = leap(variable, candidate) == candidate;
+        if constexpr (requires(const iterator_type& it, var_type v, value_type c) {
+                          { it.supports(v, c) } -> std::convertible_to<bool>;
+                      }) {
+            if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+                if (!m_iterator.supports(variable, candidate)) {
+                    return false;
+                }
+                m_iterator.down(m_so_var, candidate);
+                const bool supported = m_iterator.supports(m_dummy_o, candidate);
+                m_iterator.up(m_so_var);
+                return supported;
+            }
+            return m_iterator.supports(variable, candidate);
+        } else {
+            if (__builtin_expect(m_repeated_so && variable == m_so_var, 0)) {
+                const bool supported = leap(variable, candidate) == candidate;
+                m_iterator.leap_done();
+                return supported;
+            }
+            const bool supported = m_iterator.leap(variable, candidate) == candidate;
             m_iterator.leap_done();
             return supported;
         }
-        const bool supported = m_iterator.leap(variable, candidate) == candidate;
-        m_iterator.leap_done();
-        return supported;
     }
 
     void candidate_done(var_type) {
@@ -198,9 +295,12 @@ template <class Iterator> class triple_cursor {
     }
 
   private:
-    value_type leap_repeated(value_type lower_bound, bool has_lower_bound) {
+    value_type leap_repeated(value_type lower_bound, bool has_lower_bound, cgd::query::execution_context* context) {
         value_type v = has_lower_bound ? m_iterator.leap(m_so_var, lower_bound) : m_iterator.leap(m_so_var);
         while (v != 0) {
+            if (context != nullptr && context->expired()) {
+                return 0;
+            }
             m_iterator.down(m_so_var, v);
             const value_type match = m_iterator.leap(m_dummy_o, v);
             m_iterator.leap_done();

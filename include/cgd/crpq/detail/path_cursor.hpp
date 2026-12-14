@@ -71,6 +71,7 @@ class path_cursor {
 
     struct saved_state {
         std::optional<session_type> session;
+        bool session_probed = false;
     };
 
     cgd::ltj::term_pattern m_subject;
@@ -83,6 +84,7 @@ class path_cursor {
     std::array<value_type, 2> m_bound_values{0, 0};
     std::array<bool, 2> m_is_bound{false, false};
     std::optional<session_type> m_session;
+    bool m_session_probed = false;
     std::vector<saved_state> m_stack;
 
     // Predicate guards
@@ -170,14 +172,11 @@ class path_cursor {
         const auto& mach = m_algorithm.machine();
         const bool accepts_empty = mach.accepts_forward(mach.initial_states());
         m_accepts_empty = accepts_empty;
-        if (m_subject.is_variable) {
-            m_fwd_preds = cgd::rpq::detail::get_boundary_predicates(
-                mach, cgd::rpq::detail::traversal_direction::forward);
-        }
-        if (m_object.is_variable) {
-            m_bwd_preds = cgd::rpq::detail::get_boundary_predicates(
-                mach, cgd::rpq::detail::traversal_direction::backward);
-        }
+        // Compute boundary predicates unconditionally; needed for both guards and filtered degree estimates.
+        m_fwd_preds = cgd::rpq::detail::get_boundary_predicates(
+            mach, cgd::rpq::detail::traversal_direction::forward);
+        m_bwd_preds = cgd::rpq::detail::get_boundary_predicates(
+            mach, cgd::rpq::detail::traversal_direction::backward);
         if (accepts_empty || !enable_guards) {
             return;
         }
@@ -185,7 +184,7 @@ class path_cursor {
         // Initialize start guards (outgoing from initial states)
         if (m_subject.is_variable) {
             const auto& fwd_preds = m_fwd_preds;
-            if (!fwd_preds.empty() && fwd_preds.size() <= 6) {
+            if (!fwd_preds.empty()) {
                 const auto s_var = static_cast<var_type>(m_subject.value);
                 const auto dummy_var = static_cast<var_type>(s_var == 254 ? 253 : 254);
                 m_start_guards.reserve(fwd_preds.size());
@@ -219,7 +218,7 @@ class path_cursor {
         // Initialize end guards (incoming to final states)
         if (m_object.is_variable) {
             const auto& bwd_preds = m_bwd_preds;
-            if (!bwd_preds.empty() && bwd_preds.size() <= 6) {
+            if (!bwd_preds.empty()) {
                 const auto o_var = static_cast<var_type>(m_object.value);
                 const auto dummy_var = static_cast<var_type>(o_var == 254 ? 253 : 254);
                 m_end_guards.reserve(bwd_preds.size());
@@ -390,8 +389,10 @@ class path_cursor {
         if (!single_var_rpq) {
             saved_state state;
             state.session = std::move(m_session);
+            state.session_probed = m_session_probed;
             m_stack.push_back(std::move(state));
             m_session.reset();
+            m_session_probed = false;
         }
 
         const int slot = var_slot(variable);
@@ -418,6 +419,7 @@ class path_cursor {
             auto state = std::move(m_stack.back());
             m_stack.pop_back();
             m_session = std::move(state.session);
+            m_session_probed = state.session_probed;
         }
     }
 
@@ -469,6 +471,9 @@ class path_cursor {
         return res;
     }
 
+    // Uniform per-anchor BFS probe budget for bound RPQ endpoints.
+    static constexpr size_type kProbeBudget = 1024;
+
     size_type weight(var_type variable) {
         if (is_bound(m_subject) && is_bound(m_object)) {
             return 1;
@@ -480,22 +485,70 @@ class path_cursor {
             }
             const auto& other_term = (slot == 0 ? m_object : m_subject);
             const auto anchor = bound_value(other_term);
-            size_type est = 0;
-            if (m_subject.is_variable && m_object.is_variable) {
-                const auto& preds = (slot == 1 ? m_fwd_preds : m_bwd_preds);
-                if (!preds.empty()) {
-                    est = filtered_anchor_degree(slot, anchor, preds);
+            size_type observed = 0;
+
+            if (m_reachability == cgd::rpq::reachability_mode::bidirectional) {
+                if (!m_bidi_session) {
+                    m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
+                        m_algorithm.index(), m_algorithm.machine(), m_strategy);
+                }
+                if (!m_session_probed) {
+                    cgd::query::execution_context probe_ctx;
+                    if (slot == 1) {
+                        m_bidi_session->probe_forward(anchor, kProbeBudget, kProbeBudget, probe_ctx);
+                    } else {
+                        m_bidi_session->probe_backward(anchor, kProbeBudget, kProbeBudget, probe_ctx);
+                    }
+                    m_session_probed = true;
+                }
+                const bool anchor_ready = (slot == 1) ? (m_bidi_session->source() == anchor)
+                                                      : (m_bidi_session->target() == anchor);
+                if (anchor_ready) {
+                    const bool is_complete =
+                        (slot == 1) ? m_bidi_session->forward_complete() : m_bidi_session->backward_complete();
+                    if (is_complete) {
+                        return static_cast<size_type>(
+                            slot == 1 ? m_bidi_session->forward_accepted() : m_bidi_session->backward_accepted());
+                    }
+                    observed = static_cast<size_type>(
+                        (slot == 1 ? m_bidi_session->forward_accepted() + m_bidi_session->forward_frontier_size()
+                                   : m_bidi_session->backward_accepted() + m_bidi_session->backward_frontier_size()));
+                }
+            } else {
+                // Bounded by both accepted count and expansion steps (one complete product-state per step).
+                if (auto* session = bound_session()) {
+                    if (!m_session_probed && !session->complete() && session->size() < kProbeBudget) {
+                        cgd::query::execution_context probe_ctx;
+                        size_type steps = 0;
+                        while (!session->complete() && session->size() < kProbeBudget && steps < kProbeBudget) {
+                            if (!session->probe_step(probe_ctx)) {
+                                break;
+                            }
+                            ++steps;
+                        }
+                        m_session_probed = true;
+                    }
+                    if (session->complete()) {
+                        return static_cast<size_type>(session->size());
+                    }
+                }
+                if (m_session.has_value()) {
+                    observed = static_cast<size_type>(m_session->size() + m_session->frontier_size());
                 }
             }
-            if (est == 0 && !(m_subject.is_variable && m_object.is_variable && !(slot == 1 ? m_fwd_preds : m_bwd_preds).empty())) {
+
+            // Forward from a bound subject uses First(R); backward from a bound object uses Last(R).
+            const auto& preds = (slot == 1 ? m_fwd_preds : m_bwd_preds);
+            size_type est = 0;
+            if (!preds.empty()) {
+                est = filtered_anchor_degree(slot, anchor, preds);
+            } else {
                 est = (slot == 1)
                     ? cgd::rpq::detail::outgoing_degree(m_algorithm.index(), anchor)
                     : cgd::rpq::detail::incoming_degree(m_algorithm.index(), anchor);
             }
-            if (m_session.has_value() && m_session->size() > 0) {
-                est = std::max<size_type>(est, static_cast<size_type>(m_session->size()));
-            }
-            return est;
+            est = std::max<size_type>(est, observed);
+            return std::max<size_type>(1, est);
         }
         if (m_has_start_guard && matches(m_subject, variable) && !is_bound(m_subject)) {
             size_type sum = 0;
@@ -619,6 +672,18 @@ class path_cursor {
 
         if (m_reachability == cgd::rpq::reachability_mode::bidirectional) {
             if (subject_bound && matches(m_object, variable)) {
+                if (m_session.has_value()) {
+                    if (m_session->complete()) {
+                        return m_session->contains(candidate, context);
+                    }
+                    if (m_session->peek_accepted(candidate)) {
+                        return true;
+                    }
+                }
+                const auto anchor = bound_value(m_subject);
+                if (m_bidi_session && m_bidi_session->source() == anchor && m_bidi_session->forward_complete()) {
+                    return m_bidi_session->contains_forward_only(candidate);
+                }
                 if (m_has_end_guard && !supports_end_guard(variable, candidate)) {
                     return false;
                 }
@@ -626,9 +691,21 @@ class path_cursor {
                     m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
                         m_algorithm.index(), m_algorithm.machine(), m_strategy);
                 }
-                return m_bidi_session->contains(bound_value(m_subject), candidate, context);
+                return m_bidi_session->contains(anchor, candidate, context);
             }
             if (object_bound && matches(m_subject, variable)) {
+                if (m_session.has_value()) {
+                    if (m_session->complete()) {
+                        return m_session->contains(candidate, context);
+                    }
+                    if (m_session->peek_accepted(candidate)) {
+                        return true;
+                    }
+                }
+                const auto anchor = bound_value(m_object);
+                if (m_bidi_session && m_bidi_session->target() == anchor && m_bidi_session->backward_complete()) {
+                    return m_bidi_session->contains_backward_only(candidate);
+                }
                 if (m_has_start_guard && !supports_start_guard(variable, candidate)) {
                     return false;
                 }
@@ -636,7 +713,7 @@ class path_cursor {
                     m_bidi_session = std::make_unique<cgd::rpq::detail::bidirectional_session<index_type>>(
                         m_algorithm.index(), m_algorithm.machine(), m_strategy);
                 }
-                return m_bidi_session->contains(candidate, bound_value(m_object), context);
+                return m_bidi_session->contains(candidate, anchor, context);
             }
         }
 

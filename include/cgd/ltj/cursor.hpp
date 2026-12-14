@@ -37,6 +37,21 @@ template <class Cursor> struct cursor_traits {
         return cursor.leap(variable, lower_bound);
     }
 
+    static value_type seek(cursor_type& cursor, var_type variable, cgd::query::execution_context& context) {
+        if constexpr (requires { cursor.leap(variable, context); }) {
+            return cursor.leap(variable, context);
+        }
+        return cursor.leap(variable);
+    }
+
+    static value_type seek(cursor_type& cursor, var_type variable, value_type lower_bound,
+                           cgd::query::execution_context& context) {
+        if constexpr (requires { cursor.leap(variable, lower_bound, context); }) {
+            return cursor.leap(variable, lower_bound, context);
+        }
+        return cursor.leap(variable, lower_bound);
+    }
+
     static void seek_done(cursor_type& cursor) {
         cursor.leap_done();
     }
@@ -73,7 +88,7 @@ template <class Cursor> struct cursor_traits {
         if constexpr (requires { cursor.next_candidate(variable, first, previous, context); }) {
             return cursor.next_candidate(variable, first, previous, context);
         }
-        return first ? seek(cursor, variable) : seek(cursor, variable, previous + 1);
+        return first ? seek(cursor, variable, context) : seek(cursor, variable, previous + 1, context);
     }
 
     static bool supports(cursor_type& cursor, var_type variable, value_type candidate,
@@ -81,7 +96,7 @@ template <class Cursor> struct cursor_traits {
         if constexpr (requires { cursor.supports(variable, candidate, context); }) {
             return cursor.supports(variable, candidate, context);
         }
-        return seek(cursor, variable, candidate) == candidate;
+        return seek(cursor, variable, candidate, context) == candidate;
     }
 
     static void candidate_done(cursor_type& cursor, var_type variable) {

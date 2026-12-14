@@ -33,6 +33,18 @@ struct session_empty {
         return false;
     }
 
+    bool probe_step(cgd::query::execution_context&) {
+        return false;
+    }
+
+    bool peek_accepted(value_type) const {
+        return false;
+    }
+
+    std::size_t frontier_size() const {
+        return 0;
+    }
+
     bool complete() const {
         return true;
     }
@@ -139,6 +151,18 @@ template <class Index> class session {
 
     bool has_any(cgd::query::execution_context& context) {
         return std::visit([&context](auto& s) { return s.has_any(context); }, m_storage);
+    }
+
+    bool probe_step(cgd::query::execution_context& context) {
+        return std::visit([&context](auto& s) { return s.probe_step(context); }, m_storage);
+    }
+
+    bool peek_accepted(value_type value) const {
+        return std::visit([value](const auto& s) { return s.peek_accepted(value); }, m_storage);
+    }
+
+    std::size_t frontier_size() const {
+        return std::visit([](const auto& s) { return s.frontier_size(); }, m_storage);
     }
 
     bool complete() const {
